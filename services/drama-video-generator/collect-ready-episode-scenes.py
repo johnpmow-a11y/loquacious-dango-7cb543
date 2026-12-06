@@ -151,7 +151,7 @@ def collect(episode_id: str, output_dir: Path) -> Path:
         }
         temporary_manifest = temp / "episode-manifest.json"
         temporary_manifest.write_text(
-            json.dumps(manifest, ensure_ascii=False, indent=2) + "\\n",
+            json.dumps(manifest, ensure_ascii=False, indent=2) + "\n",
             encoding="utf-8",
         )
         moved = []
