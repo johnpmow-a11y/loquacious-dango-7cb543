@@ -30,8 +30,9 @@ async function db(path, options = {}) {
 }
 function validateWorkflow(workflow) {
   if (!workflow || typeof workflow !== 'object' || Array.isArray(workflow) || !Object.keys(workflow).length) {
-    return 'A ComfyUI API workflow is required.';
+    return 'A generation workflow is required.';
   }
+  if (Object.keys(workflow).length === 1 && workflow.provider === 'hf_ltx25_zerogpu') return null;
   if (Array.isArray(workflow.nodes)) {
     return 'This is a ComfyUI canvas export. Use the API-format workflow instead.';
   }
