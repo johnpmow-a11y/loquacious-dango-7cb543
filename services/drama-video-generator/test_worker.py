@@ -154,3 +154,31 @@ class BundledWanWorkflowTests(unittest.TestCase):
         )
         self.assertIn("{{DRAMA_PROMPT}}", workflow["4"]["inputs"]["text"])
 
+
+
+
+class BundledWanModelConsistencyTests(unittest.TestCase):
+    def test_workflow_checkpoint_names_match_downloader_destinations(self):
+        import importlib.util
+        import json
+
+        workflow = json.loads(
+            Path(__file__).with_name("wan21-t2v-1.3b-api.json").read_text(encoding="utf-8")
+        )
+        downloader_path = Path(__file__).with_name("download-wan21-models.py")
+        spec = importlib.util.spec_from_file_location("wan21_downloader_for_workflow_test", downloader_path)
+        downloader = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(downloader)
+
+        self.assertEqual(
+            workflow["1"]["inputs"]["unet_name"],
+            Path(downloader.FILES["split_files/diffusion_models/wan2.1_t2v_1.3B_fp16.safetensors"]).name,
+        )
+        self.assertEqual(
+            workflow["2"]["inputs"]["clip_name"],
+            Path(downloader.FILES["split_files/text_encoders/umt5_xxl_fp8_e4m3fn_scaled.safetensors"]).name,
+        )
+        self.assertEqual(
+            workflow["3"]["inputs"]["vae_name"],
+            Path(downloader.FILES["split_files/vae/wan_2.1_vae.safetensors"]).name,
+        )
