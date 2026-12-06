@@ -100,6 +100,7 @@ export async function handler(event) {
           updated_at: new Date().toISOString()
         })
       });
+      if (!rows?.length) throw new Error('Drama engine control row is missing. Apply the pause/resume database migration first.');
       return json(200, {
         ok: true,
         engine_control: rows[0] || { is_paused: isPaused, pause_reason: reason },
@@ -130,12 +131,13 @@ export async function handler(event) {
         db('aam_drama_generation_jobs?select=id,episode_id,scene_number,scene_label,status,attempt_count,max_attempts,last_error,created_at,updated_at&order=created_at.desc&limit=50'),
         db('aam_drama_engine_control?select=is_paused,pause_reason,updated_at&id=eq.1&limit=1')
       ]);
+      if (!controls?.length) throw new Error('Drama engine control row is missing. Apply the pause/resume database migration first.');
       const counts = { queued: 0, running: 0, ready: 0, failed: 0, cancelled: 0 };
       for (const job of jobs || []) if (Object.hasOwn(counts, job.status)) counts[job.status]++;
       return json(200, {
         ok: true,
         engine,
-        engine_control: controls[0] || { is_paused: false, pause_reason: null },
+        engine_control: controls[0],
         counts,
         jobs: jobs || []
       });
