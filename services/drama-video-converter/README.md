@@ -4,7 +4,7 @@ The converter is a standalone Fly.io service for turning uploaded MP4, MOV or We
 
 ## Netlify integration
 
-- `netlify/functions/drama-episodes.mjs` is the authenticated episode-management API.
+- `netlify/functions/drama-episodes.mjs` is the authenticated episode-management API.\n- `netlify/functions/drama-episodes-background.mjs` performs long conversions asynchronously using Netlify Background Functions; the admin screen polls the episode row for completion.
 - The administrator dashboard includes **Drama Video Converter & Episode Library** controls in `public/index.html`.
 - The API validates the existing `admin_sessions` token before allowing episode creation, signed upload, conversion, playback links or publishing.
 - Episode metadata is stored in the existing `public.aam_drama_episodes` table.
@@ -28,7 +28,7 @@ The Netlify site must also have `DRAMA_VIDEO_CONVERTER_URL=https://<your-app>.fl
 - `GET /_healthz` — health check.
 - `POST /internal/drama-video-convert` — requires the short-lived HMAC-SHA256 bearer ticket created by the authenticated Netlify function.
 
-The converter accepts only signed tickets for the expected private staging path, expiring within six minutes. Input videos are limited to 180 seconds, 100 MB and 1920 pixels in either dimension. It preserves an available audio track, converts video to H.264/yuv420p and audio to AAC, then verifies the output with ffprobe before storing it. The output MP4 is limited to 100 MB. The original staging upload is deleted after successful conversion.
+The converter accepts only signed tickets for the expected private staging path, expiring within six minutes. The conversion is launched by a Netlify Background Function (up to 15 minutes), so the browser does not have to keep a long synchronous request open. Input videos are limited to 180 seconds, 100 MB and 1920 pixels in either dimension. It preserves an available audio track, converts video to H.264/yuv420p and audio to AAC, then verifies the output with ffprobe before storing it. The output MP4 is limited to 100 MB. The original staging upload is deleted after successful conversion.
 
 ## Current deployment status
 
