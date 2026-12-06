@@ -24,6 +24,8 @@ jobs:
           python-version: "3.12"
       - name: Install lightweight worker test dependency
         run: python -m pip install requests
+      - name: Validate self-hosted GPU installer shell syntax
+        run: bash -n services/drama-video-generator/install-self-hosted.sh
       - name: Compile drama engine scripts
         run: |
           python -m py_compile \
