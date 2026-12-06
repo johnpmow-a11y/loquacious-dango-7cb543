@@ -55,7 +55,7 @@ export async function handler(event) {
 
     await db(`aam_drama_episodes?id=eq.${episodeId}`, {
       method: 'PATCH',
-      body: JSON.stringify({ status: 'publishing', source_media_path: sourcePath, conversion_attempts: Number(episode.conversion_attempts || 0) + 1, conversion_started_at: new Date().toISOString(), last_error: null, updated_at: new Date().toISOString() })
+      body: JSON.stringify({ status: 'publishing', production_status: 'rendering', source_media_path: sourcePath, conversion_attempts: Number(episode.conversion_attempts || 0) + 1, conversion_started_at: new Date().toISOString(), last_error: null, updated_at: new Date().toISOString() })
     });
 
     try {
@@ -73,13 +73,13 @@ export async function handler(event) {
       }
       await db(`aam_drama_episodes?id=eq.${episodeId}`, {
         method: 'PATCH',
-        body: JSON.stringify({ status: 'ready', media_path: result.media_path, source_media_path: sourcePath, last_error: null, updated_at: new Date().toISOString() })
+        body: JSON.stringify({ status: 'ready', production_status: 'quality_check', media_path: result.media_path, source_media_path: sourcePath, last_error: null, updated_at: new Date().toISOString() })
       });
     } catch (error) {
       // Preserve the original staged upload so a failed conversion can be retried or recovered.
       await db(`aam_drama_episodes?id=eq.${episodeId}`, {
         method: 'PATCH',
-        body: JSON.stringify({ status: 'failed', source_media_path: sourcePath, last_error: String(error.message || 'Conversion failed.').slice(0, 1000), updated_at: new Date().toISOString() })
+        body: JSON.stringify({ status: 'failed', production_status: 'failed', source_media_path: sourcePath, last_error: String(error.message || 'Conversion failed.').slice(0, 1000), updated_at: new Date().toISOString() })
       }).catch(() => {});
       throw error;
     }
