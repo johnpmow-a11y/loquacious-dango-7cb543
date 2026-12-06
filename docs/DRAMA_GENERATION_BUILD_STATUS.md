@@ -10,9 +10,9 @@
 
 ## Not yet activated or verified
 
-- The new SQL migration has not been applied to Supabase.
-- No GPU worker is running.
-- No ComfyUI model/workflow has been installed or configured.
+- The generation queue and secure claim function migrations have been applied to the existing Supabase project and verified: RLS enabled, service-role table access granted, service-role claim permission granted, anonymous claim permission denied; queue currently contains zero jobs.
+- No GPU worker is running. The worker process is committed but requires a running ComfyUI instance on a GPU host.
+- No ComfyUI model/workflow has been installed or configured. The admin queue endpoint is committed; it accepts a ComfyUI API-format workflow for each scene.
 - No scene has been generated, uploaded, or playback-verified by this worker.
 - The worker's media validation checks that an audio stream exists; it does not verify intelligible speech or lip synchronization.
 - A ten-minute episode render has not been completed.
