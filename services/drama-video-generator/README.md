@@ -156,3 +156,30 @@ python services/drama-video-generator/assemble-drama-episode.py \
 ```
 
 Every input must exist and pass a full audio/video decode. The assembler preserves the full source image inside a 1080×1920 portrait frame (letterboxing where necessary rather than stretching or silently cropping faces), normalizes scene audio/video, joins scenes in manifest order, and verifies the final H.264/AAC MP4 by decoding it fully. It does not invent missing scenes, dialogue, or story continuity. A technically valid assembly still requires a human playback and story/character continuity review before an episode can be marked finished.
+
+
+## Temporary Kaggle GPU sessions (no-cost experiment path)
+
+Kaggle is the first no-payment GPU experiment target. Its GPU availability and session quota are controlled by Kaggle and are not guaranteed. A notebook session is temporary; it is not a permanent GPU server or a guarantee that a ten-minute episode can be rendered in one session.
+
+Before installing anything, run this read-only check in a Kaggle notebook after enabling its GPU accelerator:
+
+```python
+!python /kaggle/working/kaggle-runtime-preflight.py
+```
+
+The script checks for an NVIDIA GPU with at least 8 GiB VRAM, PyTorch CUDA availability, FFmpeg/ffprobe, and at least 12 GiB free scratch space. It does not install packages, download weights, read secrets, contact Supabase, or start ComfyUI. A failed check means stop; do not try to force the install.
+
+The existing `install-self-hosted.sh` is NOT a Kaggle installer. It creates a separate Python 3.13 environment, replaces PyTorch with a CUDA 13.0 build, expects 100 GiB free disk, and installs additional nodes. Do not run it in Kaggle.
+
+For a temporary batch worker, use bounded mode only after a compatible ComfyUI workflow and its required model files have been installed and tested:
+
+```bash
+python worker.py --max-jobs 1 --stop-after-seconds 3600
+```
+
+Both limits are checked between jobs. A job already claimed is allowed to finish; the time limit is not a hard kill timer. If Kaggle terminates the notebook during a job, the queue lease must expire before another worker can reclaim it. Begin with one test job, not production scenes.
+
+If queue access is later enabled, store `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY` only in Kaggle's private notebook Secrets and inject them into the process environment at runtime. Never put secrets in notebook cells, notebook output, datasets, GitHub, or generated media. The service-role key must never be printed. No secret is required for the preflight.
+
+Important current limitation: the starter Wan 2.1 T2V 1.3B workflow produces silent video. The current queue worker intentionally rejects silent output. Kokoro dialogue and a validated audio/video mux stage must be connected before this starter model can yield a queue-ready scene. This commit adds bounded session control and environment preflight; it does not yet provide a verified Kaggle ComfyUI install, a valid API workflow, or an actual rendered scene.
