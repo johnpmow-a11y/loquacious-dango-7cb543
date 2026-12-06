@@ -9,6 +9,7 @@ This worker never publishes episodes and never deletes source media.
 """
 from __future__ import annotations
 
+import argparse
 import json
 import os
 import socket
@@ -355,10 +356,32 @@ def process(job: dict) -> None:
 
 
 def main() -> None:
+    parser = argparse.ArgumentParser(description="Run the AAM drama queue worker.")
+    parser.add_argument(
+        "--max-jobs", type=int,
+        default=int(os.environ.get("DRAMA_MAX_JOBS", "0")),
+        help="Stop after this many claimed jobs; 0 means unlimited (default: 0).",
+    )
+    parser.add_argument(
+        "--stop-after-seconds", type=int,
+        default=int(os.environ.get("DRAMA_STOP_AFTER_SECONDS", "0")),
+        help="Stop claiming new jobs after this many seconds; 0 means unlimited (default: 0).",
+    )
+    args = parser.parse_args()
+    if args.max_jobs < 0 or args.stop_after_seconds < 0:
+        raise SystemExit("--max-jobs and --stop-after-seconds must be zero or positive.")
     if not COMFYUI_URL:
         raise SystemExit("COMFYUI_URL is required to run the generation worker; import-only validation is allowed without it.")
-    # A separate heartbeat lets the HTTP health endpoint distinguish a live
-    # queue worker from a healthy Node converter with a crashed Python worker.
+
+    # A bounded session stops only BETWEEN jobs. A claimed job is allowed to
+    # finish; if the remote host is forcibly shut down, its database lease can
+    # expire and be reclaimed by another worker.
+    deadline = (
+        time.monotonic() + args.stop_after_seconds
+        if args.stop_after_seconds else None
+    )
+    claimed_count = 0
+
     WORKER_HEARTBEAT.unlink(missing_ok=True)
     stop_heartbeat = Event()
 
@@ -373,15 +396,31 @@ def main() -> None:
     heartbeat_thread.start()
     print(f"AAM Drama generation worker {WORKER_ID}")
     print(f"Supabase: {SUPABASE_URL}; ComfyUI: {COMFYUI_URL}")
+    if args.max_jobs:
+        print(f"Session job limit: {args.max_jobs}")
+    if args.stop_after_seconds:
+        print(f"Session claim deadline: {args.stop_after_seconds}s (checked between jobs)")
     try:
         while True:
             try:
+                if args.max_jobs and claimed_count >= args.max_jobs:
+                    print(f"Session limit reached: {claimed_count} jobs claimed.")
+                    break
+                if deadline is not None and time.monotonic() >= deadline:
+                    print(f"Session time limit reached: {claimed_count} jobs claimed.")
+                    break
+
                 job = claim_job()
                 if job:
+                    claimed_count += 1
                     print(f"Claimed episode={job['episode_id']} scene={job['scene_number']} attempt={job['attempt_count']}")
                     process(job)
                 else:
-                    time.sleep(POLL_SECONDS)
+                    sleep_for = float(POLL_SECONDS)
+                    if deadline is not None:
+                        sleep_for = min(sleep_for, max(0.0, deadline - time.monotonic()))
+                    if sleep_for > 0:
+                        time.sleep(sleep_for)
             except KeyboardInterrupt:
                 print("Worker stopped.")
                 return
