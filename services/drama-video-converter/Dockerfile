@@ -12,4 +12,4 @@ RUN python3 -m venv /opt/aam-drama-venv \
 EXPOSE 8080
 # This container handles queue orchestration and MP4 conversion only.
 # Actual AI inference runs on the owner's separately controlled GPU host.
-CMD ["sh", "-c", "while true; do /opt/aam-drama-venv/bin/python /app/worker.py; echo 'Drama worker exited; restarting in 5 seconds'; sleep 5; done & exec node /app/server.mjs"]
+CMD ["sh", "-c", "if [ -n \"$COMFYUI_URL\" ]; then while true; do /opt/aam-drama-venv/bin/python /app/worker.py; echo 'Drama worker exited; restarting in 5 seconds'; sleep 5; done & else echo 'Self-hosted GPU worker disabled: COMFYUI_URL is not configured.'; fi; exec node /app/server.mjs"]
