@@ -4,7 +4,8 @@ The converter is a standalone Fly.io service for turning uploaded MP4, MOV or We
 
 ## Netlify integration
 
-- `netlify/functions/drama-episodes.mjs` is the authenticated episode-management API.\n- `netlify/functions/drama-episodes-background.mjs` performs long conversions asynchronously using Netlify Background Functions; the admin screen polls the episode row for completion.
+- `netlify/functions/drama-episodes.mjs` is the authenticated episode-management API.
+- `netlify/functions/drama-episodes-background.mjs` performs long conversions asynchronously using Netlify Background Functions; the admin screen polls the episode row for completion.
 - The administrator dashboard includes **Drama Video Converter & Episode Library** controls in `public/index.html`.
 - The API validates the existing `admin_sessions` token before allowing episode creation, signed upload, conversion, playback links or publishing.
 - Episode metadata is stored in the existing `public.aam_drama_episodes` table.
