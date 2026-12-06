@@ -7,8 +7,8 @@ SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 ROOT="${AAM_DRAMA_ROOT:-$HOME/aam-drama-engine}"
 COMFY_DIR="$ROOT/ComfyUI"
 PYTHON_BIN="${PYTHON_BIN:-python3.13}"
-# LTX-2.5 ComfyUI guidance: 32 GiB+ VRAM recommended.
-MIN_VRAM_MIB="${DRAMA_MIN_VRAM_MIB:-32768}"
+# Wan 2.1 1.3B is the starter model; target at least 8 GiB VRAM. LTX-2.5 requires a larger GPU.
+MIN_VRAM_MIB="${DRAMA_MIN_VRAM_MIB:-8192}"
 MIN_FREE_GIB="${DRAMA_MIN_FREE_GIB:-100}"
 
 for cmd in git nvidia-smi ffmpeg ffprobe curl; do
@@ -48,15 +48,20 @@ else
 fi
 "$ROOT/venv/bin/pip" install -r "$LTX_NODES/requirements.txt"
 "$ROOT/venv/bin/pip" install -r "$SCRIPT_DIR/requirements.txt"
+"$ROOT/venv/bin/pip" install huggingface_hub
+
+# Download a public, ungated Apache-2.0 starter model and its matching encoder/VAE.
+"$ROOT/venv/bin/python" "$SCRIPT_DIR/download-wan21-models.py" --comfy-dir "$COMFY_DIR"
 
 cat <<EOF
-ComfyUI and the AAM worker software are installed in:
+ComfyUI, the AAM worker, and the Wan 2.1 1.3B model files are installed in:
   $ROOT
 
-The official LTXVideo custom nodes and their Python dependencies are installed.
-NEXT: open ComfyUI's LTX-2.5 template and use its Download all action to fetch the required model weights.
-Then export a ComfyUI API-format workflow containing {{DRAMA_PROMPT}} and (optionally) {{DRAMA_NEGATIVE_PROMPT}}.
-No large model weights were downloaded by this script.
+The Wan 2.1 1.3B checkpoints are public and do not require an API key or gated-model approval.
+This model generates silent video; the production worker still requires an audio/video workflow.
+For synchronized audio generation, the larger LTX-2.5 workflow remains an option on suitable hardware,
+but its protected model repository requires accepting the model access terms first.
+Export a ComfyUI API-format workflow containing {{DRAMA_PROMPT}} and (optionally) {{DRAMA_NEGATIVE_PROMPT}}.
 EOF
 
 if [[ -z "${SUPABASE_URL:-}" || -z "${SUPABASE_SERVICE_ROLE_KEY:-}" ]]; then
