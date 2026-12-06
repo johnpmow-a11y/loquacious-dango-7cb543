@@ -71,7 +71,7 @@ async function convert(req, res) {
   const source = String(ticketData.source_path || '');
   const now = Math.floor(Date.now() / 1000);
   if (!Number.isInteger(ticketData.exp) || ticketData.exp < now || ticketData.exp > now + 360 ||
-      !/^admin\/episode-staging\/[0-9a-f-]{36}\.webm$/i.test(source) || source.includes('..'))
+      !/^admin\/episode-staging\/[0-9a-f-]{36}\.(?:webm|mp4|mov|m4v)$/i.test(source) || source.includes('..'))
     return json(res, 401, { error: 'Invalid or expired conversion ticket.' }, cors);
 
   const base = String(process.env.SUPABASE_URL || '').replace(/\/$/, '');
