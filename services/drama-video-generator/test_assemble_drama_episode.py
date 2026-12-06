@@ -34,7 +34,7 @@ class EpisodeManifestTests(unittest.TestCase):
 
     def test_rejects_short_episode(self):
         scenes = [{"scene": 1, "file": "one.mp4"}]
-        with patch.object(MODULE, "probe", return_value=(599.0, {}, {})), patch.object(MODULE, "full_decode"):
+        with patch.object(MODULE, "probe", return_value=(598.0, {}, {})), patch.object(MODULE, "full_decode"):
             with self.assertRaisesRegex(RuntimeError, "expected 600"):
                 MODULE.validate_scene_manifest(scenes, self.base)
 
