@@ -48,7 +48,6 @@ function validateWorkflow(workflow) {
   if (!workflow || typeof workflow !== 'object' || Array.isArray(workflow) || !Object.keys(workflow).length) {
     return 'A generation workflow is required.';
   }
-  if (Object.keys(workflow).length === 1 && workflow.provider === 'hf_ltx25_zerogpu') return null;
   if (Array.isArray(workflow.nodes)) {
     return 'This is a ComfyUI canvas export. Use the API-format workflow instead.';
   }
@@ -94,9 +93,7 @@ export async function handler(event) {
       const sceneNumber = Number(body.scene_number);
       const prompt = String(body.prompt || '').trim();
       const negativePrompt = String(body.negative_prompt || '').trim();
-      const workflow = body.workflow || (body.provider === 'hf_ltx25_zerogpu'
-        ? { provider: 'hf_ltx25_zerogpu' }
-        : null);
+      const workflow = body.workflow || null;
       if (!UUID.test(episodeId) || !Number.isInteger(sceneNumber) || sceneNumber < 1 || sceneNumber > 500 ||
           prompt.length < 10 || prompt.length > 12000 || negativePrompt.length > 4000 ||
           !workflow || typeof workflow !== 'object' || Array.isArray(workflow) ||
