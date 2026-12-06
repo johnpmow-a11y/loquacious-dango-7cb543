@@ -52,3 +52,8 @@ Each job must contain a ComfyUI API-format workflow object (node IDs mapped to c
 - A ready scene proves a valid video and audio stream decoded successfully; it does not prove dialogue accuracy, lip-sync, actor continuity, or a complete episode.
 - A ten-minute episode requires many scenes plus dialogue/voice production and final editing. No episode is labelled complete until the final MP4 is rendered and played through.
 - This repository change does not deploy anything or generate footage by itself.
+
+
+## GPU host preflight
+
+Run `bash services/drama-video-generator/host-preflight.sh` on the machine that will host ComfyUI. It checks for NVIDIA GPU memory (24 GiB default target), free scratch disk (100 GiB default target), FFmpeg tools, and a reachable ComfyUI API. Override the thresholds with DRAMA_MIN_VRAM_MIB and DRAMA_MIN_FREE_GIB when testing a smaller model. Passing preflight does not prove that a specific model or workflow will run; a real test render is still required. Do not queue production scenes until that test render has video and audio and passes full decoding.
