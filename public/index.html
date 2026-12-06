@@ -609,7 +609,19 @@ async function adminDramaPanel(){
    '<label>Choose episode video</label><input id="dramaEpisodeFile" type="file" accept="video/mp4,video/quicktime,video/webm">'+
    '<button class="btn" id="dramaEpisodeUpload" onclick="adminDramaCreateConvert()">Upload & Convert Episode</button><p id="dramaEpisodeProgress" class="muted" aria-live="polite"></p></section>'+
    '<section class="profile-card" style="margin-top:18px"><h2>Episode Library</h2>'+
-   (episodes.map(e=>'<article class="history-item"><strong>Episode '+Number(e.episode_number)+' · '+esc(e.title)+'</strong><p>'+esc(e.status)+' · '+esc(e.release_at?new Date(e.release_at).toLocaleString():'No release date')+'</p>'+(e.last_error?'<p class="muted">'+esc(e.last_error)+'</p>':'')+(e.playback_url?'<video controls playsinline preload="metadata" style="width:100%;max-height:360px;background:#000;border-radius:12px" src="'+esc(e.playback_url)+'"></video>':'')+(e.status==='ready'?'<button class="btn" onclick="adminDramaPublish(\''+esc(e.id)+'\')">Publish Episode</button>':'')+(e.status==='published'?'<p class="muted">Published to the social feed.</p>':'')+(['draft','failed'].includes(e.status)?'<button class="btn secondary" onclick="adminDramaDelete(\\''+esc(e.id)+'\\')">Delete incomplete episode</button>':'')+'</article>').join('')||'<p class="muted">No episodes have been added yet.</p>')+'</section>');
+   (episodes.map(e=>'<article class="history-item"><strong>Episode '+Number(e.episode_number)+' · '+esc(e.title)+'</strong><p>'+esc(e.status)+' · '+esc(e.release_at?new Date(e.release_at).toLocaleString():'No release date')+'</p>'+(e.last_error?'<p class="muted">'+esc(e.last_error)+'</p>':'')+(e.playback_url?'<video controls playsinline preload="metadata" data-drama-episode="'+esc(e.id)+'" style="width:100%;max-height:360px;background:#000;border-radius:12px" src="'+esc(e.playback_url)+'"></video><p class="muted" id="dramaPlaybackState-'+esc(e.id)+'">Play this video from beginning to end. Publishing unlocks after complete playback.</p>':'')+(e.status==='ready'?'<button class="btn" id="dramaPublish-'+esc(e.id)+'" style="display:none" onclick="adminDramaPublish(\''+esc(e.id)+'\')">Publish Episode</button>':'')+(e.status==='published'?'<p class="muted">Published to the social feed.</p>':'')+(['draft','failed'].includes(e.status)?'<button class="btn secondary" onclick="adminDramaDelete(\\''+esc(e.id)+'\\')">Delete incomplete episode</button>':'')+'</article>').join('')||'<p class="muted">No episodes have been added yet.</p>')+'</section>');
+  window.aamDramaPlaybackVerified=new Set();
+  document.querySelectorAll('video[data-drama-episode]').forEach(video=>{
+   const id=video.dataset.dramaEpisode, state=document.getElementById('dramaPlaybackState-'+id), publish=document.getElementById('dramaPublish-'+id);
+   let started=false;
+   video.addEventListener('playing',()=>{started=true;if(state)state.textContent='Playback in progress. Let the entire episode finish.';});
+   video.addEventListener('ended',()=>{
+    const complete=started&&Number.isFinite(video.duration)&&video.duration>0&&video.currentTime>=video.duration-1.5&&!video.error;
+    if(complete){window.aamDramaPlaybackVerified.add(id);if(state)state.textContent='Complete playback confirmed on this device. You can publish this episode.';if(publish)publish.style.display='';}
+    else if(state)state.textContent='Playback was not completed. Replay the video from the beginning.';
+   });
+   video.addEventListener('error',()=>{if(state)state.textContent='The video could not play. Do not publish it until playback works.';});
+  });
  }catch(e){toast(e.message||'Could not load Episode Library.');}
 }
 async function adminDramaCreateConvert(){
@@ -656,8 +668,9 @@ async function adminDramaDelete(id){
  catch(e){toast(e.message||'Could not delete episode.');}
 }
 async function adminDramaPublish(id){
+ if(!window.aamDramaPlaybackVerified?.has(id))return toast('Play the complete episode before publishing.');
  if(!confirm('Publish this episode to the All Ads Manager social feed?'))return;
- try{await adminDramaApi({action:'publish',episode_id:id});toast('Episode published.');await adminDramaPanel();}
+ try{await adminDramaApi({action:'publish',episode_id:id,playback_verified:true});toast('Episode published.');await adminDramaPanel();}
  catch(e){toast(e.message||'Could not publish episode.');}
 }
 
