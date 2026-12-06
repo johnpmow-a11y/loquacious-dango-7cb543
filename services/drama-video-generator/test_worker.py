@@ -50,6 +50,23 @@ class WorkflowValidationTests(unittest.TestCase):
                 "A real scene prompt.", ""
             )
 
+    def test_unwraps_gradio_video_component_response(self):
+        result = [{
+            "video": {"path": "/tmp/gradio/scene.mp4", "url": "/file=scene.mp4"},
+            "subtitles": None,
+        }, "enhanced prompt", 42, "25 frames (1.04s)"]
+        self.assertEqual(worker.extract_gradio_video_path(result), "/tmp/gradio/scene.mp4")
+
+    def test_unwraps_direct_gradio_filedata_response(self):
+        self.assertEqual(
+            worker.extract_gradio_video_path({"path": "/tmp/scene.mp4"}),
+            "/tmp/scene.mp4",
+        )
+
+    def test_rejects_empty_gradio_video_response(self):
+        with self.assertRaisesRegex(RuntimeError, "no downloadable video"):
+            worker.extract_gradio_video_path([{"video": None}, "", 42, ""])
+
 
 if __name__ == "__main__":
     unittest.main()
