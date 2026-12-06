@@ -85,7 +85,7 @@ python services/drama-video-generator/run-musetalk-lipsync.py \\
   --output-dir /path/to/lipsync-output
 ```
 
-The adapter writes a one-task YAML config, invokes MuseTalk's official `scripts.inference` module, locates the newly generated MP4, and checks for both audio/video streams plus a complete FFmpeg decode. It fails if inference produces no new playable MP4. A successful technical check is not a visual quality score: inspect mouth movement, identity preservation, face framing and timing before approving a scene. MuseTalk documents known limitations including 256×256 face-region processing, some identity-detail loss and frame-to-frame jitter. Other bundled model components retain their own licenses; review those before commercial use.
+Before inference, the adapter checks the Kokoro timing manifest against the actual WAV and shot duration. It refuses multi-speaker shots because one audio track must not animate the wrong visible actor; split dialogue into separate single-speaker shots first. The adapter writes a one-task YAML config, invokes MuseTalk's official `scripts.inference` module, locates the newly generated MP4, and checks for both audio/video streams plus a complete FFmpeg decode. It fails if inference produces no new playable MP4. A successful technical check is not a visual quality score: inspect mouth movement, identity preservation, face framing and timing before approving a scene. MuseTalk documents known limitations including 256×256 face-region processing, some identity-detail loss and frame-to-frame jitter. Other bundled model components retain their own licenses; review those before commercial use.
 
 Official project and installation instructions: https://github.com/TMElyralab/MuseTalk
 
