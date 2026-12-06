@@ -15,6 +15,19 @@ SPEC.loader.exec_module(worker)
 
 
 
+
+class MuseTalkWorkerIntegrationTests(unittest.TestCase):
+    def test_missing_private_musetalk_config_leaves_video_unmodified(self):
+        with TemporaryDirectory() as tmp, patch.dict(os.environ, {
+            "DRAMA_MUSETALK_ROOT": "",
+            "DRAMA_MUSETALK_UNET_MODEL": "",
+            "DRAMA_MUSETALK_UNET_CONFIG": "",
+        }):
+            source = Path(tmp) / "scene.mp4"
+            result, status = worker.apply_musetalk_if_configured({}, source, Path(tmp))
+            self.assertEqual(result, source)
+            self.assertEqual(status, "not_configured")
+
 class ExpectedShotDurationTests(unittest.TestCase):
     def test_accepts_duration_inside_tolerance(self):
         worker.validate_expected_duration(7.6, 7.0)
