@@ -9,8 +9,9 @@ Audio layer manifest format:
     {"file": "door.wav", "kind": "sfx", "start_seconds": 14.5, "volume": 0.8, "loop": false}
   ]
 }
-Dialogue remains the foreground track. This tool does not create sound assets or
-lip-sync; it mixes assets that already exist and verifies the resulting MP4.
+Dialogue remains the foreground track. Existing audio embedded in the source
+video is retained at a reduced level beneath dialogue. This tool does not create
+sound assets or lip-sync; it mixes assets that already exist and verifies the MP4.
 """
 from __future__ import annotations
 
