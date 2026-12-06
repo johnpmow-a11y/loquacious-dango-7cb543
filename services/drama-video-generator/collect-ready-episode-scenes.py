@@ -142,20 +142,30 @@ def collect(episode_id: str, output_dir: Path) -> Path:
                 "file": f"scenes/{final_path.name}",
                 "duration_seconds": float(job["output_duration_seconds"]),
             })
-        for staged_path, final_path in staged:
-            final_path.parent.mkdir(parents=True, exist_ok=True)
-            staged_path.replace(final_path)
+        manifest = {
+            "series": "The Last Bus Home",
+            "episode_number": number,
+            "title": title,
+            "release_date": release_date,
+            "scenes": scene_entries,
+        }
+        temporary_manifest = temp / "episode-manifest.json"
+        temporary_manifest.write_text(
+            json.dumps(manifest, ensure_ascii=False, indent=2) + "\\n",
+            encoding="utf-8",
+        )
+        moved = []
+        try:
+            for staged_path, final_path in staged:
+                final_path.parent.mkdir(parents=True, exist_ok=True)
+                staged_path.replace(final_path)
+                moved.append(final_path)
+            temporary_manifest.replace(manifest_path)
+        except Exception:
+            for committed_path in moved:
+                committed_path.unlink(missing_ok=True)
+            raise
 
-    manifest = {
-        "series": "The Last Bus Home",
-        "episode_number": number,
-        "title": title,
-        "release_date": release_date,
-        "scenes": scene_entries,
-    }
-    temporary_manifest = manifest_path.with_suffix(".json.tmp")
-    temporary_manifest.write_text(json.dumps(manifest, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
-    temporary_manifest.replace(manifest_path)
     print(f"COLLECTED episode={number:03d} scenes={len(scene_entries)} manifest={manifest_path}")
     return manifest_path
 
