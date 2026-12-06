@@ -133,6 +133,12 @@ async function convert(req, res) {
     if (!video || video.codec_name !== 'h264' || video.pix_fmt !== 'yuv420p' || !audio || audio.codec_name !== 'aac')
       throw new Error('Converted file must contain H.264 video and an AAC audio track.');
 
+    // Decode the complete converted file, not just its metadata, before storing it.
+    // This catches truncated or damaged frames/audio packets that can otherwise
+    // pass ffprobe and later fail during episode playback.
+    await run(process.env.FFMPEG_PATH || 'ffmpeg',
+      ['-nostdin', '-v', 'error', '-i', output, '-map', '0:v:0', '-map', '0:a:0', '-f', 'null', '-'], 600000);
+
     const outputPath = `admin/episodes/${randomUUID()}.mp4`;
     const uploadUrl = `${base}/storage/v1/object/aam-social-media/${outputPath.split('/').map(encodeURIComponent).join('/')}`;
     const upload = await fetch(uploadUrl, {
