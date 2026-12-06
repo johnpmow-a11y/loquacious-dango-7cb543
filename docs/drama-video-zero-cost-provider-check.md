@@ -10,7 +10,7 @@ Find a legitimate way to produce real moving character footage and audible, sync
 ## Candidates requiring validation
 
 ### Agnes AI video API
-The official Agnes AI developer repository documents asynchronous video generation through `POST /v1/videos`, followed by polling with the returned `video_id`. Its published catalog currently lists `agnes-video-v2.0` as the documented video model. The public plan table lists a free/default video request rate of 1 actual request per minute; the 500-second daily quota is listed under subscription plans, not as a guaranteed free allowance. Model availability, billing and account permissions must be checked in the account before use.
+The official Agnes AI model catalog documents asynchronous video generation through `POST /v1/videos`, followed by polling with the returned `video_id` and model name. The official catalog currently lists `agnes-video-v2.0`; newer public skill/catalog material also lists `agnes-video-2.5` and `agnes-video-2.5-flash`, so model IDs must be checked against the live account docs before implementation. The documented 500-second daily quota belongs to paid Token Plan subscription tiers, not a guaranteed free allowance. A separate official catalog page lists a limited-time $0/sec promotion for the Flash model; a promotion is not a durable zero-cost guarantee. The base 2.5 model is listed at $0.025/sec at 720p and higher rates for larger output. Never submit a production job until the account UI confirms a $0 charge for the exact model and request.
 
 Official developer documentation: https://agnes-ai.com/doc/overview
 Official API platform: https://platform.agnes-ai.com/
@@ -18,7 +18,7 @@ Official API platform: https://platform.agnes-ai.com/
 Not yet verified:
 - Whether this user's account has video-model access and a genuinely free usable quota.
 - Current exact model identifier and request schema exposed to this account (public model references have changed).
-- Whether generated video includes synchronized dialogue/audio; the official catalog reviewed does not establish that requirement.
+- Whether the current model generates usable synchronized dialogue/audio; a video endpoint and visual motion alone do not establish this.
 - Duration/resolution caps, regional eligibility, retention and publication rights.
 - Character-reference consistency across multiple shots.
 
@@ -54,3 +54,13 @@ Open models such as CogVideoX can avoid per-call API fees, but they still requir
 A free API listing does not mean unlimited usage, guaranteed availability, or zero verification requirements. A video model producing a short clip does not automatically produce a ten-minute episode. A ten-minute episode still requires many consistent shots, continuity control, dialogue/audio assembly, editing, storage, conversion, and playback verification.
 
 Never put provider secrets in browser code, commit history, client logs, or public documentation. Never silently incur charges.
+
+
+## Durable conversion architecture decision (6 December 2026)
+The current Render Free web service is not a safe long-running worker: free services spin down after 15 minutes without inbound traffic, can restart at any time, and have an ephemeral filesystem. Temporary files and in-memory job flags therefore cannot be the source of truth. See the official [Render free service limits](https://render.com/docs/free).
+
+Supabase Storage supports TUS resumable uploads, which is appropriate for large episode-source files and unstable mobile networks. See the official [Supabase resumable upload guide](https://supabase.com/docs/guides/storage/uploads/resumable-uploads).
+
+An additive migration has been prepared at `supabase/migrations/202612060001_drama_conversion_jobs.sql`. It creates a durable job ledger with a lease, heartbeat, attempts, source/output paths, and a unique active-job constraint. It has NOT been applied to the database. The three episode metadata columns already added in the live project are separate and were verified. The migration is not yet wired into a worker; do not claim resumable 10-minute conversion is implemented until the worker claims jobs transactionally, heartbeats leases, writes intermediate/output objects to Storage, and recovers expired leases after restart.
+
+A full-length episode target requires a separate production pipeline: resumable source upload, durable job queue, segment-based or streaming FFmpeg processing, persisted intermediate segments, final remux, codec/duration/size validation, then actual complete playback with sound. Do not merely increase the current 180-second cap or 240-second FFmpeg timeout.
