@@ -1,0 +1,23 @@
+name: Drama converter checks
+
+on:
+  push:
+    branches:
+      - add-drama-video-converter
+  pull_request:
+    branches:
+      - main
+
+jobs:
+  syntax:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Check episode functions and converter syntax
+        run: |
+          node --check netlify/functions/drama-episodes.mjs
+          node --check netlify/functions/drama-episodes-background.mjs
+          node --check services/drama-video-converter/server.mjs
