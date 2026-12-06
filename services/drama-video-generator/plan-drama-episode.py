@@ -93,6 +93,18 @@ def build_plan(script: dict, episode_id: str, workflow: dict, character_bible: d
         dialogue = scene.get("dialogue")
         if not isinstance(dialogue, list) or not dialogue:
             raise ValueError(f"Scene {number}: approved dialogue is required.")
+        speakers = set()
+        for line in dialogue:
+            if not isinstance(line, dict) or not str(line.get("speaker") or "").strip():
+                raise ValueError(f"Scene {number}: every dialogue line needs a named speaker.")
+            speakers.add(str(line["speaker"]).strip())
+        if len(speakers) != 1:
+            raise ValueError(
+                f"Scene {number}: each queued shot must contain one speaking character. "
+                "Split conversations into alternating single-speaker shots for reliable lip-sync."
+            )
+        if next(iter(speakers)) not in scene.get("characters", []):
+            raise ValueError(f"Scene {number}: the speaking character must be listed in characters.")
         prompt = scene_prompt(scene, character_bible)
         payload = QUEUE.build_payload(
             episode_id, number, prompt,
