@@ -9,7 +9,6 @@ from __future__ import annotations
 import argparse
 import importlib.util
 import json
-import re
 from pathlib import Path
 from typing import Any
 
@@ -20,8 +19,6 @@ SPEC = importlib.util.spec_from_file_location(
 QUEUE = importlib.util.module_from_spec(SPEC)
 assert SPEC and SPEC.loader
 SPEC.loader.exec_module(QUEUE)
-
-SAFE_NAME = re.compile(r"^[A-Za-z0-9_-]{1,80}$")
 
 
 def load_json(path: Path) -> Any:
@@ -102,7 +99,6 @@ def build_plan(script: dict, episode_id: str, workflow: dict, character_bible: d
             str(scene.get("negative_prompt") or ""),
             workflow, dialogue,
         )
-        payload["scene_id"] = str(scene.get("scene_id") or f"episode-{script.get('episode_number', 'unknown')}-scene-{number:03d}")
         jobs.append(payload)
     expected = list(range(1, len(jobs) + 1))
     actual = sorted(seen)
