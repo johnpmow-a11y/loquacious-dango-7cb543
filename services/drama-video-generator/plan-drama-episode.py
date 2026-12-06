@@ -67,7 +67,7 @@ def scene_prompt(scene: dict, character_bible: dict) -> str:
     return prompt
 
 
-def build_plan(script: dict, episode_id: str, workflow: dict, character_bible: dict) -> list[dict]:
+def build_plan(script: dict, episode_id: str, workflow: dict, character_bible: dict, target_seconds: float = 600.0, tolerance: float = 1.0) -> list[dict]:
     import uuid
     try:
         uuid.UUID(episode_id)
@@ -79,8 +79,11 @@ def build_plan(script: dict, episode_id: str, workflow: dict, character_bible: d
         raise ValueError("Character bible must contain a characters object.")
     if not isinstance(workflow, dict):
         raise ValueError("ComfyUI API workflow must be a JSON object.")
+    if target_seconds <= 0 or tolerance < 0:
+        raise ValueError("Episode target duration must be positive and tolerance cannot be negative.")
     seen = set()
     jobs = []
+    total_duration = 0.0
     for scene in script["scenes"]:
         if not isinstance(scene, dict):
             raise ValueError("Each scene must be a JSON object.")
@@ -90,6 +93,10 @@ def build_plan(script: dict, episode_id: str, workflow: dict, character_bible: d
         if number in seen:
             raise ValueError(f"Duplicate scene number {number}; refusing to skip or overwrite scenes.")
         seen.add(number)
+        duration = scene.get("duration_seconds")
+        if isinstance(duration, bool) or not isinstance(duration, (int, float)) or not 1 <= duration <= 30:
+            raise ValueError(f"Scene {number}: duration_seconds must be between 1 and 30.")
+        total_duration += float(duration)
         dialogue = scene.get("dialogue")
         if not isinstance(dialogue, list) or not dialogue:
             raise ValueError(f"Scene {number}: approved dialogue is required.")
@@ -134,6 +141,11 @@ def build_plan(script: dict, episode_id: str, workflow: dict, character_bible: d
     actual = sorted(seen)
     if actual != expected:
         raise ValueError(f"Scene numbers must be contiguous from 1; received {actual}.")
+    if abs(total_duration - target_seconds) > tolerance:
+        raise ValueError(
+            f"Episode plan totals {total_duration:.2f}s; expected {target_seconds:.2f}s "
+            f"within ±{tolerance:.2f}s. Refusing to queue an incomplete episode."
+        )
     return sorted(jobs, key=lambda job: job["scene_number"])
 
 
@@ -144,10 +156,13 @@ def main() -> None:
     parser.add_argument("--character-bible", required=True, type=Path)
     parser.add_argument("--workflow", required=True, type=Path)
     parser.add_argument("--output-dir", required=True, type=Path)
+    parser.add_argument("--target-seconds", type=float, default=600.0)
+    parser.add_argument("--tolerance-seconds", type=float, default=1.0)
     args = parser.parse_args()
     jobs = build_plan(
         load_json(args.script), args.episode_id,
         load_json(args.workflow), load_json(args.character_bible),
+        target_seconds=args.target_seconds, tolerance=args.tolerance_seconds,
     )
     args.output_dir.mkdir(parents=True, exist_ok=True)
     for job in jobs:
