@@ -88,6 +88,27 @@ export async function handler(event) {
     if (!await requireAdmin(String(body.token || ''))) return json(401, { error: 'Administrator login required.' });
     const action = String(body.action || '');
 
+    if (action === 'pause' || action === 'resume') {
+      const isPaused = action === 'pause';
+      const reason = isPaused ? String(body.reason || 'Paused by administrator').slice(0, 240) : null;
+      const rows = await db('aam_drama_engine_control?id=eq.1', {
+        method: 'PATCH',
+        headers: { Prefer: 'return=representation' },
+        body: JSON.stringify({
+          is_paused: isPaused,
+          pause_reason: reason,
+          updated_at: new Date().toISOString()
+        })
+      });
+      return json(200, {
+        ok: true,
+        engine_control: rows[0] || { is_paused: isPaused, pause_reason: reason },
+        message: isPaused
+          ? 'Generation paused. Any scene already rendering may finish; no new scene jobs will be claimed.'
+          : 'Generation resumed. The worker may claim queued scenes again.'
+      });
+    }
+
     if (action === 'status') {
       const base = String(process.env.DRAMA_VIDEO_CONVERTER_URL || '').replace(/\/$/, '');
       let engine = { reachable: false, generation_worker: 'not_configured', worker_heartbeat_age_seconds: null, comfyui_engine: 'not_configured' };
@@ -105,10 +126,19 @@ export async function handler(event) {
           engine = { reachable: false, generation_worker: 'unreachable', worker_heartbeat_age_seconds: null, comfyui_engine: 'unknown' };
         }
       }
-      const jobs = await db('aam_drama_generation_jobs?select=id,episode_id,scene_number,scene_label,status,attempt_count,max_attempts,last_error,created_at,updated_at&order=created_at.desc&limit=50');
+      const [jobs, controls] = await Promise.all([
+        db('aam_drama_generation_jobs?select=id,episode_id,scene_number,scene_label,status,attempt_count,max_attempts,last_error,created_at,updated_at&order=created_at.desc&limit=50'),
+        db('aam_drama_engine_control?select=is_paused,pause_reason,updated_at&id=eq.1&limit=1')
+      ]);
       const counts = { queued: 0, running: 0, ready: 0, failed: 0, cancelled: 0 };
       for (const job of jobs || []) if (Object.hasOwn(counts, job.status)) counts[job.status]++;
-      return json(200, { ok: true, engine, counts, jobs: jobs || [] });
+      return json(200, {
+        ok: true,
+        engine,
+        engine_control: controls[0] || { is_paused: false, pause_reason: null },
+        counts,
+        jobs: jobs || []
+      });
     }
 
     if (action === 'enqueue') {
