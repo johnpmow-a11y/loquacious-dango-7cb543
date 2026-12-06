@@ -44,6 +44,17 @@ class EpisodeManifestTests(unittest.TestCase):
             with self.assertRaisesRegex(RuntimeError, "contiguously"):
                 MODULE.validate_scene_manifest(scenes, self.base)
 
+
+    def test_rejects_scene_path_outside_manifest_directory(self):
+        outside = self.base.parent / "outside-scene.mp4"
+        outside.write_bytes(b"placeholder")
+        try:
+            scenes = [{"scene": 1, "file": "../outside-scene.mp4"}]
+            with self.assertRaisesRegex(RuntimeError, "escapes the manifest directory"):
+                MODULE.validate_scene_manifest(scenes, self.base)
+        finally:
+            outside.unlink(missing_ok=True)
+
     def test_rejects_missing_scene_file(self):
         scenes = [{"scene": 1, "file": "missing.mp4"}]
         with self.assertRaisesRegex(RuntimeError, "missing"):
