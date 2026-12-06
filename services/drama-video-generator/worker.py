@@ -23,7 +23,7 @@ import requests
 
 SUPABASE_URL = os.environ["SUPABASE_URL"].rstrip("/")
 SERVICE_KEY = os.environ["SUPABASE_SERVICE_ROLE_KEY"]
-COMFYUI_URL = os.environ["COMFYUI_URL"].rstrip("/")
+COMFYUI_URL = os.environ.get("COMFYUI_URL", "").rstrip("/")
 BUCKET = os.environ.get("DRAMA_MEDIA_BUCKET", "aam-social-media")
 WORKER_ID = os.environ.get("DRAMA_WORKER_ID", f"{socket.gethostname()}-{uuid.uuid4().hex[:12]}")
 POLL_SECONDS = max(3, int(os.environ.get("DRAMA_POLL_SECONDS", "8")))
@@ -333,6 +333,8 @@ def process(job: dict) -> None:
 
 
 def main() -> None:
+    if not COMFYUI_URL:
+        raise SystemExit("COMFYUI_URL is required to run the generation worker; import-only validation is allowed without it.")
     # A separate heartbeat lets the HTTP health endpoint distinguish a live
     # queue worker from a healthy Node converter with a crashed Python worker.
     WORKER_HEARTBEAT.unlink(missing_ok=True)
