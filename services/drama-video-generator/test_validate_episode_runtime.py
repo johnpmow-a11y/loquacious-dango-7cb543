@@ -32,10 +32,10 @@ class EpisodeRuntimeTests(unittest.TestCase):
             runtime.validate_runtime(self.script([5] * 100))
 
     def test_rejects_duplicate_or_missing_scene_numbers(self):
-        script = self.script([300, 300])
+        script = self.script([5, 5])
         script["scenes"][1]["scene_number"] = 1
         with self.assertRaisesRegex(ValueError, "unique and contiguous"):
-            runtime.validate_runtime(script)
+            runtime.validate_runtime(script, target_seconds=10)
 
     def test_rejects_invalid_shot_duration(self):
         with self.assertRaisesRegex(ValueError, "between 1 and 30"):
