@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Bootstrap an owner-controlled Ubuntu/NVIDIA machine for the AAM drama engine.
-# Installs open-source ComfyUI locally; does not install/download model weights.
+# Installs ComfyUI, LTX custom nodes, and public Wan 2.1 starter checkpoints.
 set -euo pipefail
 
 SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
