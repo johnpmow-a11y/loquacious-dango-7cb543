@@ -111,7 +111,7 @@ export async function handler(event) {
     if (action === 'sign_upload') {
       if (episode.status === 'published') return json(409, { error: 'A published episode cannot be replaced.' });
       const mime = String(body.mime_type || '');
-      const ext = ({ 'video/webm': 'webm', 'video/mp4': 'mp4', 'video/quicktime': 'mov' })[mime];
+      const ext = ({ 'video/webm': 'webm', 'video/mp4': 'mp4', 'video/quicktime': 'mov', 'video/x-m4v': 'm4v' })[mime];
       if (!ext) return json(400, { error: 'Choose an MP4, MOV or WebM video.' });
       const sourcePath = `admin/episode-staging/${randomUUID()}.${ext}`;
       const signed = await storage(`object/upload/sign/${BUCKET}/${sourcePath}`, {
