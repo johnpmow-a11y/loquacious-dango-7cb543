@@ -25,6 +25,14 @@ The starter local model is Wan 2.1 T2V 1.3B. Its ComfyUI-repackaged checkpoint i
 
 LTX-2.5 remains the higher-capability path because its native workflow supports synchronized audio, but it needs a larger GPU (32 GB+ VRAM recommended) and its model repository has gated access terms. The Wan 2.1 starter target is at least 8 GiB VRAM, with 100 GB free disk retained for model files and scratch space. A real test render and audio validation are mandatory before production scenes are queued.
 
+## Offline character dialogue (Kokoro-82M)
+
+The separate Kokoro speech engine creates local character dialogue WAV files without a paid speech API or a dedicated video GPU. Its upstream model is Apache-2.0 licensed. The standalone installer is `install-local-tts.sh`; it creates its own environment, installs the speech dependencies, and pre-downloads the model and voice presets into a local Hugging Face cache. It does not depend on the Wan video GPU installer.
+
+The dialogue generator is `generate-dialogue-audio.py`. It accepts a JSON file containing a scene ID and ordered dialogue entries (speaker, text, optional voice and speed). Recurring characters have stable default preset casting: Stanley, Michael, Amara, Emeka, Peter, Mr Adeyemi, Daniel, and Lillian Nwosu. Other characters must be assigned an explicit voice ID. It writes one WAV per line, a combined scene WAV, and a JSON timing manifest. The audio timing metadata can support later edit and lip-sync work, but it is not proof of mouth synchronization.
+
+Kokoro's released English voices are American and British English; they are not Nigerian-accent-specific and are not voice clones of actors. The voice presets should be auditioned and approved before final episode use. Very short dialogue lines may sound less natural; upstream guidance recommends care with utterances shorter than roughly 10–20 tokens. This engine supplies dialogue only: music, ambience, sound effects, video generation, and lip-sync remain separate production stages.
+
 ### Public starter model files (automatically downloaded by installer)
 
 The installer runs `download-wan21-models.py` and downloads these public Apache-2.0 files from `Comfy-Org/Wan_2.1_ComfyUI_repackaged`:
@@ -88,7 +96,7 @@ Each job must contain a ComfyUI API-format workflow object (node IDs mapped to c
 
 ## GPU host preflight
 
-Run `bash services/drama-video-generator/host-preflight.sh` on the machine that will host ComfyUI. By default it checks for at least 32 GiB of NVIDIA VRAM, 100 GiB of free scratch disk, FFmpeg tools, and a reachable ComfyUI API. The thresholds can be overridden only for a deliberately selected smaller model. Passing preflight does not prove model/workflow compatibility; a real test render is still required. Do not queue production scenes until that test render has video and audio and passes full decoding.
+Run `bash services/drama-video-generator/host-preflight.sh` on the machine that will host ComfyUI. By default it checks for at least 8 GiB of NVIDIA VRAM for the Wan 2.1 1.3B starter model, 100 GiB of free scratch disk, FFmpeg tools, and a reachable ComfyUI API. The thresholds can be overridden only for a deliberately selected smaller model. Passing preflight does not prove model/workflow compatibility; a real test render is still required. Do not queue production scenes until that test render has video and audio and passes full decoding.
 
 ## Install on an owner-controlled Ubuntu/NVIDIA machine
 
