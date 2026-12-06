@@ -18,6 +18,7 @@ JOB = {
         "2": {"class_type": "SaveVideo", "inputs": {"video": ["1", 0]}},
     },
     "dialogue": [{"speaker": "Stanley", "text": "We keep moving."}],
+    "expected_duration_seconds": 5.0,
 }
 
 
@@ -33,6 +34,15 @@ class BatchSceneQueueTests(unittest.TestCase):
             self.write(directory, "scene-002.job.json", second)
             jobs = batch.load_plan(directory)
             self.assertEqual([job["scene_number"] for job in jobs], [1, 2])
+            self.assertEqual([job["expected_duration_seconds"] for job in jobs], [5.0, 5.0])
+
+
+    def test_rejects_invalid_duration_before_submission(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            directory = Path(tmp)
+            self.write(directory, "scene-001.job.json", dict(JOB, expected_duration_seconds=31))
+            with self.assertRaisesRegex(ValueError, "between 1 and 30"):
+                batch.load_plan(directory)
 
     def test_rejects_scene_gap_before_submission(self):
         with tempfile.TemporaryDirectory() as tmp:
