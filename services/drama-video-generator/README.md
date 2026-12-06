@@ -21,9 +21,9 @@ This worker is the production bridge for a video-generation engine that runs on 
 
 The GPU host must run a compatible NVIDIA/CUDA stack, ComfyUI, the selected open-weight video model and its required custom nodes. It must expose the ComfyUI HTTP API privately to this worker. Set COMFYUI_URL to that host's API address. Do not expose ComfyUI or Supabase service credentials publicly.
 
-The starter local model is Wan 2.1 T2V 1.3B. Its ComfyUI-repackaged checkpoint is published under Apache-2.0 and can be downloaded without a gated-model approval or provider API key. The installer now downloads the diffusion model, FP8 text encoder, and VAE into ComfyUI's model folders. ComfyUI's published guidance lists this 1.3B text-to-video workflow at 832×480 and 81 frames (about five seconds at 16 fps). This is a short silent-video generator, not a finished dialogue/voice production pipeline; the current worker correctly rejects it unless an audio track is also present. A separate audio-generation and synchronization stage is still required before it can produce a finished drama scene.
+The starter local model is Wan 2.1 T2V 1.3B. Its ComfyUI-repackaged checkpoint is published under Apache-2.0 and can be downloaded without a gated-model approval or provider API key. The installer downloads the diffusion model, FP8 text encoder, and VAE into ComfyUI's model folders. The repository now includes `wan21-t2v-1.3b-api.json`, a self-hosted ComfyUI API graph built from ComfyUI's published Wan 2.1 node structure. It uses a portrait 480×832 latent, 81 frames (about five seconds at 16 fps), and explicit positive/negative prompt placeholders. This workflow has passed repository structure and prompt-injection tests, but it has not yet been executed on a real GPU; actual render compatibility and speed remain unverified. Wan 2.1 creates silent video, so the worker adds the locally synthesized dialogue track before a scene can pass audio/video validation.
 
-LTX-2.5 remains the higher-capability path because its native workflow supports synchronized audio, but it needs a larger GPU (32 GB+ VRAM recommended) and its model repository has gated access terms. The Wan 2.1 starter target is at least 8 GiB VRAM, with 100 GB free disk retained for model files and scratch space. A real test render and audio validation are mandatory before production scenes are queued. The repository contains the worker and queue tools, but a tested API-format ComfyUI workflow still has to be exported from the installed ComfyUI instance and supplied with each scene job. The installer does not fabricate or silently substitute a workflow.
+LTX-2.5 remains the higher-capability path because its native workflow supports synchronized audio, but it needs a larger GPU (32 GB+ VRAM recommended) and its model repository has gated access terms. The Wan 2.1 starter target is at least 8 GiB VRAM, with 100 GB free disk retained for model files and scratch space. A real GPU test render and audio validation are mandatory before production scenes are queued. The bundled workflow is now the default for both the episode planner and single-scene enqueue command; an alternate API-format workflow can still be supplied explicitly. The workflow is not claimed to be GPU-tested until an actual render succeeds.
 
 ## Offline character dialogue (Kokoro-82M)
 
@@ -55,12 +55,16 @@ Use the exact filenames from the official `video_ltx2_5_t2v.json` template (the 
 
 The optional prompt enhancer uses `gemma4_e2b_it_int8_convrot.safetensors` under `models/text_encoders/`; keep prompt enhancement disabled unless that file is installed.
 
-### Turning the official template into a queue workflow
+### Bundled queue workflow
 
-The official ComfyUI template JSON is a canvas workflow with nested subgraphs, not the API graph accepted by this worker. Do not submit the downloaded canvas JSON directly and do not attempt to flatten it by deleting `nodes`, `definitions`, or visual metadata. Load the official template in ComfyUI, set the positive prompt field to `{{DRAMA_PROMPT}}`, and export it with ComfyUI's **Export (API)** command. If the exported graph has a negative-prompt input, set it to `{{DRAMA_NEGATIVE_PROMPT}}` before exporting. Save that API-format JSON as the workflow attached to each scene job. The worker then replaces those explicit placeholders with the scene's text and rejects workflows without the positive placeholder. This preserves ComfyUI's own graph conversion rather than guessing at nested subgraph expansion.
+The default workflow is `wan21-t2v-1.3b-api.json`. It uses the standard ComfyUI Wan 2.1 nodes (UNETLoader, CLIPLoader, VAELoader, CLIPTextEncode, EmptyHunyuanLatentVideo, ModelSamplingSD3, KSampler, VAEDecode, CreateVideo and SaveVideo). The worker injects each scene's prompt into `{{DRAMA_PROMPT}}` and the negative prompt into `{{DRAMA_NEGATIVE_PROMPT}}`. Both the episode planner and the single-scene enqueue command use this file automatically; pass `--workflow` only when intentionally overriding it.
+
+This is a self-hosted local ComfyUI workflow, not the paid Wan API node or Comfy Cloud. A passing static test confirms the JSON structure and prompt injection only. It does not prove the model loads on a particular GPU, that ComfyUI's installed version accepts every node, or that a scene has rendered. The first GPU render must still be run and fully decoded before production can begin.
 
 
 Official references:
+- ComfyUI Wan 2.1 workflow template: https://github.com/Comfy-Org/workflow_templates/blob/main/templates/text_to_video_wan.json
+- ComfyUI API workflow format: https://docs.comfy.org/development/core-concepts/workflow
 - LTX ComfyUI integration and hardware guidance: https://docs.ltx.io/open-source-model/integration-tools/comfy-ui/
 - LTX-2.5 ComfyUI nodes and workflows: https://github.com/Lightricks/ComfyUI-LTXVideo
 - ComfyUI documentation: https://docs.comfy.org/
