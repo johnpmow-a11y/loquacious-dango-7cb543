@@ -89,7 +89,7 @@ export async function handler(event) {
     const action = String(body.action || '');
 
     if (action === 'status') {
-      const base = String(process.env.DRAMA_VIDEO_CONVERTER_URL || '').replace(/\\/$/, '');
+      const base = String(process.env.DRAMA_VIDEO_CONVERTER_URL || '').replace(/\/$/, '');
       let engine = { reachable: false, generation_worker: 'not_configured', worker_heartbeat_age_seconds: null };
       if (base) {
         try {
