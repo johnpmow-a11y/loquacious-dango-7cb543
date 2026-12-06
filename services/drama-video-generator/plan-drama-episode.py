@@ -103,9 +103,9 @@ def build_plan(script: dict, episode_id: str, workflow: dict, character_bible: d
                 f"Scene {number}: each queued shot must contain one speaking character. "
                 "Split conversations into alternating single-speaker shots for reliable lip-sync."
             )
+        prompt = scene_prompt(scene, character_bible)
         if next(iter(speakers)) not in scene.get("characters", []):
             raise ValueError(f"Scene {number}: the speaking character must be listed in characters.")
-        prompt = scene_prompt(scene, character_bible)
         payload = QUEUE.build_payload(
             episode_id, number, prompt,
             str(scene.get("negative_prompt") or ""),
