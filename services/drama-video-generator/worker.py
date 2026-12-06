@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
 import os
 import socket
 import time
@@ -306,8 +307,12 @@ def validate_expected_duration(actual: float, expected: Any, tolerance: float = 
         target = float(expected)
     except (TypeError, ValueError) as exc:
         raise RuntimeError("Queued expected_duration_seconds is not numeric.") from exc
-    if not 1 <= target <= 30:
-        raise RuntimeError("Queued expected_duration_seconds must be between 1 and 30.")
+    if not math.isfinite(target) or not 1 <= target <= 30:
+        raise RuntimeError("Queued expected_duration_seconds must be a finite number between 1 and 30.")
+    if not math.isfinite(actual) or actual <= 0:
+        raise RuntimeError("Generated shot duration must be a finite positive number.")
+    if not math.isfinite(tolerance) or tolerance < 0:
+        raise RuntimeError("Shot duration tolerance must be finite and non-negative.")
     if abs(actual - target) > tolerance:
         raise RuntimeError(
             f"Generated shot duration {actual:.2f}s does not match approved "
