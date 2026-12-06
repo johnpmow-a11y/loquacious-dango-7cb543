@@ -165,7 +165,7 @@ Kaggle is the first no-payment GPU experiment target. Its GPU availability and s
 Before installing anything, run this read-only check in a Kaggle notebook after enabling its GPU accelerator:
 
 ```python
-!python /kaggle/working/kaggle-runtime-preflight.py
+!python services/drama-video-generator/kaggle-runtime-preflight.py
 ```
 
 The script checks for an NVIDIA GPU with at least 8 GiB VRAM, PyTorch CUDA availability, FFmpeg/ffprobe, and at least 12 GiB free scratch space. It does not install packages, download weights, read secrets, contact Supabase, or start ComfyUI. A failed check means stop; do not try to force the install.
