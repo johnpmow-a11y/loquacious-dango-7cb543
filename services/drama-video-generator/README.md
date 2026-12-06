@@ -14,7 +14,7 @@ This worker is the production bridge for a video-generation engine that runs on 
 1. The admin application creates scene jobs in the private Supabase queue.
 2. This worker claims a job with a lease and injects its positive and negative prompts into the saved ComfyUI API workflow.
 3. The worker submits the workflow to the owner's ComfyUI host.
-4. It downloads the generated video. If it already has audio, it validates that track; if it is silent, it requires an ordered `dialogue` array in the queue job and runs the local Kokoro finalizer (configured through `DRAMA_TTS_PYTHON` when Kokoro uses a separate environment). It then normalizes the finished scene to H.264/yuv420p MP4 with AAC audio, fully decodes it, and uploads it to the private project bucket.
+4. It downloads the generated video and always requires an ordered `dialogue` array in the queue job. The local Kokoro finalizer creates the dialogue track and mixes it with any source-video audio at reduced volume, plus optional supplied ambience, music and timed effects. It then normalizes the finished scene to H.264/yuv420p MP4 with AAC audio, fully decodes it, and uploads the result to the private project bucket.
 5. The episode is not considered finished merely because individual scene jobs are ready. Editing, stitching, dialogue review, full playback, and publication remain separate steps.
 
 ## Required owner-controlled compute and model choice
