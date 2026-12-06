@@ -56,7 +56,7 @@ def load_dialogue(path: Path) -> tuple[str, list[dict[str, Any]]]:
         voice = str(row.get("voice") or DEFAULT_VOICES.get(speaker.lower()) or "").strip()
         if not VOICE_PATTERN.fullmatch(voice):
             raise ValueError(
-                f"Dialogue item {index} has no voice mapping for {speaker!r}. "
+                f"Dialogue item {index} has no explicit Kokoro voice ID or stable character voice mapping for {speaker!r}. "
                 "Add a Kokoro voice ID (for example am_michael, af_heart, bm_george, or bf_emma)."
             )
         row["voice"] = voice
