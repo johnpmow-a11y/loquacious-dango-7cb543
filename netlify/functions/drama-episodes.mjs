@@ -111,8 +111,8 @@ export async function handler(event) {
     if (action === 'sign_upload') {
       if (episode.status === 'published') return json(409, { error: 'A published episode cannot be replaced.' });
       const mime = String(body.mime_type || '');
-      const ext = ({ 'video/webm': 'webm', 'video/mp4': 'mp4', 'video/quicktime': 'mov', 'video/x-m4v': 'm4v' })[mime];
-      if (!ext) return json(400, { error: 'Choose a WebM, MP4 or MOV video.' });
+      const ext = ({ 'video/webm': 'webm', 'video/mp4': 'mp4', 'video/quicktime': 'mov' })[mime];
+      if (!ext) return json(400, { error: 'Choose an MP4, MOV or WebM video.' });
       const sourcePath = `admin/episode-staging/${randomUUID()}.${ext}`;
       const signed = await storage(`object/upload/sign/${BUCKET}/${sourcePath}`, {
         method: 'POST',
@@ -172,8 +172,9 @@ export async function handler(event) {
       if (episode.social_post_id) return json(200, { ok: true, already_published: true, episode });
       const postRows = await db('aam_social_posts', {
         method: 'POST',
-        headers: { Prefer: 'return=representation' },
+        headers: { Prefer: 'resolution=ignore-duplicates,return=representation' },
         body: JSON.stringify([{
+          id: episode.id,
           customer_id: null,
           author_role: 'admin',
           media_type: 'video',
@@ -184,7 +185,8 @@ export async function handler(event) {
           is_locked: false
         }])
       });
-      const post = postRows[0];
+      const post = postRows[0] || (await db(`aam_social_posts?select=*&id=eq.${episode.id}&limit=1`))[0];
+      if (!post) throw new Error('Episode post could not be confirmed after publishing.');
       const updated = await db(`aam_drama_episodes?id=eq.${episodeId}`, {
         method: 'PATCH',
         headers: { Prefer: 'return=representation' },
