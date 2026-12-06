@@ -13,6 +13,24 @@ SPEC.loader.exec_module(MODULE)
 
 
 class EpisodeManifestTests(unittest.TestCase):
+    def test_episode_metadata_is_validated_and_normalized(self):
+        result = MODULE.validate_episode_metadata({
+            "episode_number": 7, "title": "The Turning Point", "release_date": "2026-12-07"
+        })
+        self.assertEqual(result, (7, "The Turning Point", "2026-12-07"))
+
+    def test_episode_metadata_rejects_missing_number(self):
+        with self.assertRaisesRegex(RuntimeError, "episode_number"):
+            MODULE.validate_episode_metadata({
+                "title": "The Turning Point", "release_date": "2026-12-07"
+            })
+
+    def test_episode_metadata_rejects_invalid_release_date(self):
+        with self.assertRaisesRegex(RuntimeError, "ISO format"):
+            MODULE.validate_episode_metadata({
+                "episode_number": 7, "title": "The Turning Point", "release_date": "tomorrow"
+            })
+
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()
         self.base = Path(self.temp.name)
