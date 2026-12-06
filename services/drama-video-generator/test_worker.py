@@ -18,6 +18,13 @@ class WorkflowValidationTests(unittest.TestCase):
             "12": {"class_type": "CLIPTextEncode", "inputs": {"text": "{{DRAMA_PROMPT}}"}}
         })
 
+    def test_accepts_public_zero_gpu_provider_marker(self):
+        worker.validate_api_workflow({"provider": "hf_ltx25_zerogpu"})
+
+    def test_rejects_unknown_provider_marker(self):
+        with self.assertRaisesRegex(RuntimeError, "invalid node records"):
+            worker.validate_api_workflow({"provider": "unknown"})
+
     def test_rejects_canvas_export(self):
         with self.assertRaisesRegex(RuntimeError, "canvas workflow"):
             worker.validate_api_workflow({"nodes": [{"id": 1, "type": "CLIPTextEncode"}]})
