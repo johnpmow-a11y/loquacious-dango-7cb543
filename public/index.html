@@ -625,12 +625,12 @@ async function adminDramaPanel(){
    '<label>Choose episode video</label><input id="dramaEpisodeFile" type="file" accept="video/mp4,video/quicktime,video/webm,video/x-m4v">'+
    '<button class="btn" id="dramaEpisodeUpload" onclick="adminDramaCreateConvert()">Upload & Convert Episode</button><p id="dramaEpisodeProgress" class="muted" aria-live="polite"></p></section>'+
    '<section class="profile-card" style="margin-top:18px"><h2>Episode Library</h2>'+
-   (episodes.map(e=>'<article class="history-item"><strong>Episode '+Number(e.episode_number)+' · '+esc(e.title)+'</strong><p>'+esc(e.status)+' · '+esc(e.release_at?new Date(e.release_at).toLocaleString():'No release date')+'</p>'+(e.last_error?'<p class="muted">'+esc(e.last_error)+'</p>':'')+(e.playback_url?'<video controls playsinline preload="metadata" data-drama-episode="'+esc(e.id)+'" style="width:100%;max-height:360px;background:#000;border-radius:12px" src="'+esc(e.playback_url)+'"></video><p class="muted" id="dramaPlaybackState-'+esc(e.id)+'">Play this video from beginning to end. Publishing unlocks after complete playback.</p>':'')+(e.status==='ready'?'<button class="btn" id="dramaPublish-'+esc(e.id)+'" style="display:none" onclick="adminDramaPublish(\''+esc(e.id)+'\')">Publish Episode</button>':'')+(e.status==='published'?'<p class="muted">Published to the social feed.</p>':'')+'</article>').join('')||'<p class="muted">No episodes have been added yet.</p>')+'</section>');
+   (episodes.map(e=>'<article class="history-item"><strong>Episode '+String(e.episode_number).padStart(3,'0')+' · '+esc(e.title)+'</strong><p>Library: '+esc(e.status)+' · Production: <strong>'+esc(e.production_status||'queued')+'</strong> · Planned release: '+esc(e.release_at?new Date(e.release_at).toLocaleString():'No release date')+'</p>'+(e.last_error?'<p class="muted">'+esc(e.last_error)+'</p>':'')+(e.playback_url?'<video controls playsinline preload="metadata" data-drama-episode="'+esc(e.id)+'" style="width:100%;max-height:360px;background:#000;border-radius:12px" src="'+esc(e.playback_url)+'"></video><p class="muted" id="dramaPlaybackState-'+esc(e.id)+'">Play the complete episode with sound. A quality-check episode must be reviewed and approved before publishing.</p>':'')+(e.status==='ready'&&e.production_status==='quality_check'?'<button class="btn" id="dramaApprove-'+esc(e.id)+'" style="display:none" onclick="adminDramaApprove(\''+esc(e.id)+'\')">Approve After Full Review</button>':'')+(e.status==='ready'&&e.production_status==='approved'?'<button class="btn" id="dramaPublish-'+esc(e.id)+'" style="display:none" onclick="adminDramaPublish(\''+esc(e.id)+'\')">Publish Episode</button>':'')+(e.production_status==='published'?'<p class="muted">Published to the social feed.</p>':'')+'</article>').join('')||'<p class="muted">No episodes have been added yet.</p>')+'</section>');
   window.aamDramaPlaybackVerified=new Set();
   document.querySelectorAll('video[data-drama-episode]').forEach(video=>{
-   const id=video.dataset.dramaEpisode, state=document.getElementById('dramaPlaybackState-'+id), publish=document.getElementById('dramaPublish-'+id);
+   const id=video.dataset.dramaEpisode, state=document.getElementById('dramaPlaybackState-'+id), publish=document.getElementById('dramaPublish-'+id), approve=document.getElementById('dramaApprove-'+id);
    let started=false, seeking=false, failed=false;
-   const fail=message=>{failed=true;window.aamDramaPlaybackVerified.delete(id);if(publish)publish.style.display='none';if(state)state.textContent=message;};
+   const fail=message=>{failed=true;window.aamDramaPlaybackVerified.delete(id);if(publish)publish.style.display='none';if(approve)approve.style.display='none';if(state)state.textContent=message;};
    video.addEventListener('playing',()=>{
     if(video.muted||video.volume===0){fail('Sound is muted. Turn sound on and replay the episode before publishing.');return;}
     started=true;
@@ -646,7 +646,7 @@ async function adminDramaPanel(){
    video.addEventListener('ended',()=>{
     const duration=Number(video.duration);
     const complete=started&&!failed&&!video.error&&!video.muted&&video.volume>0&&Number.isFinite(duration)&&duration>0&&video.currentTime>=duration-1.5&&video.played.length>0&&Array.from({length:video.played.length},(_,i)=>video.played.end(i)-video.played.start(i)).reduce((a,b)=>a+b,0)>=Math.max(0,duration-3);
-    if(complete){window.aamDramaPlaybackVerified.add(id);if(state)state.textContent='Complete picture-and-sound playback confirmed on this device. You can publish this episode.';if(publish)publish.style.display='';}
+    if(complete){window.aamDramaPlaybackVerified.add(id);if(state)state.textContent='Complete picture-and-sound playback confirmed on this device. Continue with the required approval or publication step.';if(approve)approve.style.display='';if(publish)publish.style.display='';}
     else fail('Full playback with sound was not confirmed. Replay the episode from the beginning without skipping.');
    });
    video.addEventListener('error',()=>fail('The video could not play. Do not publish it until playback works.'));
@@ -691,6 +691,12 @@ async function adminDramaCreateConvert(){
   await adminDramaPanel();
  }catch(e){say(e.message||'Episode upload or conversion failed.');toast(e.message||'Episode upload or conversion failed.');}
  finally{const b=document.getElementById('dramaEpisodeUpload');if(b)b.disabled=false;}
+}
+async function adminDramaApprove(id){
+ if(!window.aamDramaPlaybackVerified?.has(id))return toast('Play the complete episode with sound before approval.');
+ if(!confirm('Confirm that the complete episode passed technical quality checks and you visually reviewed it?'))return;
+ try{await adminDramaApi({action:'approve',episode_id:id,quality_check_passed:true,visual_reviewed:true});toast('Episode approved.');await adminDramaPanel();}
+ catch(e){toast(e.message||'Could not approve episode.');}
 }
 async function adminDramaPublish(id){
  if(!window.aamDramaPlaybackVerified?.has(id))return toast('Play the complete episode before publishing.');
