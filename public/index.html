@@ -606,7 +606,7 @@ async function adminDramaPanel(){
    '<label>Episode title</label><input id="dramaEpisodeTitle" maxlength="160" placeholder="Episode title">'+
    '<label>Synopsis</label><textarea id="dramaEpisodeSynopsis" maxlength="3000" placeholder="Short episode description"></textarea>'+
    '<label>Release date and time</label><input id="dramaEpisodeRelease" type="datetime-local">'+
-   '<label>Choose episode video</label><input id="dramaEpisodeFile" type="file" accept="video/mp4,video/quicktime,video/webm,video/x-m4v">'+
+   '<label>Choose episode video</label><input id="dramaEpisodeFile" type="file" accept="video/mp4,video/quicktime,video/webm">'+
    '<button class="btn" id="dramaEpisodeUpload" onclick="adminDramaCreateConvert()">Upload & Convert Episode</button><p id="dramaEpisodeProgress" class="muted" aria-live="polite"></p></section>'+
    '<section class="profile-card" style="margin-top:18px"><h2>Episode Library</h2>'+
    (episodes.map(e=>'<article class="history-item"><strong>Episode '+Number(e.episode_number)+' · '+esc(e.title)+'</strong><p>'+esc(e.status)+' · '+esc(e.release_at?new Date(e.release_at).toLocaleString():'No release date')+'</p>'+(e.last_error?'<p class="muted">'+esc(e.last_error)+'</p>':'')+(e.playback_url?'<video controls playsinline preload="metadata" style="width:100%;max-height:360px;background:#000;border-radius:12px" src="'+esc(e.playback_url)+'"></video>':'')+(e.status==='ready'?'<button class="btn" onclick="adminDramaPublish(\''+esc(e.id)+'\')">Publish Episode</button>':'')+(e.status==='published'?'<p class="muted">Published to the social feed.</p>':'')+'</article>').join('')||'<p class="muted">No episodes have been added yet.</p>')+'</section>');
