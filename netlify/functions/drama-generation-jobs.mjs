@@ -1,0 +1,106 @@
+import { randomUUID } from 'node:crypto';
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+const json = (statusCode, body) => ({
+  statusCode,
+  headers: { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' },
+  body: JSON.stringify(body)
+});
+const headers = (key, extra = {}) => ({
+  apikey: key,
+  ...(key.startsWith('sb_secret_') ? {} : { Authorization: `Bearer ${key}` }),
+  ...extra
+});
+function config() {
+  const url = String(process.env.SUPABASE_URL || '').replace(/\/$/, '');
+  const key = process.env.SUPABASE_SERVICE_ROLE_KEY || '';
+  if (!url || !key) throw new Error('Drama generation server configuration is missing.');
+  return { url, key };
+}
+async function db(path, options = {}) {
+  const { url, key } = config();
+  const response = await fetch(`${url}/rest/v1/${path}`, {
+    ...options,
+    headers: headers(key, { 'Content-Type': 'application/json', ...(options.headers || {}) }),
+    signal: AbortSignal.timeout(20000)
+  });
+  const data = await response.json().catch(() => null);
+  if (!response.ok) throw new Error(data?.message || data?.details || 'Drama generation database request failed.');
+  return data;
+}
+async function requireAdmin(token) {
+  if (!UUID.test(token)) return false;
+  const rows = await db(`admin_sessions?select=token&token=eq.${encodeURIComponent(token)}&expires_at=gt.${encodeURIComponent(new Date().toISOString())}&limit=1`);
+  return Boolean(rows?.length);
+}
+
+export async function handler(event) {
+  if (event.httpMethod === 'OPTIONS') return json(204, {});
+  if (event.httpMethod !== 'POST') return json(405, { error: 'Method not allowed.' });
+  try {
+    const body = JSON.parse(event.body || '{}');
+    if (!await requireAdmin(String(body.token || ''))) return json(401, { error: 'Administrator login required.' });
+    const action = String(body.action || '');
+
+    if (action === 'enqueue') {
+      const episodeId = String(body.episode_id || '');
+      const sceneNumber = Number(body.scene_number);
+      const prompt = String(body.prompt || '').trim();
+      const negativePrompt = String(body.negative_prompt || '').trim();
+      const workflow = body.workflow;
+      if (!UUID.test(episodeId) || !Number.isInteger(sceneNumber) || sceneNumber < 1 || sceneNumber > 500 ||
+          prompt.length < 10 || prompt.length > 12000 || negativePrompt.length > 4000 ||
+          !workflow || typeof workflow !== 'object' || Array.isArray(workflow) ||
+          JSON.stringify(workflow).length > 1_000_000) {
+        return json(400, { error: 'Provide a valid episode, scene number, detailed prompt and ComfyUI API workflow (maximum 1 MB).' });
+      }
+      const episodes = await db(`aam_drama_episodes?select=id,status&id=eq.${episodeId}&limit=1`);
+      if (!episodes[0]) return json(404, { error: 'Episode was not found.' });
+      if (episodes[0].status === 'published') return json(409, { error: 'Published episodes cannot accept new generated scenes.' });
+
+      const rows = await db('aam_drama_generation_jobs', {
+        method: 'POST',
+        headers: { Prefer: 'return=representation' },
+        body: JSON.stringify([{
+          id: randomUUID(),
+          episode_id: episodeId,
+          scene_number: sceneNumber,
+          prompt,
+          negative_prompt: negativePrompt,
+          workflow,
+          status: 'queued'
+        }])
+      });
+      return json(200, { ok: true, job: rows[0] });
+    }
+
+    if (action === 'list') {
+      const episodeId = String(body.episode_id || '');
+      if (!UUID.test(episodeId)) return json(400, { error: 'Choose a valid episode.' });
+      const jobs = await db(`aam_drama_generation_jobs?select=id,episode_id,scene_number,status,output_media_path,output_duration_seconds,attempt_count,max_attempts,last_error,created_at,finished_at&episode_id=eq.${episodeId}&order=scene_number.asc`);
+      return json(200, { ok: true, jobs });
+    }
+
+    if (action === 'retry') {
+      const jobId = String(body.job_id || '');
+      if (!UUID.test(jobId)) return json(400, { error: 'Choose a valid scene job.' });
+      const rows = await db(`aam_drama_generation_jobs?id=eq.${jobId}&select=id,status,attempt_count,max_attempts&limit=1`);
+      const job = rows[0];
+      if (!job) return json(404, { error: 'Scene job was not found.' });
+      if (!['failed'].includes(job.status) || Number(job.attempt_count) >= Number(job.max_attempts)) {
+        return json(409, { error: 'Only failed jobs with retries remaining can be retried.' });
+      }
+      const updated = await db(`aam_drama_generation_jobs?id=eq.${jobId}&status=eq.failed`, {
+        method: 'PATCH',
+        headers: { Prefer: 'return=representation' },
+        body: JSON.stringify({ status: 'queued', worker_id: null, lease_expires_at: null, heartbeat_at: null, last_error: null, finished_at: null, updated_at: new Date().toISOString() })
+      });
+      return json(200, { ok: true, job: updated[0] || null });
+    }
+
+    return json(400, { error: 'Unsupported drama generation action.' });
+  } catch (error) {
+    const message = String(error?.message || 'Drama generation request failed.');
+    return json(/administrator login required/i.test(message) ? 401 : 400, { error: message });
+  }
+}
