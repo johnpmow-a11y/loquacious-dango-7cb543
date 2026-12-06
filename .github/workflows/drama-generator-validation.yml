@@ -1,0 +1,35 @@
+name: Drama generator validation
+
+on:
+  push:
+    branches:
+      - add-drama-video-converter
+  pull_request:
+    branches:
+      - add-drama-video-converter
+
+permissions:
+  contents: read
+
+jobs:
+  syntax:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Compile generator worker
+        run: python -m py_compile services/drama-video-generator/worker.py
+      - name: Check generation API syntax
+        run: node --check netlify/functions/drama-generation-jobs.mjs
+      - name: Check episode API syntax
+        run: node --check netlify/functions/drama-episodes.mjs
+      - name: Check background conversion syntax
+        run: node --check netlify/functions/drama-episodes-background.mjs
