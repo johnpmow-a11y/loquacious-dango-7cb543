@@ -134,7 +134,7 @@ def build_plan(script: dict, episode_id: str, workflow: dict, character_bible: d
         payload = QUEUE.build_payload(
             episode_id, number, prompt,
             str(scene.get("negative_prompt") or ""),
-            workflow, normalized_dialogue,
+            workflow, normalized_dialogue, float(duration),
         )
         jobs.append(payload)
     expected = list(range(1, len(jobs) + 1))
