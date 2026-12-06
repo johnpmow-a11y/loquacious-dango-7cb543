@@ -145,6 +145,9 @@ export async function handler(event) {
     if (action === 'convert') return json(409, { error: 'Start conversion through the background episode task.' });
 
     if (action === 'approve') {
+      if (episode.production_status !== 'quality_check') {
+        return json(409, { error: 'Only an episode in quality check can be approved. Finish assembly and registration first.' });
+      }
       if (episode.status !== 'ready' || !episode.media_path) {
         return json(409, { error: 'The complete converted episode must exist before approval.' });
       }
