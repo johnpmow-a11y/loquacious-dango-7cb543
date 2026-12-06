@@ -56,3 +56,15 @@ Never attach a payment method, buy credits, enable a paid accelerator, or launch
 ## Reality check
 
 Kaggle is the best currently documented no-card option for an initial GPU experiment, not a permanent personal GPU and not a promise of full 10-minute episodes. A ten-minute episode needs many successful scene renders, voice/dialogue, lip-sync, editing, and full playback. No completed scene or episode is claimed by this decision document.
+
+## Existing project infrastructure checked on 2026-12-06
+
+The earlier project resources were inspected before selecting another compute route:
+
+- Render service `aam-drama-video-converter` (service ID `srv-dcaoqq2vcj2c73an9rl0`, Blueprint ID `exs-dcaomd0jo6nc73c4t46g`) is configured in `render.yaml` with the `free` plan. Its Dockerfile runs Node.js and FFmpeg for queue orchestration and MP4 conversion only. It does not contain a GPU runtime or run Wan inference. Render's free web plan is CPU/RAM compute, not a GPU accelerator.
+- Fly configuration `services/drama-video-converter/fly.toml` names app `aam-drama-converter-20261206` and requests one shared CPU with 512 MB RAM. This is also not a GPU machine; a deployment was not confirmed by the repository configuration.
+- The existing Supabase project is healthy and contains `aam_drama_episodes` and `aam_drama_generation_jobs`, but both tables had zero rows when checked. There was no queued scene job for a worker to claim.
+- The converter CI test creates a four-second FFmpeg test pattern plus a sine-wave audio track, converts/inspects it, and fully decodes it. That validates the MP4 conversion path only. It is not a Wan-generated AI scene and is not an episode.
+- Therefore none of the already-configured Render, Fly, or Supabase resources is itself the missing AI video-generation GPU host. Do not describe the converter's CI test as an AI-generated video.
+
+Official Render compute documentation: https://render.com/docs/compute-plans
