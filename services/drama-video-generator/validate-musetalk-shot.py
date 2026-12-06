@@ -19,8 +19,10 @@ def validate_manifest(manifest: dict[str, Any], audio_path: Path, video_duration
     lines = manifest.get("dialogue")
     if not isinstance(lines, list) or not lines:
         raise ValueError("Dialogue timing manifest has no dialogue lines.")
-    speakers = {str(line.get("speaker") or "").strip() for line in lines if isinstance(line, dict)}
-    if "" in speakers or len(speakers) != 1 or len(speakers) != len({str(x.get("speaker") or "").strip() for x in lines}):
+    if any(not isinstance(line, dict) for line in lines):
+        raise ValueError("Every dialogue timing line must be an object.")
+    speakers = {str(line.get("speaker") or "").strip() for line in lines}
+    if "" in speakers or len(speakers) != 1:
         raise ValueError(
             "MuseTalk input must be a single-speaker shot. Split multi-speaker dialogue into separate shots."
         )
