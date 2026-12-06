@@ -298,6 +298,21 @@ def finalize_silent_video_with_dialogue(job: dict, silent_video: Path, job_id: s
     return result
 
 
+def validate_expected_duration(actual: float, expected: Any, tolerance: float = 0.75) -> None:
+    """Reject generated footage that materially differs from its approved shot length."""
+    if expected is None:
+        return
+    try:
+        target = float(expected)
+    except (TypeError, ValueError) as exc:
+        raise RuntimeError("Queued expected_duration_seconds is not numeric.") from exc
+    if not 1 <= target <= 30 or abs(actual - target) > tolerance:
+        raise RuntimeError(
+            f"Generated shot duration {actual:.2f}s does not match approved "
+            f"{target:.2f}s within ±{tolerance:.2f}s."
+        )
+
+
 def verify_full_decode(path: Path) -> None:
     """Decode every frame and audio sample; container metadata alone is not enough."""
     import subprocess
@@ -363,6 +378,7 @@ def process(job: dict) -> None:
             check=True, capture_output=True, text=True, timeout=600,
         )
         duration, audio_codec = validate_media(final)
+        validate_expected_duration(duration, job.get("expected_duration_seconds"))
         verify_full_decode(final)
         if final.stat().st_size > 100 * 1024 * 1024:
             raise RuntimeError("Normalized scene exceeds the existing 100 MB storage limit.")
