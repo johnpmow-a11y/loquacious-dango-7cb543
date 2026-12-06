@@ -315,12 +315,31 @@ used.
 The script input contains an `episode_number` and ordered `scenes`. Each
 scene requires a contiguous `scene_number`, `location`, `action`,
 `characters`, and non-empty ordered `dialogue` array. Each named character
-must have an approved `appearance` entry in the character bible. Each
-queued scene is one camera shot and must contain dialogue from exactly one
+must have approved `appearance` and stable Kokoro `voice` entries in the
+character bible; the planner assigns that voice automatically and rejects
+conflicting per-line voices. Each queued scene is one camera shot and must contain dialogue from exactly one
 speaking character; split conversations into alternating single-speaker shots
 with consecutive scene numbers. This prevents one speaker's audio from being
 applied to another actor's visible face during lip-sync. Optional fields include `time_of_day`, `continuity_notes`, and `negative_prompt`.
 The character bible can also define a series-wide `visual_style`.
+
+Example character-bible shape:
+
+```json
+{
+  "visual_style": "Grounded Nigerian drama, natural cinematic lighting.",
+  "characters": {
+    "Stanley": {
+      "appearance": "Seven-year-old Nigerian boy, short black hair, faded blue shirt.",
+      "voice": "am_michael"
+    },
+    "Amara": {
+      "appearance": "Adult Nigerian woman, braided hair, patterned dress.",
+      "voice": "af_heart"
+    }
+  }
+}
+```
 
 Example scene shape:
 
