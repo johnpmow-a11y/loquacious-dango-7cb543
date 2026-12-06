@@ -43,7 +43,7 @@ test('returns authenticated studio engine and queue diagnostics without implying
       });
     }
     if (target.includes('/_healthz')) {
-      return new Response(JSON.stringify({ ok: true, generation_worker: 'not_responding', worker_heartbeat_age_seconds: 120 }), {
+      return new Response(JSON.stringify({ ok: true, generation_worker: 'not_responding', worker_heartbeat_age_seconds: 120, comfyui_engine: 'unreachable' }), {
         status: 200, headers: { 'content-type': 'application/json' }
       });
     }
@@ -63,6 +63,7 @@ test('returns authenticated studio engine and queue diagnostics without implying
     assert.equal(response.statusCode, 200);
     assert.equal(result.engine.reachable, true);
     assert.equal(result.engine.generation_worker, 'not_responding');
+    assert.equal(result.engine.comfyui_engine, 'unreachable');
     assert.equal(result.counts.queued, 1);
     assert.equal(result.jobs.length, 1);
   } finally {
