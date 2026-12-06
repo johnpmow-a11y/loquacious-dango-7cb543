@@ -14,6 +14,7 @@ import os
 import socket
 import time
 import uuid
+from threading import Event, Thread
 from pathlib import Path
 from typing import Any
 from urllib.parse import quote
@@ -76,6 +77,22 @@ def heartbeat(job_id: str) -> None:
         "lease_expires_at": (now + timedelta(seconds=LEASE_SECONDS)).isoformat(),
         "updated_at": now.isoformat(),
     })
+
+
+def maintain_lease(job_id: str, stop: Event, lost: Event) -> None:
+    """Keep the eight-minute database lease alive during downloads, FFmpeg and uploads."""
+    while not stop.wait(60):
+        try:
+            heartbeat(job_id)
+        except Exception as exc:
+            lost.set()
+            print(f"Lease heartbeat failed for {job_id}: {exc}")
+            return
+
+
+def require_live_lease(lost: Event) -> None:
+    if lost.is_set():
+        raise RuntimeError("The scene job lease could not be renewed; refusing to upload or mark this scene ready.")
 
 
 def validate_api_workflow(workflow: dict) -> None:
@@ -237,6 +254,10 @@ def process(job: dict) -> None:
     scene_no = int(job["scene_number"])
     raw = OUT / f"{job_id}.source"
     final = OUT / f"{job_id}.mp4"
+    stop_heartbeat = Event()
+    lease_lost = Event()
+    heartbeat_thread = Thread(target=maintain_lease, args=(job_id, stop_heartbeat, lease_lost), daemon=True)
+    heartbeat_thread.start()
     try:
         workflow = job["workflow"]
         validate_api_workflow(workflow)
@@ -268,8 +289,10 @@ def process(job: dict) -> None:
         if final.stat().st_size > 100 * 1024 * 1024:
             raise RuntimeError("Normalized scene exceeds the existing 100 MB storage limit.")
 
+        require_live_lease(lease_lost)
         object_path = f"admin/drama-generated/{episode_id}/scene-{scene_no:03d}-{job_id}.mp4"
         upload_media(final, object_path)
+        require_live_lease(lease_lost)
 
         from datetime import datetime, timezone
         now = datetime.now(timezone.utc).isoformat()
@@ -301,6 +324,8 @@ def process(job: dict) -> None:
             print(f"Could not record failure for {job_id}: {update_exc}")
         print(f"FAILED job={job_id}: {message}")
     finally:
+        stop_heartbeat.set()
+        heartbeat_thread.join(timeout=5)
         raw.unlink(missing_ok=True)
         final.unlink(missing_ok=True)
 
