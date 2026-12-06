@@ -38,15 +38,25 @@ fi
 "$ROOT/venv/bin/python" -m pip install --upgrade pip
 "$ROOT/venv/bin/pip" install torch torchvision torchaudio --extra-index-url https://download.pytorch.org/whl/cu130
 "$ROOT/venv/bin/pip" install -r "$COMFY_DIR/requirements.txt"
+
+# Install the official LTX-2.5 ComfyUI node pack and its Python dependencies.
+LTX_NODES="$COMFY_DIR/custom_nodes/ComfyUI-LTXVideo"
+if [[ ! -d "$LTX_NODES/.git" ]]; then
+  git clone https://github.com/Lightricks/ComfyUI-LTXVideo.git "$LTX_NODES"
+else
+  echo "Using existing LTXVideo nodes at $LTX_NODES"
+fi
+"$ROOT/venv/bin/pip" install -r "$LTX_NODES/requirements.txt"
 "$ROOT/venv/bin/pip" install -r "$SCRIPT_DIR/requirements.txt"
 
 cat <<EOF
 ComfyUI and the AAM worker software are installed in:
   $ROOT
 
-NEXT: add your legally obtained compatible video-model weights and required custom nodes to ComfyUI.
-Then create an API-format workflow containing {{DRAMA_PROMPT}} and (optionally) {{DRAMA_NEGATIVE_PROMPT}}.
-No model weights were downloaded by this script.
+The official LTXVideo custom nodes and their Python dependencies are installed.
+NEXT: open ComfyUI's LTX-2.5 template and use its Download all action to fetch the required model weights.
+Then export a ComfyUI API-format workflow containing {{DRAMA_PROMPT}} and (optionally) {{DRAMA_NEGATIVE_PROMPT}}.
+No large model weights were downloaded by this script.
 EOF
 
 if [[ -z "${SUPABASE_URL:-}" || -z "${SUPABASE_SERVICE_ROLE_KEY:-}" ]]; then
