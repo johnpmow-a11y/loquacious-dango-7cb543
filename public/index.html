@@ -601,7 +601,7 @@ async function adminDramaPanel(){
   const d=await adminDramaApi({action:'list'});
   const episodes=d.episodes||[];
   shell('<button class="btn secondary back" onclick="admin()">← Back to Admin</button>'+
-   '<section class="profile-card"><h2>Drama Video Converter</h2><p class="muted">Upload a video up to 100 MB and 180 seconds. MP4, MOV and WebM are accepted. The converter creates a mobile-compatible MP4 and keeps the original audio track when present.</p>'+
+   '<section class="profile-card"><h2>Drama Video Converter</h2><p class="muted">Upload a video up to 100 MB and 180 seconds. MP4, MOV and WebM are accepted. The converter creates a mobile-compatible MP4 and checks that both H.264 picture and AAC sound are present before an episode can be marked ready.</p>'+
    '<label>Episode number</label><input id="dramaEpisodeNumber" type="number" min="1" max="10000" placeholder="e.g. 1">'+
    '<label>Episode title</label><input id="dramaEpisodeTitle" maxlength="160" placeholder="Episode title">'+
    '<label>Synopsis</label><textarea id="dramaEpisodeSynopsis" maxlength="3000" placeholder="Short episode description"></textarea>'+
