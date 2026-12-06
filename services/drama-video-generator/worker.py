@@ -188,6 +188,21 @@ def comfy_wait(prompt_id: str, job_id: str) -> list[dict]:
     raise TimeoutError("Generation exceeded the one-hour worker window.")
 
 
+def extract_gradio_video_path(result: Any) -> str:
+    """Unwrap Gradio Video's VideoData -> FileData response into a local filepath."""
+    value = result[0] if isinstance(result, (tuple, list)) else result
+    if isinstance(value, dict):
+        # gr.Video outputs VideoData: {"video": FileData, "subtitles": ...}.
+        # Some Gradio versions may instead expose FileData directly.
+        if isinstance(value.get("video"), (dict, str)):
+            value = value["video"]
+        if isinstance(value, dict):
+            value = value.get("path") or value.get("url")
+    if not isinstance(value, str) or not value:
+        raise RuntimeError("The public LTX Space returned no downloadable video file.")
+    return value
+
+
 def generate_public_ltx_scene(prompt: str, destination: Path) -> None:
     """Best-effort short scene via Lightricks' public ZeroGPU Space; no token or paid API."""
     from gradio_client import Client
@@ -197,21 +212,29 @@ def generate_public_ltx_scene(prompt: str, destination: Path) -> None:
         verbose=False,
         httpx_kwargs={"timeout": 900.0},
     )
-    # The public Space exposes a 1–5 second slider. The minimum 1-second request
-    # is intentionally used: anonymous ZeroGPU quota is only 2 GPU minutes/day.
+    # The public Space accepts 1–5 seconds. One second is the smallest test
+    # request; xlarge ZeroGPU allocation still consumes twice its GPU duration.
+    # Its endpoint order is prompt, image, height, width, duration, seed, decoder,
+    # auto length, randomize seed, and prompt enhancement.
     result = client.predict(
         prompt, None, 512, 512, 1.0, 42, "conv", False, False, False,
         api_name="/run",
     )
-    video_result = result[0] if isinstance(result, (tuple, list)) else result
-    if isinstance(video_result, dict):
-        video_result = video_result.get("path") or video_result.get("url")
-    if not isinstance(video_result, str) or not video_result:
-        raise RuntimeError("The public LTX Space returned no downloadable video file.")
+    video_result = extract_gradio_video_path(result)
     source = Path(video_result)
-    if not source.is_file():
-        raise RuntimeError("The public LTX Space result was not downloaded by Gradio Client.")
-    shutil.copy2(source, destination)
+    if source.is_file():
+        shutil.copy2(source, destination)
+        return
+    if video_result.startswith(("https://", "http://")):
+        with requests.get(video_result, stream=True, timeout=(30, 300)) as response:
+            response.raise_for_status()
+            with destination.open("wb") as target:
+                for chunk in response.iter_content(1024 * 1024):
+                    if chunk:
+                        target.write(chunk)
+        if destination.is_file() and destination.stat().st_size >= 1024:
+            return
+    raise RuntimeError("The public LTX Space result was not downloaded by Gradio Client.");
 
 
 def download_comfy_output(item: dict, destination: Path) -> None:
