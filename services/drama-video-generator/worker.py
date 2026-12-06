@@ -173,9 +173,9 @@ def process(job: dict) -> None:
         prompt_id = comfy_submit(workflow)
         outputs = comfy_wait(prompt_id, job_id)
 
-        # Pick the first video-like output. Images are not accepted as episode footage.
+        # Pick the first actual video container. GIFs and still images are not accepted as episode footage.
         video_item = next((x for x in outputs if str(x.get("filename", "")).lower().endswith(
-            (".mp4", ".webm", ".mov", ".mkv", ".gif"))), None)
+            (".mp4", ".webm", ".mov", ".mkv"))), None)
         if not video_item:
             raise RuntimeError("The workflow produced no video file; still images are not accepted.")
         download_comfy_output(video_item, raw)
