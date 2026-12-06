@@ -1,0 +1,116 @@
+#!/usr/bin/env python3
+"""Assemble an episode from approved, locally rendered scene MP4s.
+
+This tool never generates footage, fetches remote media, publishes files, or
+uploads anything. It accepts an explicit ordered manifest and writes a local
+H.264/AAC portrait MP4 only after every input has passed stream and decode
+checks. Missing scenes fail closed.
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import subprocess
+import tempfile
+from pathlib import Path
+
+
+def run(command: list[str], *, timeout: int = 1800) -> subprocess.CompletedProcess:
+    return subprocess.run(command, check=True, capture_output=True, text=True, timeout=timeout)
+
+
+def probe(path: Path) -> tuple[float, dict, dict]:
+    result = run([
+        "ffprobe", "-v", "error", "-show_entries",
+        "format=duration:stream=codec_type,codec_name,width,height",
+        "-of", "json", str(path),
+    ], timeout=60)
+    data = json.loads(result.stdout)
+    streams = data.get("streams", [])
+    video = next((s for s in streams if s.get("codec_type") == "video"), None)
+    audio = next((s for s in streams if s.get("codec_type") == "audio"), None)
+    duration = float(data.get("format", {}).get("duration") or 0)
+    if not video or not audio or duration <= 0:
+        raise RuntimeError(f"{path}: expected a valid video stream and an audio stream.")
+    return duration, video, audio
+
+
+def full_decode(path: Path) -> None:
+    result = subprocess.run([
+        "ffmpeg", "-nostdin", "-v", "error", "-i", str(path),
+        "-map", "0:v:0", "-map", "0:a:0", "-f", "null", "-",
+    ], capture_output=True, text=True, timeout=1800)
+    if result.returncode:
+        raise RuntimeError(f"{path}: full decode failed: {(result.stderr or '')[-1200:]}")
+
+
+def assemble(manifest_path: Path, output: Path) -> Path:
+    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    scenes = manifest.get("scenes")
+    if not isinstance(scenes, list) or not scenes:
+        raise RuntimeError("Manifest must contain a non-empty ordered 'scenes' array.")
+
+    base = manifest_path.resolve().parent
+    inputs: list[Path] = []
+    for index, scene in enumerate(scenes, start=1):
+        if not isinstance(scene, dict) or not isinstance(scene.get("file"), str):
+            raise RuntimeError(f"Scene {index} must contain a local 'file' path.")
+        path = (base / scene["file"]).resolve()
+        if not path.is_file():
+            raise RuntimeError(f"Scene {index} is missing: {path}")
+        probe(path)
+        full_decode(path)
+        inputs.append(path)
+
+    output = output.resolve()
+    output.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(prefix="aam-episode-") as temp_dir:
+        temp = Path(temp_dir)
+        normalized: list[Path] = []
+        for index, source in enumerate(inputs, start=1):
+            target = temp / f"scene-{index:04d}.mp4"
+            # Preserve the entire shot inside a portrait frame; do not stretch
+            # faces or silently discard source content with a centre crop.
+            run([
+                "ffmpeg", "-nostdin", "-y", "-i", str(source),
+                "-map", "0:v:0", "-map", "0:a:0",
+                "-vf", "scale=1080:1920:force_original_aspect_ratio=decrease,"
+                       "pad=1080:1920:(ow-iw)/2:(oh-ih)/2,setsar=1,fps=25",
+                "-c:v", "libx264", "-pix_fmt", "yuv420p", "-preset", "veryfast",
+                "-crf", "20", "-c:a", "aac", "-b:a", "192k",
+                "-ar", "48000", "-ac", "2", "-movflags", "+faststart", str(target),
+            ], timeout=1200)
+            probe(target)
+            full_decode(target)
+            normalized.append(target)
+
+        concat_list = temp / "concat.txt"
+        concat_list.write_text(
+            "".join("file '" + p.as_posix().replace("'", "'\\''") + "'\n" for p in normalized),
+            encoding="utf-8",
+        )
+        run([
+            "ffmpeg", "-nostdin", "-y", "-f", "concat", "-safe", "0",
+            "-i", str(concat_list), "-c", "copy", "-movflags", "+faststart", str(output),
+        ], timeout=1800)
+
+    duration, video, audio = probe(output)
+    if video.get("codec_name") != "h264" or audio.get("codec_name") != "aac":
+        raise RuntimeError("Final episode did not meet the H.264/AAC delivery format.")
+    if int(video.get("width", 0)) != 1080 or int(video.get("height", 0)) != 1920:
+        raise RuntimeError("Final episode is not 1080x1920 portrait.")
+    full_decode(output)
+    print(f"EPISODE_READY file={output} scenes={len(inputs)} duration_seconds={duration:.2f}")
+    return output
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--manifest", required=True, type=Path)
+    parser.add_argument("--output", required=True, type=Path)
+    args = parser.parse_args()
+    assemble(args.manifest, args.output)
+
+
+if __name__ == "__main__":
+    main()
