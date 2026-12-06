@@ -87,6 +87,10 @@ export async function handler(event) {
       const rows = await db(`aam_drama_generation_jobs?id=eq.${jobId}&select=id,status,attempt_count,max_attempts&limit=1`);
       const job = rows[0];
       if (!job) return json(404, { error: 'Scene job was not found.' });
+      const episodeRows = await db(`aam_drama_episodes?select=id,status&id=eq.${job.episode_id}&limit=1`);
+      if (!episodeRows[0] || episodeRows[0].status === 'published') {
+        return json(409, { error: 'Generated scenes cannot be retried for a missing or published episode.' });
+      }
       if (!['failed'].includes(job.status) || Number(job.attempt_count) >= Number(job.max_attempts)) {
         return json(409, { error: 'Only failed jobs with retries remaining can be retried.' });
       }
