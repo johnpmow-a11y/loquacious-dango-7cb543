@@ -37,6 +37,24 @@ jobs:
         run: node --check netlify/functions/drama-generation-jobs.mjs
       - name: Test generation API provider restrictions
         run: node --test netlify/functions/drama-generation-jobs.test.mjs
+      - name: Check deployed admin page inline JavaScript syntax
+        run: |
+          python - <<'PY'
+          import re
+          from pathlib import Path
+          html = Path("public/index.html").read_text(encoding="utf-8")
+          blocks = re.findall(r'<script\\b([^>]*)>([\\s\\S]*?)</script>', html, re.I)
+          index = 0
+          for attributes, source in blocks:
+              if not source.strip() or "src=" in attributes or "type=" in attributes:
+                  continue
+              Path(f"/tmp/aam-inline-{index}.js").write_text(source, encoding="utf-8")
+              index += 1
+          if not index:
+              raise SystemExit("No executable inline scripts found in public/index.html")
+          print(f"Extracted {index} inline JavaScript blocks.")
+          PY
+          for file in /tmp/aam-inline-*.js; do node --check "$file"; done
       - name: Check episode API syntax
         run: node --check netlify/functions/drama-episodes.mjs
       - name: Check background conversion syntax
