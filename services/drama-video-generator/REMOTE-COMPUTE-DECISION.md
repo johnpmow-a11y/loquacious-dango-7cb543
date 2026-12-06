@@ -15,6 +15,12 @@ Why Kaggle is the safer first experiment:
 
 Official source: https://www.kaggle.com/docs/notebooks
 
+## Google Colab free-tier restriction
+
+Do not use the free Colab managed runtime to run this project's AI video-generation workload. Google's current Colab FAQ explicitly lists content generation among activities that may be terminated on free managed runtimes, and also prohibits distributed workers and bypassing the notebook UI. The Colab notebook in this repository is retained as a code reference/compatibility artifact only; it is not an approved free production route for generating drama footage. Do not launch it for Wan video generation on the free tier.
+
+Official source: https://research.google.com/colaboratory/intl/en-GB/faq.html
+
 ## Why Lightning AI is not the default yet
 
 Lightning's Studio page advertises up to 80 free GPU hours after phone verification for eligible users, but also says service is not available in every country. Its billing FAQ says GPU machines are billed unless covered by promotional credits, and that promotional grants/eligibility can change. The same documentation explains that storage beyond the first 10 GB is billed. Therefore the advertised allowance is not a guarantee of 80 free hours for this user, and launching a GPU Studio without confirming the account's exact free credit coverage could incur charges.
