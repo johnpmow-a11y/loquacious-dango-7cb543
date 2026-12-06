@@ -52,6 +52,11 @@ test('returns authenticated studio engine and queue diagnostics without implying
         status: 200, headers: { 'content-type': 'application/json' }
       });
     }
+    if (target.includes('/rest/v1/aam_drama_engine_control')) {
+      return new Response(JSON.stringify([{ is_paused: true, pause_reason: 'Paused for maintenance' }]), {
+        status: 200, headers: { 'content-type': 'application/json' }
+      });
+    }
     throw new Error('Unexpected fetch: ' + target);
   };
   try {
@@ -66,8 +71,79 @@ test('returns authenticated studio engine and queue diagnostics without implying
     assert.equal(result.engine.comfyui_engine, 'unreachable');
     assert.equal(result.counts.queued, 1);
     assert.equal(result.jobs.length, 1);
+    assert.equal(result.engine_control.is_paused, true);
   } finally {
     globalThis.fetch = originalFetch;
     delete process.env.DRAMA_VIDEO_CONVERTER_URL;
+  }
+});
+
+
+test('admin can pause generation through the database control row', async () => {
+  const originalFetch = globalThis.fetch;
+  process.env.SUPABASE_URL = 'https://example.supabase.co';
+  process.env.SUPABASE_SERVICE_ROLE_KEY = 'test-service-role-key';
+  let patchBody = null;
+  globalThis.fetch = async (url, options = {}) => {
+    const target = String(url);
+    if (target.includes('/rest/v1/admin_sessions')) {
+      return new Response(JSON.stringify([{ token: '11111111-1111-4111-8111-111111111111' }]), { status: 200 });
+    }
+    if (target.includes('/rest/v1/aam_drama_engine_control') && options.method === 'PATCH') {
+      patchBody = JSON.parse(options.body);
+      return new Response(JSON.stringify([patchBody]), { status: 200 });
+    }
+    throw new Error('Unexpected fetch: ' + target);
+  };
+  try {
+    const response = await handler({
+      httpMethod: 'POST',
+      body: JSON.stringify({
+        token: '11111111-1111-4111-8111-111111111111',
+        action: 'pause',
+        reason: 'Owner requested pause'
+      })
+    });
+    const result = JSON.parse(response.body);
+    assert.equal(response.statusCode, 200);
+    assert.equal(patchBody.is_paused, true);
+    assert.equal(result.engine_control.is_paused, true);
+    assert.match(result.message, /no new scene jobs/);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test('admin can resume generation through the database control row', async () => {
+  const originalFetch = globalThis.fetch;
+  process.env.SUPABASE_URL = 'https://example.supabase.co';
+  process.env.SUPABASE_SERVICE_ROLE_KEY = 'test-service-role-key';
+  let patchBody = null;
+  globalThis.fetch = async (url, options = {}) => {
+    const target = String(url);
+    if (target.includes('/rest/v1/admin_sessions')) {
+      return new Response(JSON.stringify([{ token: '11111111-1111-4111-8111-111111111111' }]), { status: 200 });
+    }
+    if (target.includes('/rest/v1/aam_drama_engine_control') && options.method === 'PATCH') {
+      patchBody = JSON.parse(options.body);
+      return new Response(JSON.stringify([patchBody]), { status: 200 });
+    }
+    throw new Error('Unexpected fetch: ' + target);
+  };
+  try {
+    const response = await handler({
+      httpMethod: 'POST',
+      body: JSON.stringify({
+        token: '11111111-1111-4111-8111-111111111111',
+        action: 'resume'
+      })
+    });
+    const result = JSON.parse(response.body);
+    assert.equal(response.statusCode, 200);
+    assert.equal(patchBody.is_paused, false);
+    assert.equal(patchBody.pause_reason, null);
+    assert.equal(result.engine_control.is_paused, false);
+  } finally {
+    globalThis.fetch = originalFetch;
   }
 });
