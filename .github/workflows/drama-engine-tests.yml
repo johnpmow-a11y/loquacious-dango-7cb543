@@ -67,6 +67,26 @@ jobs:
                           count += 1
               print(f"{path}: JSON valid; {count} Python code cells parse successfully.")
           PY
+      - name: Check Colab notebook runtime paths and final MP4 handoff
+        run: |
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          path = Path("services/drama-video-generator/colab-drama-gpu-runner.ipynb")
+          notebook = json.loads(path.read_text(encoding="utf-8"))
+          source = "\n".join("".join(cell.get("source", [])) for cell in notebook["cells"])
+          required = [
+              "out=pathlib.Path('/content/wan-smoke-test.mp4')",
+              "muxed = mux_dir / 'wan-colab-audiovisual-smoke-final.mp4'",
+              "files.download(str(muxed))",
+          ]
+          missing = [item for item in required if item not in source]
+          if missing:
+              raise SystemExit(f"Colab runner is missing required runtime/output paths: {missing}")
+          if "/colab/working" in source:
+              raise SystemExit("Invalid /colab/working path found; Google Colab uses /content.")
+          print("Colab video path, final audiovisual MP4 path, and download handoff are consistent.")
+          PY
       - name: Run MuseTalk shot safety tests
         run: |
           python -m unittest discover -s services/drama-video-generator -p 'test_validate_musetalk_shot.py' -v
