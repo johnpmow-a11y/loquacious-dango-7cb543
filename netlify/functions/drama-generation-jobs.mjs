@@ -28,6 +28,22 @@ async function db(path, options = {}) {
   if (!response.ok) throw new Error(data?.message || data?.details || 'Drama generation database request failed.');
   return data;
 }
+async function wakeGenerationWorker() {
+  const base = String(process.env.DRAMA_VIDEO_CONVERTER_URL || '').replace(/\/$/, '');
+  if (!base) return { requested: false, confirmed: false };
+  try {
+    const response = await fetch(`${base}/_healthz`, {
+      method: 'GET',
+      cache: 'no-store',
+      signal: AbortSignal.timeout(2500)
+    });
+    return { requested: true, confirmed: response.ok };
+  } catch {
+    // A cold Render service can take longer than this short wake request.
+    // The queued job remains durable; boot starts the worker, which then claims it.
+    return { requested: true, confirmed: false };
+  }
+}
 function validateWorkflow(workflow) {
   if (!workflow || typeof workflow !== 'object' || Array.isArray(workflow) || !Object.keys(workflow).length) {
     return 'A generation workflow is required.';
@@ -106,7 +122,8 @@ export async function handler(event) {
           status: 'queued'
         }])
       });
-      return json(200, { ok: true, job: rows[0] });
+      const wake = await wakeGenerationWorker();
+      return json(200, { ok: true, job: rows[0], worker_wake_requested: wake.requested, worker_wake_confirmed: wake.confirmed });
     }
 
     if (action === 'list') {
@@ -134,7 +151,8 @@ export async function handler(event) {
         headers: { Prefer: 'return=representation' },
         body: JSON.stringify({ status: 'queued', worker_id: null, lease_expires_at: null, heartbeat_at: null, last_error: null, finished_at: null, updated_at: new Date().toISOString() })
       });
-      return json(200, { ok: true, job: updated[0] || null });
+      const wake = await wakeGenerationWorker();
+      return json(200, { ok: true, job: updated[0] || null, worker_wake_requested: wake.requested, worker_wake_confirmed: wake.confirmed });
     }
 
     return json(400, { error: 'Unsupported drama generation action.' });
