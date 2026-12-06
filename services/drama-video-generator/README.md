@@ -232,3 +232,16 @@ python services/drama-video-generator/mix-scene-audio.py \\
 ```
 
 This mixer uses supplied sound files; it does not compose music or synthesize effects by itself. It does not perform lip-sync. MuseTalk remains a separate face-animation stage and needs shot-level active-speaker timing to avoid animating the wrong character during multi-speaker dialogue. The mixer is a new utility and has not yet been run against a real GPU-generated scene.
+
+
+For one-command local scene audio finalization, use `finalize-dialogue-scene.py`. It runs Kokoro dialogue synthesis and then the scene mixer, writing a validated MP4 plus the dialogue timing manifest. Example:
+
+```bash
+python services/drama-video-generator/finalize-dialogue-scene.py \\
+  --video generated-shot.mp4 \\
+  --dialogue-json scene-dialogue.json \\
+  --layers scene-audio-layers.json \\
+  --output-dir finalized-scene
+```
+
+Omit `--layers` when no ambience/music/effects assets are ready. The command reports `lip_sync_applied: false` because this stage does not animate mouths; the separate MuseTalk step must be applied and reviewed where appropriate.
