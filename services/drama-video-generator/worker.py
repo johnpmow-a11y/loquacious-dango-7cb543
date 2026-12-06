@@ -15,6 +15,8 @@ import os
 import socket
 import time
 import uuid
+import shutil
+import sys
 from threading import Event, Thread
 from pathlib import Path
 from typing import Any
@@ -226,7 +228,7 @@ def download_comfy_output(item: dict, destination: Path) -> None:
         raise RuntimeError("Generated output is empty.")
 
 
-def validate_media(path: Path) -> tuple[float, str]:
+def validate_media(path: Path, *, require_audio: bool = True) -> tuple[float, str]:
     import subprocess
     result = subprocess.run(
         ["ffprobe", "-v", "error", "-show_entries",
@@ -239,15 +241,58 @@ def validate_media(path: Path) -> tuple[float, str]:
     video = next((s for s in streams if s.get("codec_type") == "video"), None)
     audio = next((s for s in streams if s.get("codec_type") == "audio"), None)
     duration = float(data.get("format", {}).get("duration") or 0)
-    if not video or not audio:
-        raise RuntimeError("Generated scene must contain BOTH video and audio. Silent or image-only output is rejected.")
+    if not video or (require_audio and not audio):
+        raise RuntimeError("Generated scene must contain video and, when required, an audio stream.")
     if duration <= 0 or duration > 600:
         raise RuntimeError("Generated scene duration is invalid or exceeds ten minutes.")
     if video.get("codec_name") not in ("h264", "hevc", "vp9", "av1"):
         raise RuntimeError("Generated scene uses an unsupported video codec.")
     if not video.get("width") or not video.get("height"):
         raise RuntimeError("Generated video dimensions are missing.")
-    return duration, str(audio.get("codec_name", "unknown"))
+    return duration, str(audio.get("codec_name", "none")) if audio else "none"
+
+
+def finalize_silent_video_with_dialogue(job: dict, silent_video: Path, job_id: str) -> Path:
+    """Add locally synthesized dialogue to a silent ComfyUI shot before acceptance.
+
+    The queue payload must contain a dialogue array. Kokoro is installed in the
+    worker environment or in DRAMA_TTS_PYTHON's separate local environment.
+    """
+    dialogue = job.get("dialogue")
+    if not isinstance(dialogue, list) or not dialogue:
+        raise RuntimeError(
+            "ComfyUI returned silent video and this job has no dialogue array; "
+            "refusing to label the shot as a finished scene."
+        )
+    scene_id = str(job.get("scene_id") or f"scene-{job.get('scene_number', 'unknown')}")
+    if not scene_id.replace("-", "").replace("_", "").isalnum():
+        raise RuntimeError("Scene ID contains unsafe filename characters.")
+
+    import subprocess
+    work_dir = OUT / f"{job_id}.audio"
+    work_dir.mkdir(parents=True, exist_ok=True)
+    dialogue_json = work_dir / "dialogue.json"
+    dialogue_json.write_text(
+        json.dumps({"scene_id": scene_id, "dialogue": dialogue}, ensure_ascii=False, indent=2),
+        encoding="utf-8",
+    )
+    tts_python = os.environ.get("DRAMA_TTS_PYTHON", sys.executable)
+    finalizer = Path(__file__).with_name("finalize-dialogue-scene.py")
+    subprocess.run(
+        [
+            tts_python, str(finalizer),
+            "--video", str(silent_video),
+            "--dialogue-json", str(dialogue_json),
+            "--output-dir", str(work_dir),
+        ],
+        check=True, capture_output=True, text=True, timeout=2400,
+    )
+    result = work_dir / f"{scene_id}-final.mp4"
+    if not result.is_file() or result.stat().st_size < 1024:
+        raise RuntimeError("Dialogue finalizer did not produce a playable MP4.")
+    validate_media(result, require_audio=True)
+    verify_full_decode(result)
+    return result
 
 
 def verify_full_decode(path: Path) -> None:
@@ -279,6 +324,8 @@ def process(job: dict) -> None:
     scene_no = int(job["scene_number"])
     raw = OUT / f"{job_id}.source"
     final = OUT / f"{job_id}.mp4"
+    audio_work_dir = OUT / f"{job_id}.audio"
+    video_source = raw
     stop_heartbeat = Event()
     lease_lost = Event()
     heartbeat_thread = Thread(target=maintain_lease, args=(job_id, stop_heartbeat, lease_lost), daemon=True)
@@ -300,11 +347,15 @@ def process(job: dict) -> None:
         if not video_item:
             raise RuntimeError("The self-hosted workflow produced no video file; still images are not accepted.")
         download_comfy_output(video_item, raw)
-        validate_media(raw)  # Reject silent output before any normalization.
+        _, source_audio_codec = validate_media(raw, require_audio=False)
+        if source_audio_codec == "none":
+            video_source = finalize_silent_video_with_dialogue(job, raw, job_id)
+        else:
+            video_source = raw
 
         import subprocess
         subprocess.run(
-            ["ffmpeg", "-nostdin", "-y", "-i", str(raw), "-map", "0:v:0", "-map", "0:a:0",
+            ["ffmpeg", "-nostdin", "-y", "-i", str(video_source), "-map", "0:v:0", "-map", "0:a:0",
              "-c:v", "libx264", "-pix_fmt", "yuv420p", "-preset", "veryfast", "-crf", "22",
              "-c:a", "aac", "-b:a", "160k", "-movflags", "+faststart", str(final)],
             check=True, capture_output=True, text=True, timeout=600,
@@ -353,6 +404,8 @@ def process(job: dict) -> None:
         heartbeat_thread.join(timeout=5)
         raw.unlink(missing_ok=True)
         final.unlink(missing_ok=True)
+        if audio_work_dir.exists():
+            shutil.rmtree(audio_work_dir, ignore_errors=True)
 
 
 def main() -> None:
