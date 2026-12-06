@@ -1,0 +1,55 @@
+import importlib.util
+import json
+import tempfile
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+from subprocess import CompletedProcess
+
+HERE = Path(__file__).resolve().parent
+SPEC = importlib.util.spec_from_file_location("register_assembled_episode", HERE / "register-assembled-episode.py")
+register = importlib.util.module_from_spec(SPEC)
+SPEC.loader.exec_module(register)
+
+
+class AssembledEpisodeRegistrationTests(unittest.TestCase):
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.video = Path(self.temp.name) / "episode.mp4"
+        self.video.write_bytes(b"x" * 2048)
+
+    def tearDown(self):
+        self.temp.cleanup()
+
+    def probe_result(self, tags=None, duration=600):
+        return CompletedProcess([], 0, json.dumps({
+            "format": {"duration": str(duration), "tags": tags or {
+                "title": "Episode 006 — A New Beginning", "episode_number": "6", "date": "2026-12-07"
+            }},
+            "streams": [
+                {"codec_type": "video", "codec_name": "h264", "width": 1080, "height": 1920},
+                {"codec_type": "audio", "codec_name": "aac"}
+            ]
+        }), "")
+
+    @patch.object(register, "run")
+    def test_accepts_complete_tagged_ten_minute_portrait_mp4(self, mocked_run):
+        mocked_run.side_effect = [self.probe_result(), CompletedProcess([], 0, "", "")]
+        duration = register.inspect_video(self.video, 6, "A New Beginning", "2026-12-07")
+        self.assertEqual(duration, 600)
+
+    @patch.object(register, "run")
+    def test_rejects_wrong_episode_metadata(self, mocked_run):
+        mocked_run.return_value = self.probe_result({"title": "Wrong", "episode_number": "6", "date": "2026-12-07"})
+        with self.assertRaisesRegex(RuntimeError, "title metadata"):
+            register.inspect_video(self.video, 6, "A New Beginning", "2026-12-07")
+
+    @patch.object(register, "run")
+    def test_rejects_short_episode(self, mocked_run):
+        mocked_run.return_value = self.probe_result(duration=599)
+        with self.assertRaisesRegex(RuntimeError, "runtime"):
+            register.inspect_video(self.video, 6, "A New Beginning", "2026-12-07")
+
+
+if __name__ == "__main__":
+    unittest.main()
