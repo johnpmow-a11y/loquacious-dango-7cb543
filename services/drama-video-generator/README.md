@@ -188,3 +188,18 @@ Important current limitation: the starter Wan 2.1 T2V 1.3B workflow produces sil
 ## Kaggle quota planning
 
 See [KAGGLE-LIMITS-AND-BATCH-PLAN.md](./KAGGLE-LIMITS-AND-BATCH-PLAN.md) for the published session, weekly-quota, storage and GPU-availability constraints. After the first real render benchmark, use `kaggle-compute-budget.py` with the measured seconds per frame and the remaining GPU hours displayed in the account. The calculator intentionally requires a measured speed; it does not invent a render-rate estimate.
+
+
+## Kaggle ComfyUI bootstrap (preserve the preinstalled GPU stack)
+
+After the read-only `kaggle-runtime-preflight.py` passes, the next controlled step is:
+
+```bash
+python services/drama-video-generator/kaggle-comfyui-bootstrap.py
+```
+
+This bootstrap clones ComfyUI into temporary scratch storage and installs its Python requirements in an isolated virtual environment with access to Kaggle's preinstalled packages. It pins the exact installed versions of PyTorch, torchvision, torchaudio, Triton and xformers where present. If pip cannot satisfy ComfyUI's requirements without changing those protected packages, installation aborts rather than replacing the GPU stack. It checks CUDA again after installation and prints the exact ComfyUI commit and launch command.
+
+It deliberately does not download Wan/LTX model weights, install custom nodes, start the server, read Supabase secrets, or queue jobs. The model files and a model-compatible API workflow are separate later steps. This is a guarded bootstrap script, not a claim that Kaggle installation has been run or verified on an allocated user GPU.
+
+ComfyUI's current official installation guidance recommends Python 3.12–3.14 and PyTorch 2.7 or newer; it also instructs users to install the PyTorch build appropriate to the GPU. This bootstrap does not replace the existing Kaggle PyTorch build, so a mismatch causes a safe failure instead of a forced upgrade. See the official [ComfyUI installation guidance](https://github.com/Comfy-Org/ComfyUI/blob/master/docs/installation.md).
