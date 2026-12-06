@@ -453,6 +453,7 @@ def process(job: dict) -> None:
             "output_media_path": object_path,
             "output_mime_type": "video/mp4",
             "output_duration_seconds": duration,
+            "lip_sync_status": lip_sync_status,
             "last_error": None,
             "finished_at": now,
             "updated_at": now,
