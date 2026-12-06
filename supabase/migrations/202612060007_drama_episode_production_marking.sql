@@ -37,3 +37,43 @@ comment on column public.aam_drama_episodes.approved_at is
   'Set only by the admin approval action after both quality and visual review.';
 comment on column public.aam_drama_generation_jobs.scene_label is
   'Stable human-readable scene number, e.g. Scene 001.';
+
+
+-- Keep episode production state synchronized with the scene worker lifecycle.
+-- A scene set being ready is NOT enough for quality_check: final episode assembly,
+-- full-media validation and upload perform that transition separately.
+create or replace function public.aam_sync_drama_episode_production_status()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $$
+begin
+  if new.status is distinct from old.status then
+    if new.status = 'running' then
+      update public.aam_drama_episodes
+         set production_status = 'rendering',
+             updated_at = pg_catalog.now()
+       where id = new.episode_id
+         and production_status not in ('approved', 'published');
+    elsif new.status = 'failed' then
+      update public.aam_drama_episodes
+         set production_status = 'failed',
+             updated_at = pg_catalog.now()
+       where id = new.episode_id
+         and production_status not in ('approved', 'published');
+    end if;
+  end if;
+  return new;
+end;
+$$;
+
+drop trigger if exists aam_drama_scene_production_status_sync
+  on public.aam_drama_generation_jobs;
+create trigger aam_drama_scene_production_status_sync
+after update of status on public.aam_drama_generation_jobs
+for each row
+execute function public.aam_sync_drama_episode_production_status();
+
+comment on function public.aam_sync_drama_episode_production_status() is
+  'Moves an episode to rendering/failed when a scene worker changes job state; final assembly alone moves it to quality_check.';
