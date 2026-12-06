@@ -35,6 +35,8 @@ jobs:
         run: python -m unittest discover -s services/drama-video-generator -p "test_*.py" -v
       - name: Check generation API syntax
         run: node --check netlify/functions/drama-generation-jobs.mjs
+      - name: Test generation API provider restrictions
+        run: node --test netlify/functions/drama-generation-jobs.test.mjs
       - name: Check episode API syntax
         run: node --check netlify/functions/drama-episodes.mjs
       - name: Check background conversion syntax
