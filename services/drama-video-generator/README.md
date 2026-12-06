@@ -23,7 +23,7 @@ The GPU host must run a compatible NVIDIA/CUDA stack, ComfyUI, the selected open
 
 The starter local model is Wan 2.1 T2V 1.3B. Its ComfyUI-repackaged checkpoint is published under Apache-2.0 and can be downloaded without a gated-model approval or provider API key. The installer now downloads the diffusion model, FP8 text encoder, and VAE into ComfyUI's model folders. ComfyUI's published guidance lists this 1.3B text-to-video workflow at 832×480 and 81 frames (about five seconds at 16 fps). This is a short silent-video generator, not a finished dialogue/voice production pipeline; the current worker correctly rejects it unless an audio track is also present. A separate audio-generation and synchronization stage is still required before it can produce a finished drama scene.
 
-LTX-2.5 remains the higher-capability path because its native workflow supports synchronized audio, but it needs a larger GPU (32 GB+ VRAM recommended) and its model repository has gated access terms. The Wan 2.1 starter target is at least 8 GiB VRAM, with 100 GB free disk retained for model files and scratch space. A real test render and audio validation are mandatory before production scenes are queued.
+LTX-2.5 remains the higher-capability path because its native workflow supports synchronized audio, but it needs a larger GPU (32 GB+ VRAM recommended) and its model repository has gated access terms. The Wan 2.1 starter target is at least 8 GiB VRAM, with 100 GB free disk retained for model files and scratch space. A real test render and audio validation are mandatory before production scenes are queued. The repository contains the worker and queue tools, but a tested API-format ComfyUI workflow still has to be exported from the installed ComfyUI instance and supplied with each scene job. The installer does not fabricate or silently substitute a workflow.
 
 ## Offline character dialogue (Kokoro-82M)
 
@@ -41,7 +41,7 @@ The installer runs `download-wan21-models.py` and downloads these public Apache-
 - `split_files/text_encoders/umt5_xxl_fp8_e4m3fn_scaled.safetensors`
 - `split_files/vae/wan_2.1_vae.safetensors`
 
-The downloader skips files already installed. It does not need a model-provider API key. This starter model produces silent video only; do not mistake it for a finished dialogue scene.
+The downloader skips files already installed. It does not need a model-provider API key. This starter model produces silent video only. The current worker adds a separately synthesized Kokoro dialogue track to every generated shot before accepting it; jobs without a non-empty dialogue array are rejected. This creates an audible scene, but it does not by itself provide lip-synchronization, Nigerian-accent voice acting, music, ambience, or sound effects.
 
 ## Current official LTX-2.5 template model files
 
