@@ -88,6 +88,28 @@ export async function handler(event) {
     if (!await requireAdmin(String(body.token || ''))) return json(401, { error: 'Administrator login required.' });
     const action = String(body.action || '');
 
+    if (action === 'status') {
+      const base = String(process.env.DRAMA_VIDEO_CONVERTER_URL || '').replace(/\\/$/, '');
+      let engine = { reachable: false, generation_worker: 'not_configured', worker_heartbeat_age_seconds: null };
+      if (base) {
+        try {
+          const response = await fetch(`${base}/_healthz`, { cache: 'no-store', signal: AbortSignal.timeout(5000) });
+          const data = await response.json().catch(() => ({}));
+          engine = {
+            reachable: response.ok && data.ok === true,
+            generation_worker: String(data.generation_worker || 'unknown'),
+            worker_heartbeat_age_seconds: Number.isFinite(Number(data.worker_heartbeat_age_seconds)) ? Number(data.worker_heartbeat_age_seconds) : null
+          };
+        } catch {
+          engine = { reachable: false, generation_worker: 'unreachable', worker_heartbeat_age_seconds: null };
+        }
+      }
+      const jobs = await db('aam_drama_generation_jobs?select=id,episode_id,scene_number,status,attempt_count,max_attempts,last_error,created_at,updated_at&order=created_at.desc&limit=50');
+      const counts = { queued: 0, running: 0, ready: 0, failed: 0, cancelled: 0 };
+      for (const job of jobs || []) if (Object.hasOwn(counts, job.status)) counts[job.status]++;
+      return json(200, { ok: true, engine, counts, jobs: jobs || [] });
+    }
+
     if (action === 'enqueue') {
       const episodeId = String(body.episode_id || '');
       const sceneNumber = Number(body.scene_number);
