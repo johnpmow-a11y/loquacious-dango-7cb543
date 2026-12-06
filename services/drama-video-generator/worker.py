@@ -256,8 +256,8 @@ def finalize_silent_video_with_dialogue(job: dict, silent_video: Path, job_id: s
     """Add locally synthesized dialogue to a ComfyUI shot before acceptance.
 
     This is used for both silent and audio-bearing source clips so dialogue is
-    never silently skipped. The current mixer maps the generated dialogue as
-    the final audio track; embedded source audio is not yet retained.
+    never silently skipped. The mixer keeps embedded source audio at reduced
+    volume beneath generated dialogue and any supplied sound-design layers.
     The queue payload must contain a dialogue array. Kokoro is installed in the
     worker environment or in DRAMA_TTS_PYTHON's separate local environment.
     """
