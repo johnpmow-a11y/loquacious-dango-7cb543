@@ -125,3 +125,32 @@ class WorkflowValidationTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+class BundledWanWorkflowTests(unittest.TestCase):
+    def test_bundled_portrait_wan_workflow_is_worker_compatible(self):
+        import json
+        workflow_path = Path(__file__).with_name("wan21-t2v-1.3b-api.json")
+        workflow = json.loads(workflow_path.read_text(encoding="utf-8"))
+        worker.validate_api_workflow(workflow)
+        self.assertEqual(workflow["1"]["class_type"], "UNETLoader")
+        self.assertEqual(workflow["1"]["inputs"]["unet_name"], "wan2.1_t2v_1.3B_fp16.safetensors")
+        self.assertEqual(workflow["6"]["inputs"]["width"], 480)
+        self.assertEqual(workflow["6"]["inputs"]["height"], 832)
+        self.assertEqual(workflow["6"]["inputs"]["length"], 81)
+        self.assertEqual(workflow["10"]["class_type"], "CreateVideo")
+        self.assertEqual(workflow["11"]["class_type"], "SaveVideo")
+        injected = worker.apply_scene_prompts(
+            workflow,
+            "A young Stanley walks through a crowded village market at dawn.",
+            "still image, frozen motion, subtitles, watermark"
+        )
+        self.assertEqual(
+            injected["4"]["inputs"]["text"],
+            "A young Stanley walks through a crowded village market at dawn."
+        )
+        self.assertEqual(
+            injected["5"]["inputs"]["text"],
+            "still image, frozen motion, subtitles, watermark"
+        )
+        self.assertIn("{{DRAMA_PROMPT}}", workflow["4"]["inputs"]["text"])
+
