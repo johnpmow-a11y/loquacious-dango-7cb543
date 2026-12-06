@@ -270,7 +270,9 @@ the prompt placeholder, dialogue lines, and optional Kokoro voice/speed values
 before inserting a job into `aam_drama_generation_jobs`.
 
 The helper checks for an existing row with the same episode and scene and
-refuses to overwrite it. It requires the worker's server-side
+refuses to overwrite it. Pass `--duration-seconds` when queueing a scene directly;
+the episode planner supplies this value automatically. The queue table needs the
+`202612060005_drama_scene_expected_duration.sql` migration for this field. It requires the worker's server-side
 `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY` environment variables; never
 put the service-role key in a notebook shared publicly, browser bundle, or
 client-side application.
@@ -364,7 +366,7 @@ Example scene shape:
 ```
 
 Before planning or queueing, validate the complete episode's runtime.
-Every camera shot needs a `duration_seconds` value from 1 to 30. The normal
+Every camera shot needs a `duration_seconds` value from 1 to 30. The planner carries that approved value into `expected_duration_seconds` on the queue row; the worker rejects a rendered shot more than 0.75 seconds away from its target. Apply `supabase/migrations/202612060005_drama_scene_expected_duration.sql` before queueing duration-enforced jobs. Older jobs without this optional field remain processable without that duration check. The normal
 episode target is exactly ten minutes (600 seconds); for example, 120 five-second
 shots total 600 seconds. The validator refuses missing time, scene-number gaps,
 or an episode outside the one-second rounding tolerance:
