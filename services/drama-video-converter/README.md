@@ -1,6 +1,33 @@
 # All Ads Manager — Drama Video Converter
 
-The converter is a standalone Fly.io service for turning uploaded MP4, MOV or WebM episodes into broadly compatible H.264/yuv420p MP4 files. It works with the existing All Ads Manager Supabase project and the existing private Episode Library table; it does not create a second project.
+The converter is a standalone Docker web service for turning uploaded MP4, MOV or WebM episodes into broadly compatible H.264/yuv420p MP4 files. It works with the existing All Ads Manager Supabase project and the existing private Episode Library table; it does not create a second project.
+
+## Free hosting configuration (Render)
+
+The repository root contains `render.yaml`, which defines a Render **Free** Docker web service:
+
+- Service name: `aam-drama-video-converter`
+- Region: Singapore
+- Docker build context: `services/drama-video-converter/`
+- Health check: `/_healthz`
+- The service uses the existing `Dockerfile` and runs FFmpeg/FFprobe.
+- Render Free services sleep after inactivity, can restart, have limited resources, and are intended for testing/hobby use rather than production. The first request after sleep can be delayed. Video conversion may fail for demanding or unusually large files under the free 512 MB memory limit.
+
+To create it, open the Render dashboard, choose **New → Blueprint**, connect this repository, and select the `add-drama-video-converter` branch containing `render.yaml`. Render will ask for the two secret values below. Choose the **Free** plan if the dashboard asks you to confirm the plan. Do not upgrade or add a paid instance.
+
+Set these Render secrets (never commit values):
+
+- `SUPABASE_SERVICE_ROLE_KEY` — the existing server-only Supabase service-role/secret key for the All Ads Manager project.
+- `DRAMA_VIDEO_CONVERTER_SECRET` — the same random secret used in Netlify; at least 32 bytes.
+
+`SUPABASE_URL` is already set in the Blueprint to the existing project URL. Do not create another Supabase project.
+
+After Render finishes creating the service, copy its public `onrender.com` URL. In the Netlify site environment variables, set:
+
+- `DRAMA_VIDEO_CONVERTER_URL` — the Render service URL, without a trailing slash.
+- `DRAMA_VIDEO_CONVERTER_SECRET` — exactly the same value configured in Render.
+
+Keep both values server-side; never use `NEXT_PUBLIC_`. The existing Netlify functions already read `DRAMA_VIDEO_CONVERTER_URL` and `DRAMA_VIDEO_CONVERTER_SECRET`, so no provider-specific code change is required.
 
 ## Netlify integration
 
@@ -12,18 +39,6 @@ The converter is a standalone Fly.io service for turning uploaded MP4, MOV or We
 - Converted MP4 files are stored in the existing private `aam-social-media` bucket under `admin/episodes/`.
 - Publishing creates an admin video post in `aam_social_posts` and links it back to the episode. Signed playback URLs are generated for the private media.
 
-## Converter service setup
-
-Deploy this directory only when ready. From this directory, use Fly CLI: `fly launch --no-deploy --copy-config` if creating the app for the first time, then `fly deploy`. The configured app slug is `aam-drama-converter-20261206`; if Fly reports that the name is unavailable, choose another unique slug and update `fly.toml` before launch. The service is configured for Johannesburg (`jnb`).
-
-Set these Fly secrets (never commit values):
-
-- `SUPABASE_URL` — HTTPS URL of the existing All Ads Manager Supabase project.
-- `SUPABASE_SERVICE_ROLE_KEY` — existing server-only Supabase service-role/secret key.
-- `DRAMA_VIDEO_CONVERTER_SECRET` — random secret of at least 32 bytes.
-
-The Netlify site must also have `DRAMA_VIDEO_CONVERTER_URL=https://<your-app>.fly.dev` and the exact same `DRAMA_VIDEO_CONVERTER_SECRET`. Keep both values server-side; never use `NEXT_PUBLIC_`.
-
 ## Endpoints and media limits
 
 - `GET /_healthz` — health check.
@@ -31,6 +46,6 @@ The Netlify site must also have `DRAMA_VIDEO_CONVERTER_URL=https://<your-app>.fl
 
 The converter accepts only signed tickets for the expected private staging path, expiring within six minutes. The conversion is launched by a Netlify Background Function (up to 15 minutes), so the browser does not have to keep a long synchronous request open. Input videos are limited to 180 seconds, 100 MB and 1920 pixels in either dimension. It preserves an available audio track, converts video to H.264/yuv420p and audio to AAC, then verifies the output with ffprobe before storing it. The output MP4 is limited to 100 MB. The original staging upload is deleted after successful conversion.
 
-## Current deployment status
+## Deployment status
 
-The repository now contains the Netlify API and administrator controls, and the existing Supabase episode table and private media bucket have been verified. The Fly converter is source code only until it is deployed and its three secrets are configured. Netlify deployment is also still the user's choice; no deployment is performed by these changes.
+The GitHub branch contains the Netlify API, administrator controls, converter Dockerfile, and Render Blueprint. The Render service is **not deployed yet**; it must be created from the Render dashboard and its two secrets supplied there. The user's Netlify deployment remains separate and is not performed by this repository change.
