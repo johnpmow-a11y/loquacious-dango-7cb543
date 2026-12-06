@@ -28,3 +28,45 @@ test('rejects the removed hosted-provider shortcut', async () => {
     globalThis.fetch = originalFetch;
   }
 });
+
+
+test('returns authenticated studio engine and queue diagnostics without implying generation success', async () => {
+  const originalFetch = globalThis.fetch;
+  process.env.SUPABASE_URL = 'https://example.supabase.co';
+  process.env.SUPABASE_SERVICE_ROLE_KEY = 'test-service-role-key';
+  process.env.DRAMA_VIDEO_CONVERTER_URL = 'https://converter.example';
+  globalThis.fetch = async (url) => {
+    const target = String(url);
+    if (target.includes('/rest/v1/admin_sessions')) {
+      return new Response(JSON.stringify([{ token: '11111111-1111-4111-8111-111111111111' }]), {
+        status: 200, headers: { 'content-type': 'application/json' }
+      });
+    }
+    if (target.includes('/_healthz')) {
+      return new Response(JSON.stringify({ ok: true, generation_worker: 'not_responding', worker_heartbeat_age_seconds: 120 }), {
+        status: 200, headers: { 'content-type': 'application/json' }
+      });
+    }
+    if (target.includes('/rest/v1/aam_drama_generation_jobs')) {
+      return new Response(JSON.stringify([{ id: 'job-1', scene_number: 1, status: 'queued' }]), {
+        status: 200, headers: { 'content-type': 'application/json' }
+      });
+    }
+    throw new Error('Unexpected fetch: ' + target);
+  };
+  try {
+    const response = await handler({
+      httpMethod: 'POST',
+      body: JSON.stringify({ token: '11111111-1111-4111-8111-111111111111', action: 'status' })
+    });
+    const result = JSON.parse(response.body);
+    assert.equal(response.statusCode, 200);
+    assert.equal(result.engine.reachable, true);
+    assert.equal(result.engine.generation_worker, 'not_responding');
+    assert.equal(result.counts.queued, 1);
+    assert.equal(result.jobs.length, 1);
+  } finally {
+    globalThis.fetch = originalFetch;
+    delete process.env.DRAMA_VIDEO_CONVERTER_URL;
+  }
+});
