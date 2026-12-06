@@ -21,9 +21,21 @@ This worker is the production bridge for a video-generation engine that runs on 
 
 The GPU host must run a compatible NVIDIA/CUDA stack, ComfyUI, the selected open-weight video model and its required custom nodes. It must expose the ComfyUI HTTP API privately to this worker. Set COMFYUI_URL to that host's API address. Do not expose ComfyUI or Supabase service credentials publicly.
 
-The current official ComfyUI template repository includes `video_ltx2_5_t2v.json`, a native LTX-2.5 text-to-video workflow with synchronized audio. Its default model set uses the INT8 ConvRot distilled transformer and matching INT8 text encoders, plus separate video/audio VAEs. This is the preferred first workflow to evaluate because it is the official ComfyUI template and uses the quantized model family; it is not a guarantee that any GPU will fit it. The LTX-2.5 integration guidance recommends a CUDA-compatible GPU with 32 GB or more of VRAM and at least 100 GB of free disk. The first model-specific test render must pass before production scenes are queued.
+The starter local model is Wan 2.1 T2V 1.3B. Its ComfyUI-repackaged checkpoint is published under Apache-2.0 and can be downloaded without a gated-model approval or provider API key. The installer now downloads the diffusion model, FP8 text encoder, and VAE into ComfyUI's model folders. ComfyUI's published guidance lists this 1.3B text-to-video workflow at 832×480 and 81 frames (about five seconds at 16 fps). This is a short silent-video generator, not a finished dialogue/voice production pipeline; the current worker correctly rejects it unless an audio track is also present. A separate audio-generation and synchronization stage is still required before it can produce a finished drama scene.
 
-### Current official ComfyUI template model files
+LTX-2.5 remains the higher-capability path because its native workflow supports synchronized audio, but it needs a larger GPU (32 GB+ VRAM recommended) and its model repository has gated access terms. The Wan 2.1 starter target is at least 8 GiB VRAM, with 100 GB free disk retained for model files and scratch space. A real test render and audio validation are mandatory before production scenes are queued.
+
+### Public starter model files (automatically downloaded by installer)
+
+The installer runs `download-wan21-models.py` and downloads these public Apache-2.0 files from `Comfy-Org/Wan_2.1_ComfyUI_repackaged`:
+
+- `split_files/diffusion_models/wan2.1_t2v_1.3B_fp16.safetensors`
+- `split_files/text_encoders/umt5_xxl_fp8_e4m3fn_scaled.safetensors`
+- `split_files/vae/wan_2.1_vae.safetensors`
+
+The downloader skips files already installed. It does not need a model-provider API key. This starter model produces silent video only; do not mistake it for a finished dialogue scene.
+
+## Current official LTX-2.5 template model files
 
 Use the exact filenames from the official `video_ltx2_5_t2v.json` template (the prompt-enhancer model is optional and can remain disabled):
 
