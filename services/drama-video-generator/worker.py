@@ -164,6 +164,8 @@ def process(job: dict) -> None:
     job_id = job["id"]
     episode_id = job["episode_id"]
     scene_no = int(job["scene_number"])
+    raw = OUT / f"{job_id}.source"
+    final = OUT / f"{job_id}.mp4"
     try:
         workflow = job["workflow"]
         if not isinstance(workflow, dict) or not workflow:
@@ -176,12 +178,22 @@ def process(job: dict) -> None:
             (".mp4", ".webm", ".mov", ".mkv", ".gif"))), None)
         if not video_item:
             raise RuntimeError("The workflow produced no video file; still images are not accepted.")
-        local = OUT / f"{job_id}.mp4"
-        download_comfy_output(video_item, local)
-        duration, audio_codec = validate_media(local)
+        download_comfy_output(video_item, raw)
+        validate_media(raw)  # Reject silent output before any normalization.
+
+        import subprocess
+        subprocess.run(
+            ["ffmpeg", "-nostdin", "-y", "-i", str(raw), "-map", "0:v:0", "-map", "0:a:0",
+             "-c:v", "libx264", "-pix_fmt", "yuv420p", "-preset", "veryfast", "-crf", "22",
+             "-c:a", "aac", "-b:a", "160k", "-movflags", "+faststart", str(final)],
+            check=True, capture_output=True, text=True, timeout=600,
+        )
+        duration, audio_codec = validate_media(final)
+        if final.stat().st_size > 100 * 1024 * 1024:
+            raise RuntimeError("Normalized scene exceeds the existing 100 MB storage limit.")
 
         object_path = f"admin/drama-generated/{episode_id}/scene-{scene_no:03d}-{job_id}.mp4"
-        upload_media(local, object_path)
+        upload_media(final, object_path)
 
         from datetime import datetime, timezone
         now = datetime.now(timezone.utc).isoformat()
@@ -213,7 +225,8 @@ def process(job: dict) -> None:
             print(f"Could not record failure for {job_id}: {update_exc}")
         print(f"FAILED job={job_id}: {message}")
     finally:
-        (OUT / f"{job_id}.mp4").unlink(missing_ok=True)
+        raw.unlink(missing_ok=True)
+        final.unlink(missing_ok=True)
 
 
 def main() -> None:
