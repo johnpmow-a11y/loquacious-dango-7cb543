@@ -203,3 +203,32 @@ This bootstrap clones ComfyUI into temporary scratch storage and installs its Py
 It deliberately does not download Wan/LTX model weights, install custom nodes, start the server, read Supabase secrets, or queue jobs. The model files and a model-compatible API workflow are separate later steps. This is a guarded bootstrap script, not a claim that Kaggle installation has been run or verified on an allocated user GPU.
 
 ComfyUI's current official installation guidance recommends Python 3.12–3.14 and PyTorch 2.7 or newer; it also instructs users to install the PyTorch build appropriate to the GPU. This bootstrap does not replace the existing Kaggle PyTorch build, so a mismatch causes a safe failure instead of a forced upgrade. See the official [ComfyUI installation guidance](https://github.com/Comfy-Org/ComfyUI/blob/master/docs/installation.md).
+
+
+## Scene sound mix: dialogue, ambience, music and effects
+
+`mix-scene-audio.py` is the scene-level audio post-production stage. It takes a generated video shot and the WAV created by `generate-dialogue-audio.py`, then optionally mixes a JSON manifest of location ambience, background music and timed sound effects. Dialogue remains the foreground track; ambience and music have conservative volume ceilings; one-shot effects have explicit start times and cannot be configured to loop. The result is normalized to H.264/AAC and fully decoded before it is accepted.
+
+Example audio-layer manifest:
+
+```json
+{
+  "layers": [
+    {"file": "audio/port-harcourt-street.wav", "kind": "ambience", "start_seconds": 0, "volume": 0.18, "loop": true},
+    {"file": "audio/tense-score.wav", "kind": "music", "start_seconds": 0, "volume": 0.12, "loop": true},
+    {"file": "audio/door-knock.wav", "kind": "sfx", "start_seconds": 14.5, "volume": 0.8, "loop": false}
+  ]
+}
+```
+
+Run:
+
+```bash
+python services/drama-video-generator/mix-scene-audio.py \\
+  --video generated-shot.mp4 \\
+  --dialogue scene-dialogue.wav \\
+  --layers scene-audio-layers.json \\
+  --output approved-scene.mp4
+```
+
+This mixer uses supplied sound files; it does not compose music or synthesize effects by itself. It does not perform lip-sync. MuseTalk remains a separate face-animation stage and needs shot-level active-speaker timing to avoid animating the wrong character during multi-speaker dialogue. The mixer is a new utility and has not yet been run against a real GPU-generated scene.
