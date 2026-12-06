@@ -44,23 +44,44 @@ def full_decode(path: Path) -> None:
         raise RuntimeError(f"{path}: full decode failed: {(result.stderr or '')[-1200:]}")
 
 
-def assemble(manifest_path: Path, output: Path) -> Path:
-    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
-    scenes = manifest.get("scenes")
+def validate_scene_manifest(scenes: list, base: Path, target_seconds: float = 600.0, tolerance: float = 1.0) -> tuple[list[Path], float]:
+    """Require contiguous scene numbering and the approved ten-minute runtime."""
     if not isinstance(scenes, list) or not scenes:
         raise RuntimeError("Manifest must contain a non-empty ordered 'scenes' array.")
-
-    base = manifest_path.resolve().parent
+    if target_seconds <= 0 or tolerance < 0:
+        raise ValueError("Target duration must be positive and tolerance cannot be negative.")
     inputs: list[Path] = []
+    total_duration = 0.0
     for index, scene in enumerate(scenes, start=1):
         if not isinstance(scene, dict) or not isinstance(scene.get("file"), str):
             raise RuntimeError(f"Scene {index} must contain a local 'file' path.")
+        scene_number = scene.get("scene")
+        if isinstance(scene_number, bool) or scene_number != index:
+            raise RuntimeError(
+                f"Scene manifest must be numbered contiguously from 1; expected {index}, got {scene_number!r}."
+            )
         path = (base / scene["file"]).resolve()
         if not path.is_file():
             raise RuntimeError(f"Scene {index} is missing: {path}")
-        probe(path)
+        duration, _, _ = probe(path)
         full_decode(path)
         inputs.append(path)
+        total_duration += duration
+    if abs(total_duration - target_seconds) > tolerance:
+        raise RuntimeError(
+            f"Scene runtime totals {total_duration:.2f}s; expected {target_seconds:.2f}s "
+            f"within ±{tolerance:.2f}s. Refusing to assemble an incomplete or overlong episode."
+        )
+    return inputs, total_duration
+
+
+def assemble(manifest_path: Path, output: Path, target_seconds: float = 600.0, tolerance: float = 1.0) -> Path:
+    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    scenes = manifest.get("scenes")
+    base = manifest_path.resolve().parent
+    inputs, planned_duration = validate_scene_manifest(
+        scenes, base, target_seconds=target_seconds, tolerance=tolerance
+    )
 
     output = output.resolve()
     output.parent.mkdir(parents=True, exist_ok=True)
@@ -100,6 +121,11 @@ def assemble(manifest_path: Path, output: Path) -> Path:
     if int(video.get("width", 0)) != 1080 or int(video.get("height", 0)) != 1920:
         raise RuntimeError("Final episode is not 1080x1920 portrait.")
     full_decode(output)
+    if abs(duration - target_seconds) > tolerance:
+        raise RuntimeError(
+            f"Final encoded episode is {duration:.2f}s; expected {target_seconds:.2f}s "
+            f"within ±{tolerance:.2f}s."
+        )
     print(f"EPISODE_READY file={output} scenes={len(inputs)} duration_seconds={duration:.2f}")
     return output
 
@@ -108,8 +134,10 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--manifest", required=True, type=Path)
     parser.add_argument("--output", required=True, type=Path)
+    parser.add_argument("--target-seconds", type=float, default=600.0)
+    parser.add_argument("--tolerance-seconds", type=float, default=1.0)
     args = parser.parse_args()
-    assemble(args.manifest, args.output)
+    assemble(args.manifest, args.output, args.target_seconds, args.tolerance_seconds)
 
 
 if __name__ == "__main__":
