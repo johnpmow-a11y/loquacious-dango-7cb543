@@ -23,7 +23,7 @@ import requests
 
 SUPABASE_URL = os.environ["SUPABASE_URL"].rstrip("/")
 SERVICE_KEY = os.environ["SUPABASE_SERVICE_ROLE_KEY"]
-COMFYUI_URL = os.environ.get("COMFYUI_URL", "http://127.0.0.1:8188").rstrip("/")
+COMFYUI_URL = os.environ["COMFYUI_URL"].rstrip("/")
 BUCKET = os.environ.get("DRAMA_MEDIA_BUCKET", "aam-social-media")
 WORKER_ID = os.environ.get("DRAMA_WORKER_ID", f"{socket.gethostname()}-{uuid.uuid4().hex[:12]}")
 POLL_SECONDS = max(3, int(os.environ.get("DRAMA_POLL_SECONDS", "8")))
