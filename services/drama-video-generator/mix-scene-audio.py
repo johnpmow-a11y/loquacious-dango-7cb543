@@ -108,7 +108,16 @@ def mix(video: Path, dialogue: Path, output: Path, layers_manifest: Path | None 
         f"[1:a]volume=1.0,apad,atrim=duration={video_duration:.3f},asetpts=PTS-STARTPTS[dialogue]"
     ]
     mix_labels = ["[dialogue]"]
-    for index, layer in enumerate(layers, start=2):
+    next_input_index = 2
+    # Preserve any sound already present in the generated shot (for example,
+    # environmental audio) while keeping synthesized dialogue in the foreground.
+    if "audio" in video_streams:
+        filters.append(
+            f"[0:a]volume=0.35,apad,atrim=duration={video_duration:.3f},"
+            "asetpts=PTS-STARTPTS[sourceaudio]"
+        )
+        mix_labels.append("[sourceaudio]")
+    for index, layer in enumerate(layers, start=next_input_index):
         delay_ms = round(layer["start"] * 1000)
         label = f"layer{index}"
         filters.append(
