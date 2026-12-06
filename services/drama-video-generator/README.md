@@ -389,8 +389,12 @@ python services/drama-video-generator/plan-drama-episode.py \
 ```
 
 The planner refuses gaps, duplicate scene numbers, unknown characters,
-missing dialogue, and invalid workflow payloads. It writes job JSON files
-without overwriting existing files. The output is a plan, not proof that a
+missing dialogue, invalid workflow payloads, missing or overlong shot durations,
+and any episode that does not total 600 seconds (±1 second by default). The
+planner repeats the runtime gate itself, so an incomplete script cannot be
+queued merely because the separate runtime-check command was skipped. Use
+`--target-seconds` and `--tolerance-seconds` only for controlled tests. It writes
+job JSON files without overwriting existing files. The output is a plan, not proof that a
 GPU is available or that a scene has rendered. Queue insertion remains a
 separate explicit operation using the validated queue helper.
 
