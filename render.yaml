@@ -4,8 +4,8 @@ services:
     runtime: docker
     plan: free
     region: singapore
-    rootDir: services/drama-video-converter
-    dockerfilePath: Dockerfile
+    rootDir: .
+    dockerfilePath: services/drama-video-converter/Dockerfile
     dockerContext: .
     branch: add-drama-video-converter
     healthCheckPath: /_healthz
