@@ -103,6 +103,7 @@ Optional:
 - DRAMA_WORKER_ID: stable worker identifier.
 - DRAMA_WORK_DIR: local scratch directory.
 - DRAMA_MAX_SOURCE_BYTES: maximum ComfyUI source download size before normalization; defaults to 512 MiB to protect worker scratch storage.
+- DRAMA_TTS_PYTHON: optional Python executable for the local Kokoro environment when it is separate from the worker environment; defaults to the worker's Python.
 - DRAMA_MIN_VRAM_MIB: override the default 32 GiB VRAM preflight threshold only when deliberately testing a smaller compatible model.
 - DRAMA_MIN_FREE_GIB: override the default 100 GiB scratch-disk threshold when deliberately testing a smaller workflow.
 
