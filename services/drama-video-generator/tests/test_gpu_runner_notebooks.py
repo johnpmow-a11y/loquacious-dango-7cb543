@@ -33,6 +33,7 @@ class GpuRunnerNotebookTests(unittest.TestCase):
                     "".join(cell.get("source", []))
                     for cell in notebook["cells"]
                     if cell.get("cell_type") == "code"
+                    and "finalize-dialogue-scene.py" in "".join(cell.get("source", []))
                 )
                 scene = re.search(r"'scene_id'\s*:\s*'([^']+)'", source)
                 output = re.search(r"muxed\s*=\s*mux_dir\s*/\s*'([^']+)'", source)
