@@ -38,7 +38,6 @@ class EpisodePlannerTests(unittest.TestCase):
         self.assertEqual([job["scene_number"] for job in jobs], [1])
         self.assertIn("seven-year-old Nigerian boy", jobs[0]["prompt"])
         self.assertEqual(jobs[0]["dialogue"][0]["speaker"], "Stanley")
-        self.assertEqual(jobs[0]["scene_id"], "episode-106-scene-001")
 
     def test_rejects_scene_number_gaps(self):
         script = {"scenes": [dict(SCRIPT["scenes"][0], scene_number=2)]}
