@@ -10,7 +10,6 @@ COPY services/drama-video-generator/requirements.txt ./requirements.txt
 RUN python3 -m venv /opt/aam-drama-venv \
  && /opt/aam-drama-venv/bin/pip install --no-cache-dir -r /app/requirements.txt
 EXPOSE 8080
-# The worker uses the public ZeroGPU Space for the no-token proof route;
-# no local GPU is required for that route. ComfyUI jobs still need COMFYUI_URL
-# to point at an independently running GPU host.
+# This container handles queue orchestration and MP4 conversion only.
+# Actual AI inference runs on the owner's separately controlled GPU host.
 CMD ["sh", "-c", "while true; do /opt/aam-drama-venv/bin/python /app/worker.py; echo 'Drama worker exited; restarting in 5 seconds'; sleep 5; done & exec node /app/server.mjs"]
