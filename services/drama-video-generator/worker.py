@@ -1,0 +1,239 @@
+#!/usr/bin/env python3
+"""AAM self-hosted drama generation worker.
+
+Runs beside a ComfyUI server on a GPU machine. It claims jobs from Supabase,
+submits the stored ComfyUI API workflow, waits for the result, validates the
+video/audio streams, and uploads the result to private Supabase Storage.
+
+This worker never publishes episodes and never deletes source media.
+"""
+from __future__ import annotations
+
+import json
+import os
+import socket
+import time
+import uuid
+from pathlib import Path
+from typing import Any
+from urllib.parse import quote
+
+import requests
+
+SUPABASE_URL = os.environ["SUPABASE_URL"].rstrip("/")
+SERVICE_KEY = os.environ["SUPABASE_SERVICE_ROLE_KEY"]
+COMFYUI_URL = os.environ.get("COMFYUI_URL", "http://127.0.0.1:8188").rstrip("/")
+BUCKET = os.environ.get("DRAMA_MEDIA_BUCKET", "aam-social-media")
+WORKER_ID = os.environ.get("DRAMA_WORKER_ID", f"{socket.gethostname()}-{uuid.uuid4().hex[:12]}")
+POLL_SECONDS = max(3, int(os.environ.get("DRAMA_POLL_SECONDS", "8")))
+LEASE_SECONDS = 480
+OUT = Path(os.environ.get("DRAMA_WORK_DIR", "/tmp/aam-drama-generator"))
+OUT.mkdir(parents=True, exist_ok=True)
+
+SESSION = requests.Session()
+SESSION.headers.update({
+    "apikey": SERVICE_KEY,
+    "Authorization": f"Bearer {SERVICE_KEY}",
+})
+
+
+def api(path: str, *, method: str = "GET", **kwargs: Any) -> requests.Response:
+    response = SESSION.request(method, f"{SUPABASE_URL}/rest/v1/{path}", timeout=45, **kwargs)
+    response.raise_for_status()
+    return response
+
+
+def claim_job() -> dict | None:
+    response = SESSION.post(
+        f"{SUPABASE_URL}/rest/v1/rpc/aam_claim_drama_generation_job",
+        json={"p_worker_id": WORKER_ID},
+        timeout=30,
+    )
+    response.raise_for_status()
+    rows = response.json()
+    return rows[0] if rows else None
+
+
+def update_job(job_id: str, values: dict) -> None:
+    response = api(
+        f"aam_drama_generation_jobs?id=eq.{quote(job_id)}&worker_id=eq.{quote(WORKER_ID)}&status=eq.running",
+        method="PATCH",
+        json=values,
+        headers={"Prefer": "return=minimal"},
+    )
+    if response.status_code not in (200, 204):
+        response.raise_for_status()
+
+
+def heartbeat(job_id: str) -> None:
+    from datetime import datetime, timezone, timedelta
+    now = datetime.now(timezone.utc)
+    update_job(job_id, {
+        "heartbeat_at": now.isoformat(),
+        "lease_expires_at": (now + timedelta(seconds=LEASE_SECONDS)).isoformat(),
+        "updated_at": now.isoformat(),
+    })
+
+
+def comfy_submit(workflow: dict) -> str:
+    response = requests.post(
+        f"{COMFYUI_URL}/prompt",
+        json={"prompt": workflow, "client_id": WORKER_ID},
+        timeout=60,
+    )
+    response.raise_for_status()
+    data = response.json()
+    prompt_id = data.get("prompt_id")
+    if not prompt_id:
+        raise RuntimeError(f"ComfyUI did not return a prompt_id: {data}")
+    return prompt_id
+
+
+def comfy_wait(prompt_id: str, job_id: str) -> list[dict]:
+    deadline = time.monotonic() + 60 * 60
+    while time.monotonic() < deadline:
+        heartbeat(job_id)
+        response = requests.get(f"{COMFYUI_URL}/history/{quote(prompt_id)}", timeout=30)
+        response.raise_for_status()
+        history = response.json().get(prompt_id)
+        if history and history.get("status", {}).get("completed"):
+            outputs = history.get("outputs", {})
+            found = []
+            for node in outputs.values():
+                for key in ("videos", "gifs", "images"):
+                    found.extend(node.get(key, []))
+            if not found:
+                raise RuntimeError("ComfyUI completed but returned no media output.")
+            return found
+        if history and history.get("status", {}).get("status_str") == "error":
+            raise RuntimeError("ComfyUI reported a generation error.")
+        time.sleep(6)
+    raise TimeoutError("Generation exceeded the one-hour worker window.")
+
+
+def download_comfy_output(item: dict, destination: Path) -> None:
+    params = {
+        "filename": item["filename"],
+        "subfolder": item.get("subfolder", ""),
+        "type": item.get("type", "output"),
+    }
+    with requests.get(f"{COMFYUI_URL}/view", params=params, stream=True, timeout=180) as response:
+        response.raise_for_status()
+        with destination.open("wb") as target:
+            for chunk in response.iter_content(1024 * 1024):
+                if chunk:
+                    target.write(chunk)
+    if not destination.exists() or destination.stat().st_size < 1024:
+        raise RuntimeError("Generated output is empty.")
+
+
+def validate_media(path: Path) -> tuple[float, str]:
+    import subprocess
+    result = subprocess.run(
+        ["ffprobe", "-v", "error", "-show_entries",
+         "format=duration:stream=codec_type,codec_name,width,height",
+         "-of", "json", str(path)],
+        check=True, capture_output=True, text=True, timeout=45,
+    )
+    data = json.loads(result.stdout)
+    streams = data.get("streams", [])
+    video = next((s for s in streams if s.get("codec_type") == "video"), None)
+    audio = next((s for s in streams if s.get("codec_type") == "audio"), None)
+    duration = float(data.get("format", {}).get("duration") or 0)
+    if not video or not audio:
+        raise RuntimeError("Generated scene must contain BOTH video and audio. Silent or image-only output is rejected.")
+    if duration <= 0 or duration > 600:
+        raise RuntimeError("Generated scene duration is invalid or exceeds ten minutes.")
+    if video.get("codec_name") not in ("h264", "hevc", "vp9", "av1"):
+        raise RuntimeError("Generated scene uses an unsupported video codec.")
+    if not video.get("width") or not video.get("height"):
+        raise RuntimeError("Generated video dimensions are missing.")
+    return duration, str(audio.get("codec_name", "unknown"))
+
+
+def upload_media(path: Path, object_path: str) -> None:
+    url = f"{SUPABASE_URL}/storage/v1/object/{BUCKET}/{quote(object_path, safe='/')}"
+    headers = dict(SESSION.headers)
+    headers.update({"Content-Type": "video/mp4", "x-upsert": "false"})
+    with path.open("rb") as source:
+        response = requests.post(url, headers=headers, data=source, timeout=(30, 900))
+    response.raise_for_status()
+
+
+def process(job: dict) -> None:
+    job_id = job["id"]
+    episode_id = job["episode_id"]
+    scene_no = int(job["scene_number"])
+    try:
+        workflow = job["workflow"]
+        if not isinstance(workflow, dict) or not workflow:
+            raise RuntimeError("The job has no ComfyUI API workflow.")
+        prompt_id = comfy_submit(workflow)
+        outputs = comfy_wait(prompt_id, job_id)
+
+        # Pick the first video-like output. Images are not accepted as episode footage.
+        video_item = next((x for x in outputs if str(x.get("filename", "")).lower().endswith(
+            (".mp4", ".webm", ".mov", ".mkv", ".gif"))), None)
+        if not video_item:
+            raise RuntimeError("The workflow produced no video file; still images are not accepted.")
+        local = OUT / f"{job_id}.mp4"
+        download_comfy_output(video_item, local)
+        duration, audio_codec = validate_media(local)
+
+        object_path = f"admin/drama-generated/{episode_id}/scene-{scene_no:03d}-{job_id}.mp4"
+        upload_media(local, object_path)
+
+        from datetime import datetime, timezone
+        now = datetime.now(timezone.utc).isoformat()
+        update_job(job_id, {
+            "status": "ready",
+            "output_media_path": object_path,
+            "output_mime_type": "video/mp4",
+            "output_duration_seconds": duration,
+            "last_error": None,
+            "finished_at": now,
+            "updated_at": now,
+            "lease_expires_at": None,
+            "heartbeat_at": now,
+        })
+        print(f"READY episode={episode_id} scene={scene_no} duration={duration:.2f}s audio={audio_codec}")
+    except Exception as exc:
+        from datetime import datetime, timezone
+        now = datetime.now(timezone.utc).isoformat()
+        message = str(exc)[:1500]
+        try:
+            update_job(job_id, {
+                "status": "failed",
+                "last_error": message,
+                "finished_at": now,
+                "updated_at": now,
+                "lease_expires_at": None,
+            })
+        except Exception as update_exc:
+            print(f"Could not record failure for {job_id}: {update_exc}")
+        print(f"FAILED job={job_id}: {message}")
+    finally:
+        (OUT / f"{job_id}.mp4").unlink(missing_ok=True)
+
+
+def main() -> None:
+    print(f"AAM Drama GPU worker {WORKER_ID}")
+    print(f"Supabase: {SUPABASE_URL}; ComfyUI: {COMFYUI_URL}")
+    while True:
+        try:
+            job = claim_job()
+            if job:
+                print(f"Claimed episode={job['episode_id']} scene={job['scene_number']} attempt={job['attempt_count']}")
+                process(job)
+            else:
+                time.sleep(POLL_SECONDS)
+        except KeyboardInterrupt:
+            print("Worker stopped.")
+            return
+        except Exception as exc:
+            print(f"Worker loop error: {exc}")
+            time.sleep(POLL_SECONDS)
+
+
+if __name__ == "__main__":
+    main()
