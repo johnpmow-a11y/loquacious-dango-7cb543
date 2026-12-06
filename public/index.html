@@ -609,7 +609,7 @@ async function adminDramaPanel(){
    '<label>Choose episode video</label><input id="dramaEpisodeFile" type="file" accept="video/mp4,video/quicktime,video/webm">'+
    '<button class="btn" id="dramaEpisodeUpload" onclick="adminDramaCreateConvert()">Upload & Convert Episode</button><p id="dramaEpisodeProgress" class="muted" aria-live="polite"></p></section>'+
    '<section class="profile-card" style="margin-top:18px"><h2>Episode Library</h2>'+
-   (episodes.map(e=>'<article class="history-item"><strong>Episode '+Number(e.episode_number)+' · '+esc(e.title)+'</strong><p>'+esc(e.status)+' · '+esc(e.release_at?new Date(e.release_at).toLocaleString():'No release date')+'</p>'+(e.last_error?'<p class="muted">'+esc(e.last_error)+'</p>':'')+(e.playback_url?'<video controls playsinline preload="metadata" style="width:100%;max-height:360px;background:#000;border-radius:12px" src="'+esc(e.playback_url)+'"></video>':'')+(e.status==='ready'?'<button class="btn" onclick="adminDramaPublish(\''+esc(e.id)+'\')">Publish Episode</button>':'')+(e.status==='published'?'<p class="muted">Published to the social feed.</p>':'')+'</article>').join('')||'<p class="muted">No episodes have been added yet.</p>')+'</section>');
+   (episodes.map(e=>'<article class="history-item"><strong>Episode '+Number(e.episode_number)+' · '+esc(e.title)+'</strong><p>'+esc(e.status)+' · '+esc(e.release_at?new Date(e.release_at).toLocaleString():'No release date')+'</p>'+(e.last_error?'<p class="muted">'+esc(e.last_error)+'</p>':'')+(e.playback_url?'<video controls playsinline preload="metadata" style="width:100%;max-height:360px;background:#000;border-radius:12px" src="'+esc(e.playback_url)+'"></video>':'')+(e.status==='ready'?'<button class="btn" onclick="adminDramaPublish(\''+esc(e.id)+'\')">Publish Episode</button>':'')+(e.status==='published'?'<p class="muted">Published to the social feed.</p>':'')+(['draft','failed'].includes(e.status)?'<button class="btn secondary" onclick="adminDramaDelete(\\''+esc(e.id)+'\\')">Delete incomplete episode</button>':'')+'</article>').join('')||'<p class="muted">No episodes have been added yet.</p>')+'</section>');
  }catch(e){toast(e.message||'Could not load Episode Library.');}
 }
 async function adminDramaCreateConvert(){
@@ -650,6 +650,11 @@ async function adminDramaCreateConvert(){
   await adminDramaPanel();
  }catch(e){say(e.message||'Episode upload or conversion failed.');toast(e.message||'Episode upload or conversion failed.');}
  finally{const b=document.getElementById('dramaEpisodeUpload');if(b)b.disabled=false;}
+}
+async function adminDramaDelete(id){
+ if(!confirm('Delete this unpublished episode record?'))return;
+ try{await adminDramaApi({action:'delete',episode_id:id});toast('Incomplete episode deleted.');await adminDramaPanel();}
+ catch(e){toast(e.message||'Could not delete episode.');}
 }
 async function adminDramaPublish(id){
  if(!confirm('Publish this episode to the All Ads Manager social feed?'))return;
