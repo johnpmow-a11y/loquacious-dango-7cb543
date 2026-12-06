@@ -1,0 +1,88 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { handler } from './drama-episodes.mjs';
+
+const TOKEN = '11111111-1111-4111-8111-111111111111';
+
+async function withMockFetch(latestNumber, callback) {
+  const originalFetch = globalThis.fetch;
+  const originalUrl = process.env.SUPABASE_URL;
+  const originalKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
+  process.env.SUPABASE_URL = 'https://example.supabase.co';
+  process.env.SUPABASE_SERVICE_ROLE_KEY = 'test-service-role-key';
+  let inserted = false;
+  globalThis.fetch = async (url, options = {}) => {
+    const target = String(url);
+    if (target.includes('/rest/v1/admin_sessions')) {
+      return new Response(JSON.stringify([{ token: TOKEN }]), { status: 200 });
+    }
+    if (target.includes('/rest/v1/aam_drama_episodes?select=episode_number')) {
+      return new Response(JSON.stringify(latestNumber ? [{ episode_number: latestNumber }] : []), { status: 200 });
+    }
+    if (target.endsWith('/rest/v1/aam_drama_episodes') && options.method === 'POST') {
+      inserted = true;
+      const body = JSON.parse(options.body);
+      return new Response(JSON.stringify([{ id: 'episode-created', ...body[0] }]), { status: 201 });
+    }
+    throw new Error('Unexpected fetch: ' + target);
+  };
+  try {
+    await callback(() => inserted);
+  } finally {
+    globalThis.fetch = originalFetch;
+    if (originalUrl === undefined) delete process.env.SUPABASE_URL;
+    else process.env.SUPABASE_URL = originalUrl;
+    if (originalKey === undefined) delete process.env.SUPABASE_SERVICE_ROLE_KEY;
+    else process.env.SUPABASE_SERVICE_ROLE_KEY = originalKey;
+  }
+}
+
+test('episode creation refuses skipped numbers', async () => {
+  await withMockFetch(2, async inserted => {
+    const response = await handler({
+      httpMethod: 'POST',
+      body: JSON.stringify({
+        token: TOKEN, action: 'create', episode_number: 4,
+        title: 'The Next Chapter', synopsis: 'A new day begins.',
+        release_at: '2026-12-07T00:00:00Z'
+      })
+    });
+    assert.equal(response.statusCode, 409);
+    assert.match(JSON.parse(response.body).error, /Episode 003/);
+    assert.equal(inserted(), false);
+  });
+});
+
+test('episode creation accepts only the next sequential number', async () => {
+  await withMockFetch(2, async inserted => {
+    const response = await handler({
+      httpMethod: 'POST',
+      body: JSON.stringify({
+        token: TOKEN, action: 'create', episode_number: 3,
+        title: 'The Next Chapter', synopsis: 'A new day begins.',
+        release_at: '2026-12-07T00:00:00Z'
+      })
+    });
+    const result = JSON.parse(response.body);
+    assert.equal(response.statusCode, 200);
+    assert.equal(result.episode.episode_number, 3);
+    assert.equal(result.episode.production_status, 'queued');
+    assert.equal(inserted(), true);
+  });
+});
+
+test('first episode must be numbered 001', async () => {
+  await withMockFetch(null, async inserted => {
+    const response = await handler({
+      httpMethod: 'POST',
+      body: JSON.stringify({
+        token: TOKEN, action: 'create', episode_number: 2,
+        title: 'The Next Chapter', synopsis: 'A new day begins.',
+        release_at: '2026-12-07T00:00:00Z'
+      })
+    });
+    assert.equal(response.statusCode, 409);
+    assert.match(JSON.parse(response.body).error, /Episode 001/);
+    assert.equal(inserted(), false);
+  });
+});
