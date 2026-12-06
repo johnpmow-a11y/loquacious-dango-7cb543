@@ -30,10 +30,19 @@ class DialogueInputTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temp:
             path = Path(temp) / "dialogue.json"
             path.write_text(json.dumps({
-                "dialogue": [{"speaker": "Stanley", "text": "Hello."}]
+                "dialogue": [{"speaker": "Unknown Character", "text": "Hello."}]
             }), encoding="utf-8")
             with self.assertRaisesRegex(ValueError, "explicit Kokoro voice ID"):
                 module.load_dialogue(path)
+
+    def test_assigns_stable_default_voice_to_recurring_character(self):
+        with tempfile.TemporaryDirectory() as temp:
+            path = Path(temp) / "dialogue.json"
+            path.write_text(json.dumps({
+                "dialogue": [{"speaker": "Stanley", "text": "We keep moving."}]
+            }), encoding="utf-8")
+            _, rows = module.load_dialogue(path)
+            self.assertEqual(rows[0]["voice"], "am_michael")
 
     def test_rejects_invalid_speed(self):
         with tempfile.TemporaryDirectory() as temp:
