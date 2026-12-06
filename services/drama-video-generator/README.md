@@ -260,3 +260,46 @@ For a silent ComfyUI video job, the claimed row returned by `aam_claim_drama_gen
 ```
 
 The worker writes this array to a temporary per-job manifest, invokes `finalize-dialogue-scene.py`, validates that the result contains both video and AAC audio, fully decodes it, and only then uploads it. Set `DRAMA_TTS_PYTHON` to the Python executable in the separate Kokoro environment if the worker's Python environment does not contain Kokoro. No dialogue means a silent shot is rejected. This bridge synthesizes speech but does not yet apply MuseTalk lip-sync or automatically create ambience, music, or effects.
+
+## Queueing an episode scene with dialogue
+
+The scene hand-off is implemented by `enqueue-drama-scene.py`. It accepts an
+existing episode UUID, scene number, per-scene prompt, ComfyUI **API-format**
+workflow JSON, and dialogue JSON. It validates the workflow's video-save node,
+the prompt placeholder, dialogue lines, and optional Kokoro voice/speed values
+before inserting a job into `aam_drama_generation_jobs`.
+
+The helper checks for an existing row with the same episode and scene and
+refuses to overwrite it. It requires the worker's server-side
+`SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY` environment variables; never
+put the service-role key in a notebook shared publicly, browser bundle, or
+client-side application.
+
+Example dialogue JSON:
+
+```json
+{
+  "scene_id": "episode-106-scene-001",
+  "dialogue": [
+    {"speaker": "Stanley", "text": "We have to keep going."},
+    {"speaker": "Amara", "text": "I know. I am with you."}
+  ]
+}
+```
+
+Example invocation:
+
+```bash
+python enqueue-drama-scene.py \
+  --episode-id EXISTING_EPISODE_UUID \
+  --scene-number 1 \
+  --prompt "Stanley enters the market and looks across the quiet shop." \
+  --workflow comfyui-api-workflow.json \
+  --dialogue episode-106-scene-001.dialogue.json
+```
+
+This queues one scene only. It does not create the episode row, write the
+episode screenplay, generate video, publish an episode, or guarantee GPU
+availability. The episode-to-scene planner must supply the approved script,
+character continuity prompt, workflow, and episode UUID before bulk scheduling
+can safely be enabled.
