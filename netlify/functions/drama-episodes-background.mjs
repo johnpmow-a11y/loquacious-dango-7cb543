@@ -47,7 +47,7 @@ export async function handler(event) {
     if (!UUID.test(episodeId) || !/^admin\/episode-staging\/[0-9a-f-]{36}\.(?:webm|mp4|mov|m4v)$/i.test(sourcePath) || sourcePath.includes('..')) {
       throw new Error('Invalid episode conversion request.');
     }
-    const rows = await db(`aam_drama_episodes?select=id,status&id=eq.${episodeId}&limit=1`);
+    const rows = await db(`aam_drama_episodes?select=id,status,conversion_attempts&id=eq.${episodeId}&limit=1`);
     const episode = rows[0];
     if (!episode) throw new Error('Episode was not found.');
     if (episode.status === 'published') throw new Error('A published episode cannot be converted again.');
@@ -55,7 +55,7 @@ export async function handler(event) {
 
     await db(`aam_drama_episodes?id=eq.${episodeId}`, {
       method: 'PATCH',
-      body: JSON.stringify({ status: 'publishing', source_media_path: sourcePath, conversion_attempts: 1, conversion_started_at: new Date().toISOString(), last_error: null, updated_at: new Date().toISOString() })
+      body: JSON.stringify({ status: 'publishing', source_media_path: sourcePath, conversion_attempts: Number(episode.conversion_attempts || 0) + 1, conversion_started_at: new Date().toISOString(), last_error: null, updated_at: new Date().toISOString() })
     });
 
     try {
