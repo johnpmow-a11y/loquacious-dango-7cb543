@@ -637,12 +637,12 @@ async function adminDramaCreateConvert(){
   if(!started.ok)throw new Error('Could not start the background conversion task.');
   let finished=false;
   for(let attempt=0;attempt<75;attempt++){
-   await new Promise(resolve=>setTimeout(resolve,4000));
+   await new Promise(resolve=>setTimeout(resolve,6000));
    const state=await adminDramaApi({action:'list'});
    const current=(state.episodes||[]).find(x=>x.id===episode.id);
    if(current?.status==='ready'){finished=true;break;}
    if(current?.status==='failed')throw new Error(current.last_error||'Episode conversion failed.');
-   say('Converting video and checking sound… '+Math.round((attempt+1)*4)+' seconds');
+   say('Converting video and checking sound… '+Math.round((attempt+1)*6)+' seconds');
   }
   if(!finished)throw new Error('Conversion is taking longer than expected. Check the episode status in the Episode Library.');
   say('Conversion complete. Review the video below, then publish it.');
