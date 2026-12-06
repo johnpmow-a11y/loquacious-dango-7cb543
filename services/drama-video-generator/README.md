@@ -349,6 +349,7 @@ Example scene shape:
   "scenes": [
     {
       "scene_number": 1,
+      "duration_seconds": 5,
       "location": "A modest family home in the village",
       "action": "Stanley listens quietly as Amara speaks to him.",
       "characters": ["Stanley", "Amara"],
@@ -361,6 +362,20 @@ Example scene shape:
   ]
 }
 ```
+
+Before planning or queueing, validate the complete episode's runtime.
+Every camera shot needs a `duration_seconds` value from 1 to 30. The normal
+episode target is exactly ten minutes (600 seconds); for example, 120 five-second
+shots total 600 seconds. The validator refuses missing time, scene-number gaps,
+or an episode outside the one-second rounding tolerance:
+
+```bash
+python services/drama-video-generator/validate-episode-runtime.py \
+  --script episode-106-approved.json
+```
+
+Run this against the complete episode script, not the one-scene illustrative
+example below.
 
 Run the planner:
 
