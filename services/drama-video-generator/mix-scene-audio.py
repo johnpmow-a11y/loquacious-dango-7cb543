@@ -58,7 +58,10 @@ def load_layers(path: Path | None, video_duration: float) -> list[dict[str, Any]
             raise FileNotFoundError(f"Audio layer {index} file does not exist: {file_path}")
         start = float(layer.get("start_seconds", 0))
         volume = float(layer.get("volume", 0.15 if kind != "sfx" else 0.8))
-        loop = bool(layer.get("loop", kind in ("ambience", "music")))
+        loop_value = layer.get("loop", kind in ("ambience", "music"))
+        if not isinstance(loop_value, bool):
+            raise ValueError(f"Audio layer {index} loop must be a JSON boolean.")
+        loop = loop_value
         if start < 0 or start >= video_duration:
             raise ValueError(f"Audio layer {index} start time is outside the video.")
         if not 0 <= volume <= VOLUME_LIMITS[kind]:
