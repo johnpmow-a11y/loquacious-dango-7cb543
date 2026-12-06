@@ -1,5 +1,7 @@
 # The Last Bus Home — zero-cost video generation feasibility
 Date checked: 6 December 2026
+
+Correction: Agnes's official developer catalog reviewed on this date documents `agnes-video-v2.0`; do not assume a 2.5 video model or a guaranteed free daily video allowance. The free/default published limit is 1 actual video request per minute; the 500-second daily quota is shown for subscription plans.
 Repository branch: add-drama-video-converter
 
 ## Objective
@@ -7,26 +9,26 @@ Find a legitimate way to produce real moving character footage and audible, sync
 
 ## Candidates requiring validation
 
-### Agnes AI Video 2.5 / Video 2.5 Flash
-The official Agnes website advertises Agnes Video 2.5 and Video 2.5 Flash, says it offers free API access, and describes cinematic video with synchronized audio. This is the most promising candidate to validate first because the synchronized-audio claim may reduce the separate dialogue/lip-sync burden.
+### Agnes AI video API
+The official Agnes AI developer repository documents asynchronous video generation through `POST /v1/videos`, followed by polling with the returned `video_id`. Its published catalog currently lists `agnes-video-v2.0` as the documented video model. The public plan table lists a free/default video request rate of 1 actual request per minute; the 500-second daily quota is listed under subscription plans, not as a guaranteed free allowance. Model availability, billing and account permissions must be checked in the account before use.
 
-Official website: https://agnes-ai.com/
+Official developer documentation: https://agnes-ai.com/doc/overview
+Official API platform: https://platform.agnes-ai.com/
 
 Not yet verified:
-- Exact official API endpoint, request/response schema and model identifiers.
-- Whether the video models themselves are included in the free API allowance.
-- Quota, rate limits, duration/resolution caps, regional/account eligibility.
-- Whether the output can be used in this project and retained for editing.
+- Whether this user's account has video-model access and a genuinely free usable quota.
+- Current exact model identifier and request schema exposed to this account (public model references have changed).
+- Whether generated video includes synchronized dialogue/audio; the official catalog reviewed does not establish that requirement.
+- Duration/resolution caps, regional eligibility, retention and publication rights.
 - Character-reference consistency across multiple shots.
 
 No key has been supplied or configured, and no generation request has been made. Do not claim this integration works until a real free test is completed.
 
-### Zhipu BigModel CogVideoX-Flash
-Provider references identify CogVideoX-Flash as a free text-to-video and image-to-video model. It is a possible short-shot generator, but it does not by itself prove character continuity or synchronized speech/audio.
+### Zhipu BigModel video generation
+Third-party model directories list a CogVideoX-Flash option, but I did not find an authoritative current BigModel API reference confirming its model ID, task endpoint, or free quota. It is not approved for integration until the official provider documentation confirms those details.
 
 Official provider portal: https://open.bigmodel.cn/
 Official pricing page: https://bigmodel.cn/pricing
-Model family documentation: https://github.com/zai-org/CogVideo
 
 Not yet verified directly against current official docs:
 - Exact generation task endpoint and request fields.
