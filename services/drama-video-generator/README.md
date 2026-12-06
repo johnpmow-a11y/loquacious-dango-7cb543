@@ -357,3 +357,24 @@ missing dialogue, and invalid workflow payloads. It writes job JSON files
 without overwriting existing files. The output is a plan, not proof that a
 GPU is available or that a scene has rendered. Queue insertion remains a
 separate explicit operation using the validated queue helper.
+
+After generating the plan, validate the complete batch without inserting jobs:
+
+```bash
+python services/drama-video-generator/enqueue-planned-scenes.py \
+  --plan-dir planned/episode-106 --dry-run
+```
+
+Only after that dry-run is correct, submit the plan using the worker's private
+Supabase environment:
+
+```bash
+python services/drama-video-generator/enqueue-planned-scenes.py \
+  --plan-dir planned/episode-106
+```
+
+The batch helper validates every file and contiguous scene number before the
+first insert, then refuses duplicate episode/scene rows. Supabase inserts are
+individual requests rather than a transaction; if a later insert fails, it
+reports the already queued scene IDs so the operator can resume safely without
+blindly resubmitting the batch.
