@@ -35,7 +35,7 @@ class GpuRunnerNotebookTests(unittest.TestCase):
                     if cell.get("cell_type") == "code"
                     and "finalize-dialogue-scene.py" in "".join(cell.get("source", []))
                 )
-                scene = re.search(r"'scene_id'\s*:\s*'([^']+)'", source)
+                scene = re.search(r"'scene_id'\s*:\s*'(wan-(?:kaggle|colab)-audiovisual-smoke)'", source)
                 output = re.search(r"muxed\s*=\s*mux_dir\s*/\s*'([^']+)'", source)
                 self.assertIsNotNone(scene)
                 self.assertIsNotNone(output)
