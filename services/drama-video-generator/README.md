@@ -21,7 +21,24 @@ This worker is the production bridge for a video-generation engine that runs on 
 
 The GPU host must run a compatible NVIDIA/CUDA stack, ComfyUI, the selected open-weight video model and its required custom nodes. It must expose the ComfyUI HTTP API privately to this worker. Set COMFYUI_URL to that host's API address. Do not expose ComfyUI or Supabase service credentials publicly.
 
-The current LTX-2.5 ComfyUI guidance recommends a CUDA-compatible GPU with 32 GB or more of VRAM and at least 100 GB of free disk. It offers text-to-video and image-to-video workflows, and quantized model variants can reduce memory use on supported hardware. These are planning requirements, not proof that a particular workflow will fit or produce acceptable footage. The first model-specific test render must pass before production scenes are queued.
+The current official ComfyUI template repository includes `video_ltx2_5_t2v.json`, a native LTX-2.5 text-to-video workflow with synchronized audio. Its default model set uses the INT8 ConvRot distilled transformer and matching INT8 text encoders, plus separate video/audio VAEs. This is the preferred first workflow to evaluate because it is the official ComfyUI template and uses the quantized model family; it is not a guarantee that any GPU will fit it. The LTX-2.5 integration guidance recommends a CUDA-compatible GPU with 32 GB or more of VRAM and at least 100 GB of free disk. The first model-specific test render must pass before production scenes are queued.
+
+### Current official ComfyUI template model files
+
+Use the exact filenames from the official `video_ltx2_5_t2v.json` template (the prompt-enhancer model is optional and can remain disabled):
+
+- `models/diffusion_models/ltx-2.5-22b-distilled-transformer-comfy-int8-convrot.safetensors`
+- `models/text_encoders/gemma4-12b-with-proj-ltx-2.5-comfy-int8-convrot.safetensors`
+- `models/vae/ltx-2.5-video-vae-bf16.safetensors`
+- `models/vae/ltx-2.5-audio-vae-bf16.safetensors`
+- `models/latent_upscale_models/ltx-2.5-latent-spatial-upscaler-x2-bf16-1.0.safetensors`
+
+The optional prompt enhancer uses `gemma4_e2b_it_int8_convrot.safetensors` under `models/text_encoders/`; keep prompt enhancement disabled unless that file is installed.
+
+### Turning the official template into a queue workflow
+
+The official ComfyUI template JSON is a canvas workflow with nested subgraphs, not the API graph accepted by this worker. Do not submit the downloaded canvas JSON directly and do not attempt to flatten it by deleting `nodes`, `definitions`, or visual metadata. Load the official template in ComfyUI, set the positive prompt field to `{{DRAMA_PROMPT}}`, and export it with ComfyUI's **Export (API)** command. If the exported graph has a negative-prompt input, set it to `{{DRAMA_NEGATIVE_PROMPT}}` before exporting. Save that API-format JSON as the workflow attached to each scene job. The worker then replaces those explicit placeholders with the scene's text and rejects workflows without the positive placeholder. This preserves ComfyUI's own graph conversion rather than guessing at nested subgraph expansion.
+
 
 Official references:
 - LTX ComfyUI integration and hardware guidance: https://docs.ltx.io/open-source-model/integration-tools/comfy-ui/
