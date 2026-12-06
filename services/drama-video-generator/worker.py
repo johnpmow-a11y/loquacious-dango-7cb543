@@ -301,6 +301,7 @@ def finalize_silent_video_with_dialogue(job: dict, silent_video: Path, job_id: s
 
 def apply_musetalk_if_configured(job: dict, video: Path, work_dir: Path) -> tuple[Path, str]:
     """Apply local MuseTalk when its private model environment is fully configured."""
+    import subprocess
     required = {
         "root": os.environ.get("DRAMA_MUSETALK_ROOT"),
         "unet_model": os.environ.get("DRAMA_MUSETALK_UNET_MODEL"),
