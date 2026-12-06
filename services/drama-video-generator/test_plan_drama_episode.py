@@ -15,8 +15,8 @@ WORKFLOW = {
 BIBLE = {
     "visual_style": "Grounded Nigerian family drama, natural cinematic lighting.",
     "characters": {
-        "Stanley": {"appearance": "A seven-year-old Nigerian boy with short black hair, wearing a faded blue shirt."},
-        "Amara": {"appearance": "An adult Nigerian woman with braided hair, wearing a simple patterned dress."},
+        "Stanley": {"appearance": "A seven-year-old Nigerian boy with short black hair, wearing a faded blue shirt.", "voice": "am_michael"},
+        "Amara": {"appearance": "An adult Nigerian woman with braided hair, wearing a simple patterned dress.", "voice": "af_heart"},
     },
 }
 SCRIPT = {
@@ -38,6 +38,7 @@ class EpisodePlannerTests(unittest.TestCase):
         self.assertEqual([job["scene_number"] for job in jobs], [1])
         self.assertIn("seven-year-old Nigerian boy", jobs[0]["prompt"])
         self.assertEqual(jobs[0]["dialogue"][0]["speaker"], "Stanley")
+        self.assertEqual(jobs[0]["dialogue"][0]["voice"], "am_michael")
 
     def test_rejects_scene_number_gaps(self):
         script = {"scenes": [dict(SCRIPT["scenes"][0], scene_number=2)]}
@@ -52,6 +53,13 @@ class EpisodePlannerTests(unittest.TestCase):
     def test_rejects_scene_without_dialogue(self):
         scene = dict(SCRIPT["scenes"][0], dialogue=[])
         with self.assertRaisesRegex(ValueError, "dialogue is required"):
+            planner.build_plan({"scenes": [scene]}, EPISODE_ID, WORKFLOW, BIBLE)
+
+    def test_rejects_voice_that_conflicts_with_character_bible(self):
+        scene = dict(SCRIPT["scenes"][0], dialogue=[
+            {"speaker": "Stanley", "text": "I am listening.", "voice": "af_heart"},
+        ])
+        with self.assertRaisesRegex(ValueError, "character bible locks"):
             planner.build_plan({"scenes": [scene]}, EPISODE_ID, WORKFLOW, BIBLE)
 
     def test_rejects_multi_speaker_shot_for_lipsync_safety(self):
