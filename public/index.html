@@ -601,7 +601,7 @@ async function adminDramaPanel(){
   const d=await adminDramaApi({action:'list'});
   const episodes=d.episodes||[];
   shell('<button class="btn secondary back" onclick="admin()">← Back to Admin</button>'+
-   '<section class="profile-card"><h2>Drama Video Converter</h2><p class="muted">Upload a video up to 100 MB and 180 seconds. MP4, MOV, WebM and M4V are accepted. The converter creates a mobile-compatible MP4 and requires both H.264 picture and an AAC audio track before an episode can be marked ready.</p>'+
+   '<section class="profile-card"><h2>Drama Video Converter</h2><p class="muted">Upload a video up to 100 MB and 10 minutes. MP4, MOV, WebM and M4V are accepted. The converter creates a mobile-compatible MP4 and requires both H.264 picture and an AAC audio track before an episode can be marked ready.</p>'+
    '<label>Episode number</label><input id="dramaEpisodeNumber" type="number" min="1" max="10000" placeholder="e.g. 1">'+
    '<label>Episode title</label><input id="dramaEpisodeTitle" maxlength="160" placeholder="Episode title">'+
    '<label>Synopsis</label><textarea id="dramaEpisodeSynopsis" maxlength="3000" placeholder="Short episode description"></textarea>'+
@@ -613,26 +613,23 @@ async function adminDramaPanel(){
   window.aamDramaPlaybackVerified=new Set();
   document.querySelectorAll('video[data-drama-episode]').forEach(video=>{
    const id=video.dataset.dramaEpisode, state=document.getElementById('dramaPlaybackState-'+id), publish=document.getElementById('dramaPublish-'+id);
-   let started=false, lastTime=0, playedSeconds=0, seeking=false, failed=false;
+   let started=false, seeking=false, failed=false;
    const fail=message=>{failed=true;window.aamDramaPlaybackVerified.delete(id);if(publish)publish.style.display='none';if(state)state.textContent=message;};
    video.addEventListener('playing',()=>{
     if(video.muted||video.volume===0){fail('Sound is muted. Turn sound on and replay the episode before publishing.');return;}
-    started=true;lastTime=video.currentTime;
+    started=true;
     if(state)state.textContent='Picture and sound playback in progress. Let the entire episode finish without skipping.';
    });
    video.addEventListener('timeupdate',()=>{
     if(!started||seeking||failed||video.paused)return;
-    const now=video.currentTime, delta=now-lastTime;
-    if(delta>0&&delta<=2.5)playedSeconds+=delta;
-    else if(delta>2.5)fail('A playback gap or skip was detected. Replay the episode from the beginning.');
-    lastTime=now;
+    if(state)state.textContent='Picture and sound playback in progress. Let the entire episode finish without skipping.';
    });
    video.addEventListener('seeking',()=>{seeking=true;});
    video.addEventListener('seeked',()=>{seeking=false;if(started)fail('Seeking was detected. Replay the complete episode from the beginning.');});
    video.addEventListener('volumechange',()=>{if(video.muted||video.volume===0)fail('Sound was muted during verification. Replay with sound enabled.');});
    video.addEventListener('ended',()=>{
     const duration=Number(video.duration);
-    const complete=started&&!failed&&!video.error&&!video.muted&&video.volume>0&&Number.isFinite(duration)&&duration>0&&video.currentTime>=duration-1.5&&playedSeconds>=Math.max(0,duration-3);
+    const complete=started&&!failed&&!video.error&&!video.muted&&video.volume>0&&Number.isFinite(duration)&&duration>0&&video.currentTime>=duration-1.5&&video.played.length>0&&Array.from({length:video.played.length},(_,i)=>video.played.end(i)-video.played.start(i)).reduce((a,b)=>a+b,0)>=Math.max(0,duration-3);
     if(complete){window.aamDramaPlaybackVerified.add(id);if(state)state.textContent='Complete picture-and-sound playback confirmed on this device. You can publish this episode.';if(publish)publish.style.display='';}
     else fail('Full playback with sound was not confirmed. Replay the episode from the beginning without skipping.');
    });
@@ -663,7 +660,7 @@ async function adminDramaCreateConvert(){
   const started=await fetch('/.netlify/functions/drama-episodes-background',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({token:sessionStorage.getItem('btAdminToken'),episode_id:episode.id,source_path:signed.source_path})});
   if(!started.ok)throw new Error('Could not start the background conversion task.');
   let finished=false;
-  for(let attempt=0;attempt<75;attempt++){
+  for(let attempt=0;attempt<120;attempt++){
    await new Promise(resolve=>setTimeout(resolve,6000));
    const state=await adminDramaApi({action:'list'});
    const current=(state.episodes||[]).find(x=>x.id===episode.id);
