@@ -24,6 +24,17 @@ from typing import Any
 
 SAMPLE_RATE = 24000
 VOICE_PATTERN = re.compile(r"^[ab][fm]_[a-z]+$")
+# Stable preset casting for recurring characters. These are preset voices, not clones.
+DEFAULT_VOICES = {
+    "stanley": "am_michael",
+    "michael": "bm_george",
+    "amara": "af_heart",
+    "emeka": "am_fenrir",
+    "peter": "bm_lewis",
+    "mr adeyemi": "bm_daniel",
+    "daniel": "am_puck",
+    "lillian nwosu": "bf_emma",
+}
 
 
 def load_dialogue(path: Path) -> tuple[str, list[dict[str, Any]]]:
@@ -41,12 +52,14 @@ def load_dialogue(path: Path) -> tuple[str, list[dict[str, Any]]]:
             raise ValueError(f"Dialogue item {index} has no speaker.")
         if not str(row.get("text") or "").strip():
             raise ValueError(f"Dialogue item {index} has no text.")
-        voice = str(row.get("voice") or "").strip()
+        speaker = str(row["speaker"]).strip()
+        voice = str(row.get("voice") or DEFAULT_VOICES.get(speaker.lower()) or "").strip()
         if not VOICE_PATTERN.fullmatch(voice):
             raise ValueError(
-                f"Dialogue item {index} needs an explicit Kokoro voice ID "
-                "(for example am_adam, af_heart, bm_george, or bf_emma)."
+                f"Dialogue item {index} has no voice mapping for {speaker!r}. "
+                "Add a Kokoro voice ID (for example am_michael, af_heart, bm_george, or bf_emma)."
             )
+        row["voice"] = voice
         try:
             speed = float(row.get("speed", 1.0))
         except (TypeError, ValueError) as exc:
