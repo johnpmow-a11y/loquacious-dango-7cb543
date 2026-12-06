@@ -1,0 +1,209 @@
+import { createHmac, randomUUID } from 'node:crypto';
+
+const BUCKET = 'aam-social-media';
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+const json = (statusCode, body) => ({
+  statusCode,
+  headers: { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' },
+  body: JSON.stringify(body)
+});
+const headers = (key, extra = {}) => ({
+  apikey: key,
+  ...(key.startsWith('sb_secret_') ? {} : { Authorization: `Bearer ${key}` }),
+  ...extra
+});
+
+function config() {
+  const url = String(process.env.SUPABASE_URL || '').replace(/\/$/, '');
+  const key = process.env.SUPABASE_SERVICE_ROLE_KEY || '';
+  if (!url || !key) throw new Error('Episode Library server configuration is missing.');
+  return { url, key };
+}
+async function db(path, options = {}) {
+  const { url, key } = config();
+  const response = await fetch(`${url}/rest/v1/${path}`, {
+    ...options,
+    headers: headers(key, { 'Content-Type': 'application/json', ...(options.headers || {}) }),
+    signal: AbortSignal.timeout(15000)
+  });
+  const data = await response.json().catch(() => null);
+  if (!response.ok) throw new Error(data?.message || data?.details || 'Episode database request failed.');
+  return data;
+}
+async function storage(path, options = {}) {
+  const { url, key } = config();
+  const response = await fetch(`${url}/storage/v1/${path}`, {
+    ...options,
+    headers: headers(key, { 'Content-Type': 'application/json', ...(options.headers || {}) }),
+    signal: AbortSignal.timeout(20000)
+  });
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error(data?.message || data?.error || 'Episode media storage request failed.');
+  return data;
+}
+async function requireAdmin(token) {
+  if (!UUID.test(token)) return false;
+  const rows = await db(`admin_sessions?select=token&token=eq.${encodeURIComponent(token)}&expires_at=gt.${encodeURIComponent(new Date().toISOString())}&limit=1`);
+  return Boolean(rows?.length);
+}
+function converterTicket(sourcePath) {
+  const secret = String(process.env.DRAMA_VIDEO_CONVERTER_SECRET || '');
+  if (Buffer.byteLength(secret, 'utf8') < 32) throw new Error('Drama video converter secret is not configured.');
+  const payload = Buffer.from(JSON.stringify({
+    source_path: sourcePath,
+    exp: Math.floor(Date.now() / 1000) + 300
+  })).toString('base64url');
+  const signature = createHmac('sha256', secret).update(payload).digest('base64url');
+  return `${payload}.${signature}`;
+}
+async function signedMedia(path, expiresIn = 3600) {
+  const safe = path.split('/').map(encodeURIComponent).join('/');
+  const result = await storage(`object/sign/${BUCKET}/${safe}`, {
+    method: 'POST',
+    body: JSON.stringify({ expiresIn })
+  });
+  const { url } = config();
+  const signed = result.signedURL || result.signedUrl;
+  return signed?.startsWith('http') ? signed : signed ? `${url}/storage/v1${signed}` : null;
+}
+
+export async function handler(event) {
+  if (event.httpMethod === 'OPTIONS') return json(204, {});
+  if (event.httpMethod !== 'POST') return json(405, { error: 'Method not allowed.' });
+  try {
+    const body = JSON.parse(event.body || '{}');
+    const token = String(body.token || '');
+    if (!await requireAdmin(token)) return json(401, { error: 'Administrator login required.' });
+
+    const action = String(body.action || '');
+    if (action === 'list') {
+      const rows = await db('aam_drama_episodes?select=*&order=episode_number.asc');
+      const episodes = await Promise.all(rows.map(async row => ({
+        ...row,
+        playback_url: row.media_path ? await signedMedia(row.media_path).catch(() => null) : null
+      })));
+      return json(200, { ok: true, episodes });
+    }
+
+    if (action === 'create') {
+      const episodeNumber = Number(body.episode_number);
+      const title = String(body.title || '').trim();
+      const synopsis = String(body.synopsis || '').trim();
+      const releaseAt = String(body.release_at || '');
+      if (!Number.isInteger(episodeNumber) || episodeNumber < 1 || episodeNumber > 10000 ||
+          !title || title.length > 160 || synopsis.length > 3000 || !Number.isFinite(Date.parse(releaseAt))) {
+        return json(400, { error: 'Enter a valid episode number, title, synopsis and release date.' });
+      }
+      const rows = await db('aam_drama_episodes', {
+        method: 'POST',
+        headers: { Prefer: 'return=representation' },
+        body: JSON.stringify([{ episode_number: episodeNumber, title, synopsis, release_at: new Date(releaseAt).toISOString(), status: 'draft' }])
+      });
+      return json(200, { ok: true, episode: rows[0] });
+    }
+
+    const episodeId = String(body.episode_id || '');
+    if (!UUID.test(episodeId)) return json(400, { error: 'Choose a valid episode.' });
+    const rows = await db(`aam_drama_episodes?select=*&id=eq.${episodeId}&limit=1`);
+    const episode = rows[0];
+    if (!episode) return json(404, { error: 'Episode was not found.' });
+
+    if (action === 'sign_upload') {
+      if (episode.status === 'published') return json(409, { error: 'A published episode cannot be replaced.' });
+      const sourcePath = `admin/episode-staging/${randomUUID()}.webm`;
+      const signed = await storage(`object/upload/sign/${BUCKET}/${sourcePath}`, {
+        method: 'POST',
+        body: '{}'
+      });
+      return json(200, {
+        ok: true,
+        bucket: BUCKET,
+        source_path: sourcePath,
+        upload_token: signed.token,
+        signed_url: signed.url || signed.signedURL || null
+      });
+    }
+
+    if (action === 'convert') {
+      if (episode.status === 'published') return json(409, { error: 'A published episode cannot be converted again.' });
+      const sourcePath = String(body.source_path || '');
+      if (!/^admin\/episode-staging\/[0-9a-f-]{36}\.webm$/i.test(sourcePath) || sourcePath.includes('..')) {
+        return json(400, { error: 'Invalid staged video path.' });
+      }
+      await db(`aam_drama_episodes?id=eq.${episodeId}`, {
+        method: 'PATCH',
+        body: JSON.stringify({ status: 'publishing', last_error: null, updated_at: new Date().toISOString() })
+      });
+      try {
+        const converterUrl = String(process.env.DRAMA_VIDEO_CONVERTER_URL || '').replace(/\/$/, '');
+        if (!converterUrl) throw new Error('Drama video converter URL is not configured.');
+        const response = await fetch(`${converterUrl}/internal/drama-video-convert`, {
+          method: 'POST',
+          headers: { Authorization: `Bearer ${converterTicket(sourcePath)}`, 'Content-Type': 'application/json' },
+          body: '{}',
+          signal: AbortSignal.timeout(270000)
+        });
+        const result = await response.json().catch(() => ({}));
+        if (!response.ok || !result.ok || !/^admin\/episodes\/[0-9a-f-]{36}\.mp4$/i.test(String(result.media_path || ''))) {
+          throw new Error(result.error || 'Video conversion failed.');
+        }
+        const updated = await db(`aam_drama_episodes?id=eq.${episodeId}`, {
+          method: 'PATCH',
+          headers: { Prefer: 'return=representation' },
+          body: JSON.stringify({ status: 'ready', media_path: result.media_path, last_error: null, updated_at: new Date().toISOString() })
+        });
+        return json(200, { ok: true, episode: updated[0], conversion: result });
+      } catch (error) {
+        await db(`aam_drama_episodes?id=eq.${episodeId}`, {
+          method: 'PATCH',
+          body: JSON.stringify({ status: 'failed', last_error: String(error.message || 'Conversion failed.').slice(0, 1000), updated_at: new Date().toISOString() })
+        }).catch(() => {});
+        throw error;
+      }
+    }
+
+    if (action === 'publish') {
+      if (episode.status !== 'ready' || !episode.media_path) {
+        return json(409, { error: 'Convert this episode successfully before publishing it.' });
+      }
+      if (episode.social_post_id) return json(200, { ok: true, already_published: true, episode });
+      const postRows = await db('aam_social_posts', {
+        method: 'POST',
+        headers: { Prefer: 'return=representation' },
+        body: JSON.stringify([{
+          customer_id: null,
+          author_role: 'admin',
+          media_type: 'video',
+          media_path: episode.media_path,
+          caption: `Episode ${episode.episode_number}: ${episode.title}${episode.synopsis ? '\\n' + episode.synopsis : ''}`,
+          comments_enabled: true,
+          moderation_status: 'published',
+          is_locked: false
+        }])
+      });
+      const post = postRows[0];
+      const updated = await db(`aam_drama_episodes?id=eq.${episodeId}`, {
+        method: 'PATCH',
+        headers: { Prefer: 'return=representation' },
+        body: JSON.stringify({
+          status: 'published',
+          social_post_id: post.id,
+          published_at: new Date().toISOString(),
+          last_error: null,
+          updated_at: new Date().toISOString()
+        })
+      });
+      return json(200, { ok: true, episode: updated[0], post });
+    }
+
+    if (action === 'playback_url') {
+      if (!episode.media_path) return json(409, { error: 'This episode has no converted video yet.' });
+      return json(200, { ok: true, playback_url: await signedMedia(episode.media_path, 3600) });
+    }
+
+    return json(400, { error: 'Unsupported Episode Library action.' });
+  } catch (error) {
+    const message = String(error?.message || 'Episode request failed.');
+    return json(/administrator login required/i.test(message) ? 401 : 400, { error: message });
+  }
+}
