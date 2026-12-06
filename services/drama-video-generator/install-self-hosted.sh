@@ -9,7 +9,7 @@ PYTHON_BIN="${PYTHON_BIN:-python3.13}"
 MIN_VRAM_MIB="${DRAMA_MIN_VRAM_MIB:-24576}"
 MIN_FREE_GIB="${DRAMA_MIN_FREE_GIB:-100}"
 
-for cmd in git nvidia-smi ffmpeg ffprobe; do
+for cmd in git nvidia-smi ffmpeg ffprobe curl; do
   command -v "$cmd" >/dev/null 2>&1 || { echo "Missing required command: $cmd"; exit 1; }
 done
 command -v "$PYTHON_BIN" >/dev/null 2>&1 || { echo "Python 3.13 is required (set PYTHON_BIN if installed elsewhere)."; exit 1; }
