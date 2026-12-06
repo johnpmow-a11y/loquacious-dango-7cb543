@@ -13,7 +13,6 @@ import json
 import os
 import socket
 import time
-import shutil
 import uuid
 from threading import Event, Thread
 from pathlib import Path
@@ -99,11 +98,9 @@ def require_live_lease(lost: Event) -> None:
 
 
 def validate_api_workflow(workflow: dict) -> None:
-    """Validate either a ComfyUI API graph or the explicitly selected public LTX route."""
+    """Accept only a self-hosted ComfyUI API graph."""
     if not isinstance(workflow, dict) or not workflow:
-        raise RuntimeError("The scene has no generation workflow.")
-    if workflow == {"provider": "hf_ltx25_zerogpu"}:
-        return
+        raise RuntimeError("The scene has no self-hosted generation workflow.")
     if "nodes" in workflow and isinstance(workflow.get("nodes"), list):
         raise RuntimeError(
             "This is a ComfyUI canvas workflow export, not API format. "
@@ -190,56 +187,6 @@ def comfy_wait(prompt_id: str, job_id: str) -> list[dict]:
     raise TimeoutError("Generation exceeded the one-hour worker window.")
 
 
-def extract_gradio_video_path(result: Any) -> str:
-    """Unwrap Gradio Video's VideoData -> FileData response into a local filepath."""
-    value = result[0] if isinstance(result, (tuple, list)) else result
-    if isinstance(value, dict):
-        # gr.Video outputs VideoData: {"video": FileData, "subtitles": ...}.
-        # Some Gradio versions may instead expose FileData directly.
-        if isinstance(value.get("video"), (dict, str)):
-            value = value["video"]
-        if isinstance(value, dict):
-            value = value.get("path") or value.get("url")
-    if not isinstance(value, str) or not value:
-        raise RuntimeError("The public LTX Space returned no downloadable video file.")
-    return value
-
-
-def generate_public_ltx_scene(prompt: str, destination: Path) -> None:
-    """Best-effort short scene via Lightricks' public ZeroGPU Space; no token or paid API."""
-    from gradio_client import Client
-    client = Client(
-        "Lightricks/LTX-2.5",
-        token=os.environ.get("HF_TOKEN") or None,
-        verbose=False,
-        httpx_kwargs={"timeout": 900.0},
-    )
-    # The public Space accepts 1–5 seconds. One second is the smallest test
-    # request; xlarge ZeroGPU allocation still consumes twice its GPU duration.
-    # Use 9:16 portrait dimensions (896h x 512w), both divisible by 64.
-    # Endpoint order: prompt, image, height, width, duration, seed, decoder,
-    # auto length, randomize seed, and prompt enhancement.
-    result = client.predict(
-        prompt, None, 896, 512, 1.0, 42, "conv", False, False, False,
-        api_name="/run",
-    )
-    video_result = extract_gradio_video_path(result)
-    source = Path(video_result)
-    if source.is_file():
-        shutil.copy2(source, destination)
-        return
-    if video_result.startswith(("https://", "http://")):
-        with requests.get(video_result, stream=True, timeout=(30, 300)) as response:
-            response.raise_for_status()
-            with destination.open("wb") as target:
-                for chunk in response.iter_content(1024 * 1024):
-                    if chunk:
-                        target.write(chunk)
-        if destination.is_file() and destination.stat().st_size >= 1024:
-            return
-    raise RuntimeError("The public LTX Space result was not downloaded by Gradio Client.");
-
-
 def download_comfy_output(item: dict, destination: Path) -> None:
     params = {
         "filename": item["filename"],
@@ -316,23 +263,20 @@ def process(job: dict) -> None:
     try:
         workflow = job["workflow"]
         validate_api_workflow(workflow)
-        if workflow == {"provider": "hf_ltx25_zerogpu"}:
-            generate_public_ltx_scene(str(job.get("prompt") or "").strip(), raw)
-        else:
-            workflow = apply_scene_prompts(
-                workflow,
-                str(job.get("prompt") or "").strip(),
-                str(job.get("negative_prompt") or "").strip(),
-            )
-            prompt_id = comfy_submit(workflow)
-            outputs = comfy_wait(prompt_id, job_id)
+        workflow = apply_scene_prompts(
+            workflow,
+            str(job.get("prompt") or "").strip(),
+            str(job.get("negative_prompt") or "").strip(),
+        )
+        prompt_id = comfy_submit(workflow)
+        outputs = comfy_wait(prompt_id, job_id)
 
-            # Pick the first actual video container. GIFs and still images are not accepted.
-            video_item = next((x for x in outputs if str(x.get("filename", "")).lower().endswith(
-                (".mp4", ".webm", ".mov", ".mkv"))), None)
-            if not video_item:
-                raise RuntimeError("The workflow produced no video file; still images are not accepted.")
-            download_comfy_output(video_item, raw)
+        # Pick the first actual video container. GIFs and still images are not accepted.
+        video_item = next((x for x in outputs if str(x.get("filename", "")).lower().endswith(
+            (".mp4", ".webm", ".mov", ".mkv"))), None)
+        if not video_item:
+            raise RuntimeError("The self-hosted workflow produced no video file; still images are not accepted.")
+        download_comfy_output(video_item, raw)
         validate_media(raw)  # Reject silent output before any normalization.
 
         import subprocess
