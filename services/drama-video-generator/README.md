@@ -460,3 +460,10 @@ first insert, then refuses duplicate episode/scene rows. Supabase inserts are
 individual requests rather than a transaction; if a later insert fails, it
 reports the already queued scene IDs so the operator can resume safely without
 blindly resubmitting the batch.
+
+
+## One-notebook Kaggle GPU runner
+
+The repository includes [`kaggle-drama-gpu-runner.ipynb`](./kaggle-drama-gpu-runner.ipynb), a guided temporary-GPU setup for Kaggle. It runs the read-only NVIDIA/CUDA preflight, installs ComfyUI without replacing Kaggle's PyTorch stack, downloads the public Wan 2.1 starter checkpoints, starts the local API, and submits one short Wan smoke render. The notebook downloads the MP4 and fully decodes its video stream before reporting a verified technical test. It then prepares the existing Kokoro CPU dialogue engine. Queue processing remains opt-in, limited to one already-queued scene, and requires private Kaggle Secrets named `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY`.
+
+This notebook is not an active GPU session: Kaggle must allocate the accelerator when the notebook is run, and Kaggle controls availability and quota. The smoke-test clip is not a story episode. The first full story scene still needs an approved episode scene payload, and the queue worker must only be enabled after the notebook's render and audio setup cells complete successfully.
