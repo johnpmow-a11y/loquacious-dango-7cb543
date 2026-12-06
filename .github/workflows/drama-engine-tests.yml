@@ -44,6 +44,24 @@ jobs:
             services/drama-video-generator/mix-scene-audio.py \
             services/drama-video-generator/finalize-dialogue-scene.py \
             services/drama-video-generator/worker.py
+      - name: Validate Kaggle GPU notebook JSON and Python cells
+        run: |
+          python - <<'PY'
+          import ast, json
+          from pathlib import Path
+          path = Path("services/drama-video-generator/kaggle-drama-gpu-runner.ipynb")
+          notebook = json.loads(path.read_text(encoding="utf-8"))
+          if notebook.get("nbformat") != 4 or not notebook.get("cells"):
+              raise SystemExit("Kaggle runner is not a valid non-empty nbformat 4 notebook")
+          count = 0
+          for index, cell in enumerate(notebook["cells"]):
+              if cell.get("cell_type") == "code":
+                  source = "".join(cell.get("source", []))
+                  if source.strip():
+                      ast.parse(source, filename=f"{path}:cell-{index}")
+                      count += 1
+          print(f"Notebook JSON valid; {count} Python code cells parse successfully.")
+          PY
       - name: Run MuseTalk shot safety tests
         run: |
           python -m unittest discover -s services/drama-video-generator -p 'test_validate_musetalk_shot.py' -v
