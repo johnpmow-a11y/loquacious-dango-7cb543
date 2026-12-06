@@ -102,7 +102,7 @@ async function convert(req, res) {
       Readable.fromWeb(download.body),
       new Transform({ transform(chunk, enc, cb) {
         received += chunk.length;
-        cb(received > MAX_BYTES ? new Error('Source video exceeds the 150 MB limit.') : null, chunk);
+        cb(received > MAX_BYTES ? new Error('Source video exceeds the 100 MB limit.') : null, chunk);
       }}),
       createWriteStream(input, { flags: 'wx' })
     );
@@ -120,7 +120,7 @@ async function convert(req, res) {
       ['-nostdin','-y','-i',input,'-map','0:v:0','-map','0:a:0?','-c:v','libx264','-profile:v','baseline','-level','3.1','-pix_fmt','yuv420p','-preset','veryfast','-crf','23','-c:a','aac','-b:a','128k','-movflags','+faststart','-max_muxing_queue_size','1024',output], 240000);
 
     const stat = await fs.stat(output);
-    if (!stat.size || stat.size > MAX_BYTES) throw new Error('Converted MP4 is empty or exceeds the 150 MB episode limit.');
+    if (!stat.size || stat.size > MAX_BYTES) throw new Error('Converted MP4 is empty or exceeds the 100 MB episode limit.');
     const result = await run(process.env.FFPROBE_PATH || 'ffprobe',
       ['-v','error','-show_entries','stream=codec_type,codec_name,width,height,pix_fmt','-of','json',output], 20000, true);
     const streams = result.streams || [];
