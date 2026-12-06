@@ -130,6 +130,7 @@ export async function handler(event) {
     if (action === 'convert') return json(409, { error: 'Start conversion through the background episode task.' });
 
     if (action === 'publish') {
+      if (body.playback_verified !== true) return json(409, { error: 'Play the complete episode in the preview before publishing it.' });
       if (episode.status !== 'ready' || !episode.media_path) {
         return json(409, { error: 'Convert this episode successfully before publishing it.' });
       }
