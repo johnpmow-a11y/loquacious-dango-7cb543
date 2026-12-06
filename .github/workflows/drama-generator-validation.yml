@@ -59,3 +59,5 @@ jobs:
         run: node --check netlify/functions/drama-episodes.mjs
       - name: Check background conversion syntax
         run: node --check netlify/functions/drama-episodes-background.mjs
+      - name: Test sequential episode numbering and lifecycle initialization
+        run: node --test netlify/functions/drama-episodes.test.mjs
