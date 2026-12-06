@@ -3,6 +3,7 @@
 # Installs open-source ComfyUI locally; does not install/download model weights.
 set -euo pipefail
 
+SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 ROOT="${AAM_DRAMA_ROOT:-$HOME/aam-drama-engine}"
 COMFY_DIR="$ROOT/ComfyUI"
 PYTHON_BIN="${PYTHON_BIN:-python3.13}"
@@ -36,7 +37,7 @@ fi
 "$ROOT/venv/bin/python" -m pip install --upgrade pip
 "$ROOT/venv/bin/pip" install torch torchvision torchaudio --extra-index-url https://download.pytorch.org/whl/cu130
 "$ROOT/venv/bin/pip" install -r "$COMFY_DIR/requirements.txt"
-"$ROOT/venv/bin/pip" install -r "$(cd "$(dirname "$0")" && pwd)/requirements.txt"
+"$ROOT/venv/bin/pip" install -r "$SCRIPT_DIR/requirements.txt"
 
 cat <<EOF
 ComfyUI and the AAM worker software are installed in:
@@ -78,5 +79,5 @@ curl --fail --silent "$COMFYUI_URL/system_stats" >/dev/null || {
   exit 1
 }
 
-cd "$(dirname "$0")"
+cd "$SCRIPT_DIR"
 exec "$ROOT/venv/bin/python" worker.py
