@@ -113,15 +113,15 @@ async function convert(req, res) {
     const sourceVideo = sourceStreams.find(s => s.codec_type === 'video');
     const sourceAudio = sourceStreams.find(s => s.codec_type === 'audio');
     const duration = Number(sourceInfo.format?.duration);
-    if (!sourceVideo || !Number.isFinite(duration) || duration <= 0 || duration > 180)
-      throw new Error('Source video must contain a video track and be no longer than 180 seconds.');
+    if (!sourceVideo || !Number.isFinite(duration) || duration <= 0 || duration > 600)
+      throw new Error('Source video must contain a video track and be no longer than 10 minutes.');
     if (!sourceAudio)
       throw new Error('This video has no audio track. Add the episode dialogue and soundtrack, then upload it again. Silent episodes cannot be marked ready.');
     if (!sourceVideo.width || !sourceVideo.height || sourceVideo.width > 1920 || sourceVideo.height > 1920)
       throw new Error('Source video dimensions exceed the supported 1920-pixel limit.');
 
     await run(process.env.FFMPEG_PATH || 'ffmpeg',
-      ['-nostdin','-y','-i',input,'-map','0:v:0','-map','0:a:0?','-c:v','libx264','-profile:v','baseline','-level','3.1','-pix_fmt','yuv420p','-preset','veryfast','-crf','23','-c:a','aac','-b:a','128k','-movflags','+faststart','-max_muxing_queue_size','1024',output], 240000);
+      ['-nostdin','-y','-i',input,'-map','0:v:0','-map','0:a:0?','-c:v','libx264','-profile:v','baseline','-level','3.1','-pix_fmt','yuv420p','-preset','veryfast','-crf','23','-c:a','aac','-b:a','128k','-movflags','+faststart','-max_muxing_queue_size','1024',output], 600000);
 
     const stat = await fs.stat(output);
     if (!stat.size || stat.size > MAX_BYTES) throw new Error('Converted MP4 is empty or exceeds the 100 MB episode limit.');
