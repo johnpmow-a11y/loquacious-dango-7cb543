@@ -1,0 +1,161 @@
+#!/usr/bin/env python3
+"""Validate and register a finished local episode MP4 in private Supabase storage.
+
+The file is uploaded only after the manifest, scene queue, streams, duration,
+portrait dimensions, MP4 identity tags, and complete audio/video decode pass.
+This command does not approve or publish the episode.
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import re
+import subprocess
+from datetime import datetime, timezone
+from pathlib import Path
+from urllib.parse import quote
+
+import requests
+
+
+UUID_RE = re.compile(r"^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$", re.I)
+BUCKET = os.environ.get("DRAMA_MEDIA_BUCKET", "aam-social-media")
+MAX_BYTES = int(os.environ.get("DRAMA_MAX_EPISODE_BYTES", str(100 * 1024 * 1024)))
+
+
+def run(args: list[str], timeout: int = 900) -> subprocess.CompletedProcess:
+    return subprocess.run(args, check=True, capture_output=True, text=True, timeout=timeout)
+
+
+def inspect_video(path: Path, expected_number: int, expected_title: str, expected_date: str,
+                  target_seconds: float = 600.0, tolerance: float = 1.0) -> float:
+    if not path.is_file() or path.stat().st_size < 1024:
+        raise RuntimeError("Finished episode MP4 is missing or empty.")
+    if path.stat().st_size > MAX_BYTES:
+        raise RuntimeError(f"Episode MP4 exceeds the configured {MAX_BYTES}-byte upload limit.")
+    result = run([
+        "ffprobe", "-v", "error", "-show_entries",
+        "format=duration:format_tags=title,episode_number,date:stream=codec_type,codec_name,width,height",
+        "-of", "json", str(path),
+    ], timeout=60)
+    data = json.loads(result.stdout)
+    streams = data.get("streams", [])
+    video = next((row for row in streams if row.get("codec_type") == "video"), None)
+    audio = next((row for row in streams if row.get("codec_type") == "audio"), None)
+    duration = float(data.get("format", {}).get("duration") or 0)
+    tags = {str(k).lower(): str(v) for k, v in data.get("format", {}).get("tags", {}).items()}
+    if not video or not audio or video.get("codec_name") != "h264" or audio.get("codec_name") != "aac":
+        raise RuntimeError("Final episode must contain H.264 video and AAC audio.")
+    if (int(video.get("width", 0)), int(video.get("height", 0))) != (1080, 1920):
+        raise RuntimeError("Final episode must be 1080x1920 portrait.")
+    if abs(duration - target_seconds) > tolerance:
+        raise RuntimeError(f"Final episode runtime {duration:.2f}s is outside the approved target.")
+    if tags.get("episode_number") != str(expected_number):
+        raise RuntimeError("MP4 episode_number metadata does not match the episode record.")
+    if tags.get("date") != expected_date:
+        raise RuntimeError("MP4 release-date metadata does not match the episode record.")
+    if tags.get("title") != f"Episode {expected_number:03d} — {expected_title}":
+        raise RuntimeError("MP4 title metadata does not match the episode record.")
+    run([
+        "ffmpeg", "-nostdin", "-v", "error", "-i", str(path),
+        "-map", "0:v:0", "-map", "0:a:0", "-f", "null", "-",
+    ], timeout=1800)
+    return duration
+
+
+def api_headers(key: str) -> dict[str, str]:
+    return {"apikey": key, "Authorization": f"Bearer {key}", "Content-Type": "application/json"}
+
+
+def request_json(url: str, key: str, path: str) -> list[dict]:
+    response = requests.get(f"{url}/rest/v1/{path}", headers=api_headers(key), timeout=45)
+    response.raise_for_status()
+    return response.json()
+
+
+def register(episode_id: str, video: Path, manifest_path: Path) -> dict:
+    if not UUID_RE.fullmatch(episode_id):
+        raise RuntimeError("episode_id must be a valid UUID.")
+    url = os.environ.get("SUPABASE_URL", "").rstrip("/")
+    key = os.environ.get("SUPABASE_SERVICE_ROLE_KEY", "")
+    if not url or not key:
+        raise RuntimeError("SUPABASE_URL and server-only SUPABASE_SERVICE_ROLE_KEY are required.")
+    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    if not isinstance(manifest, dict) or not isinstance(manifest.get("scenes"), list) or not manifest["scenes"]:
+        raise RuntimeError("A complete episode manifest with ordered scenes is required.")
+
+    episodes = request_json(
+        url, key,
+        f"aam_drama_episodes?select=id,episode_number,title,release_at,status,production_status"
+        f"&id=eq.{episode_id}&limit=1",
+    )
+    if not episodes:
+        raise RuntimeError("Episode record was not found.")
+    episode = episodes[0]
+    if episode.get("status") == "published" or episode.get("production_status") in ("approved", "published"):
+        raise RuntimeError("Approved or published episodes cannot be replaced by this registration command.")
+    number = episode.get("episode_number")
+    title = str(episode.get("title") or "").strip()
+    release_at = episode.get("release_at")
+    if not isinstance(release_at, str):
+        raise RuntimeError("Episode record has no planned release date.")
+    release_date = datetime.fromisoformat(release_at.replace("Z", "+00:00")).date().isoformat()
+    if manifest.get("episode_number") != number or manifest.get("title") != title or manifest.get("release_date") != release_date:
+        raise RuntimeError("Episode manifest identity does not match the authoritative episode database record.")
+
+    jobs = request_json(
+        url, key,
+        f"aam_drama_generation_jobs?select=scene_number,status&episode_id=eq.{episode_id}&order=scene_number.asc",
+    )
+    if len(jobs) != len(manifest["scenes"]):
+        raise RuntimeError("Manifest scene count does not match the episode's queued scene jobs.")
+    for expected, job in enumerate(jobs, start=1):
+        if job.get("scene_number") != expected or job.get("status") != "ready":
+            raise RuntimeError(f"Scene {expected:03d} is missing, out of order, or not ready.")
+        scene = manifest["scenes"][expected - 1]
+        if scene.get("scene_number") != expected:
+            raise RuntimeError(f"Manifest scene {expected:03d} is missing or out of order.")
+
+    duration = inspect_video(video, number, title, release_date)
+    object_path = f"admin/episodes/{episode_id}.mp4"
+    with video.open("rb") as source:
+        response = requests.post(
+            f"{url}/storage/v1/object/{BUCKET}/{quote(object_path, safe='/')}",
+            headers={**api_headers(key), "Content-Type": "video/mp4", "x-upsert": "true"},
+            data=source, timeout=(30, 1200),
+        )
+    response.raise_for_status()
+
+    now = datetime.now(timezone.utc).isoformat()
+    patch = requests.patch(
+        f"{url}/rest/v1/aam_drama_episodes?id=eq.{episode_id}",
+        headers={**api_headers(key), "Prefer": "return=representation"},
+        json={
+            "status": "ready",
+            "production_status": "quality_check",
+            "media_path": object_path,
+            "last_error": None,
+            "updated_at": now,
+        },
+        timeout=45,
+    )
+    patch.raise_for_status()
+    rows = patch.json()
+    if not rows:
+        raise RuntimeError("Media uploaded, but the episode record update was not confirmed; retry safely.")
+    print(f"EPISODE_REGISTERED episode={number:03d} duration={duration:.2f}s media_path={object_path} production_status=quality_check")
+    return rows[0]
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--episode-id", required=True)
+    parser.add_argument("--video", required=True, type=Path)
+    parser.add_argument("--manifest", required=True, type=Path)
+    args = parser.parse_args()
+    register(args.episode_id, args.video, args.manifest)
+
+
+if __name__ == "__main__":
+    main()
