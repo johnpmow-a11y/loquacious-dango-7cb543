@@ -41,6 +41,13 @@ class AudioLayerManifestTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             module.load_layers(manifest, 60)
 
+    def test_rejects_non_boolean_loop_value(self):
+        manifest = self.write_manifest({
+            "file": str(self.asset), "kind": "ambience", "loop": "false"
+        })
+        with self.assertRaises(ValueError):
+            module.load_layers(manifest, 60)
+
     def test_rejects_looping_sound_effect(self):
         manifest = self.write_manifest({
             "file": str(self.asset), "kind": "sfx", "volume": 0.8, "loop": True
