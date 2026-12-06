@@ -315,8 +315,11 @@ used.
 The script input contains an `episode_number` and ordered `scenes`. Each
 scene requires a contiguous `scene_number`, `location`, `action`,
 `characters`, and non-empty ordered `dialogue` array. Each named character
-must have an approved `appearance` entry in the character bible. Optional
-fields include `time_of_day`, `continuity_notes`, and `negative_prompt`.
+must have an approved `appearance` entry in the character bible. Each
+queued scene is one camera shot and must contain dialogue from exactly one
+speaking character; split conversations into alternating single-speaker shots
+with consecutive scene numbers. This prevents one speaker's audio from being
+applied to another actor's visible face during lip-sync. Optional fields include `time_of_day`, `continuity_notes`, and `negative_prompt`.
 The character bible can also define a series-wide `visual_style`.
 
 Example scene shape:
@@ -334,7 +337,6 @@ Example scene shape:
       "continuity_notes": "Continue directly from the approved preceding scene.",
       "dialogue": [
         {"speaker": "Stanley", "text": "I am listening."},
-        {"speaker": "Amara", "text": "Then let me explain."}
       ]
     }
   ]
