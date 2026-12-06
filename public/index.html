@@ -628,9 +628,8 @@ async function adminDramaCreateConvert(){
   const episode=created.episode;
   say('Preparing secure upload…');
   const signed=await adminDramaApi({action:'sign_upload',episode_id:episode.id,mime_type:file.type});
-  const client=window.supabase.createClient('https://ftwhcqrtmfxdzokmudvu.supabase.co','sb_publishable_JmHGmEITDPfVyWrmQbuZsQ_Q82_CsEl',{auth:{persistSession:false,autoRefreshToken:false,detectSessionInUrl:false}});
   say('Uploading video…');
-  const up=await client.storage.from('aam-social-media').uploadToSignedUrl(signed.source_path,signed.upload_token,file,{contentType:file.type,upsert:false});
+  const up=await uploadStorageFile('aam-social-media',signed.source_path,signed.upload_token,file,pct=>say('Uploading video… '+pct+'%'));
   if(up.error)throw up.error;
   say('Converting video and checking audio… This can take a few minutes.');
   const started=await fetch('/.netlify/functions/drama-episodes-background',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({token:sessionStorage.getItem('btAdminToken'),episode_id:episode.id,source_path:signed.source_path})});
