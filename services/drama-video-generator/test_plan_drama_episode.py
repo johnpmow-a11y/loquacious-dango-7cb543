@@ -23,7 +23,7 @@ SCRIPT = {
     "episode_number": 106,
     "scenes": [
         {
-            "scene_number": 1, "location": "A modest family home in the village",
+            "scene_number": 1, "duration_seconds": 5, "location": "A modest family home in the village",
             "action": "Stanley listens quietly as Amara speaks to him.",
             "characters": ["Stanley", "Amara"], "time_of_day": "Early morning",
             "dialogue": [{"speaker": "Stanley", "text": "I am listening."}],
@@ -34,7 +34,7 @@ SCRIPT = {
 
 class EpisodePlannerTests(unittest.TestCase):
     def test_creates_ordered_payload_with_character_locks(self):
-        jobs = planner.build_plan(SCRIPT, EPISODE_ID, WORKFLOW, BIBLE)
+        jobs = planner.build_plan(SCRIPT, EPISODE_ID, WORKFLOW, BIBLE, target_seconds=5)
         self.assertEqual([job["scene_number"] for job in jobs], [1])
         self.assertIn("seven-year-old Nigerian boy", jobs[0]["prompt"])
         self.assertEqual(jobs[0]["dialogue"][0]["speaker"], "Stanley")
@@ -43,12 +43,12 @@ class EpisodePlannerTests(unittest.TestCase):
     def test_rejects_scene_number_gaps(self):
         script = {"scenes": [dict(SCRIPT["scenes"][0], scene_number=2)]}
         with self.assertRaisesRegex(ValueError, "contiguous"):
-            planner.build_plan(script, EPISODE_ID, WORKFLOW, BIBLE)
+            planner.build_plan(script, EPISODE_ID, WORKFLOW, BIBLE, target_seconds=5)
 
     def test_rejects_unknown_character_without_bible(self):
         scene = dict(SCRIPT["scenes"][0], characters=["Unknown"])
         with self.assertRaisesRegex(ValueError, "character-bible"):
-            planner.build_plan({"scenes": [scene]}, EPISODE_ID, WORKFLOW, BIBLE)
+            planner.build_plan({"scenes": [scene]}, EPISODE_ID, WORKFLOW, BIBLE, target_seconds=5)
 
     def test_rejects_scene_without_dialogue(self):
         scene = dict(SCRIPT["scenes"][0], dialogue=[])
@@ -69,6 +69,16 @@ class EpisodePlannerTests(unittest.TestCase):
         ])
         with self.assertRaisesRegex(ValueError, "one speaking character"):
             planner.build_plan({"scenes": [scene]}, EPISODE_ID, WORKFLOW, BIBLE)
+
+
+    def test_rejects_episode_shorter_than_ten_minute_target(self):
+        with self.assertRaisesRegex(ValueError, "Refusing to queue an incomplete episode"):
+            planner.build_plan(SCRIPT, EPISODE_ID, WORKFLOW, BIBLE, target_seconds=600)
+
+    def test_rejects_shot_longer_than_thirty_seconds(self):
+        scene = dict(SCRIPT["scenes"][0], duration_seconds=31)
+        with self.assertRaisesRegex(ValueError, "between 1 and 30"):
+            planner.build_plan({"scenes": [scene]}, EPISODE_ID, WORKFLOW, BIBLE, target_seconds=31)
 
     def test_rejects_duplicate_scene_number(self):
         script = {"scenes": [SCRIPT["scenes"][0], SCRIPT["scenes"][0]]}
