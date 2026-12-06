@@ -131,7 +131,7 @@ def main() -> None:
     parser.add_argument("--episode-id", required=True)
     parser.add_argument("--scene-number", required=True, type=int)
     parser.add_argument("--prompt", required=True)
-    parser.add_argument("--workflow", required=True, type=Path)
+    parser.add_argument("--workflow", type=Path, default=Path(__file__).resolve().with_name("wan21-t2v-1.3b-api.json"))
     parser.add_argument("--dialogue", required=True, type=Path)
     parser.add_argument("--negative-prompt", default="")
     parser.add_argument("--duration-seconds", type=float)
