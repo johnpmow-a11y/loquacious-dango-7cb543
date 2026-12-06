@@ -172,7 +172,7 @@ const server = createServer(async (req, res) => {
       // Check the actual ComfyUI API as well as the worker process heartbeat.
       // A live worker process alone does not prove that the model host is reachable.
       let comfyuiEngine = 'not_configured';
-      const comfyuiBase = String(process.env.COMFYUI_URL || '').replace(/\\/$/, '');
+      const comfyuiBase = String(process.env.COMFYUI_URL || '').replace(/\/$/, '');
       if (comfyuiBase) {
         try {
           const comfy = await fetch(new URL('/system_stats', comfyuiBase), {
