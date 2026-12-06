@@ -1,6 +1,8 @@
 import importlib.util
 import os
 import unittest
+from tempfile import TemporaryDirectory
+from unittest.mock import patch
 from pathlib import Path
 
 os.environ.setdefault("SUPABASE_URL", "https://example.supabase.co")
@@ -46,6 +48,27 @@ class WorkflowValidationTests(unittest.TestCase):
                 {"12": {"class_type": "CLIPTextEncode", "inputs": {"text": "fixed prompt"}}},
                 "A real scene prompt.", ""
             )
+
+
+    def test_rejects_source_download_larger_than_disk_safety_limit(self):
+        class FakeResponse:
+            headers = {"Content-Length": str(10 * 1024 * 1024 + 1)}
+            def __enter__(self):
+                return self
+            def __exit__(self, *args):
+                return False
+            def raise_for_status(self):
+                return None
+
+        with TemporaryDirectory() as directory:
+            destination = Path(directory) / "oversized.mp4"
+            with patch.dict(os.environ, {"DRAMA_MAX_SOURCE_BYTES": str(10 * 1024 * 1024)}):
+                with patch.object(worker.requests, "get", return_value=FakeResponse()):
+                    with self.assertRaisesRegex(RuntimeError, "temporary-download size limit"):
+                        worker.download_comfy_output(
+                            {"filename": "scene.mp4", "type": "output"}, destination
+                        )
+            self.assertFalse(destination.exists())
 
 
 
