@@ -114,6 +114,7 @@ export async function handler(event) {
       const ext = ({ 'video/webm': 'webm', 'video/mp4': 'mp4', 'video/quicktime': 'mov', 'video/x-m4v': 'm4v' })[mime];
       if (!ext) return json(400, { error: 'Choose an MP4, MOV, WebM or M4V video.' });
       const sourcePath = `admin/episode-staging/${randomUUID()}.${ext}`;
+      await db(`aam_drama_episodes?id=eq.${episodeId}`, { method: 'PATCH', body: JSON.stringify({ source_media_path: sourcePath, updated_at: new Date().toISOString() }) });
       const signed = await storage(`object/upload/sign/${BUCKET}/${sourcePath}`, {
         method: 'POST',
         body: '{}'
@@ -166,22 +167,7 @@ export async function handler(event) {
       return json(200, { ok: true, episode: updated[0], post });
     }
 
-    if (action === 'delete') {
-      if (!['draft', 'failed'].includes(episode.status) || episode.social_post_id) {
-        return json(409, { error: 'Only unpublished draft or failed episodes can be deleted.' });
-      }
-      if (episode.media_path) {
-        const { url, key } = config();
-        await fetch(`${url}/storage/v1/object/${BUCKET}`, {
-          method: 'DELETE',
-          headers: headers(key, { 'Content-Type': 'application/json' }),
-          body: JSON.stringify({ prefixes: [episode.media_path] }),
-          signal: AbortSignal.timeout(15000)
-        });
-      }
-      await db(`aam_drama_episodes?id=eq.${episodeId}`, { method: 'DELETE' });
-      return json(200, { ok: true, deleted: true });
-    }
+    if (action === 'delete') return json(409, { error: 'Episode deletion is disabled to protect original uploads and production records.' });
 
     if (action === 'playback_url') {
       if (!episode.media_path) return json(409, { error: 'This episode has no converted video yet.' });
