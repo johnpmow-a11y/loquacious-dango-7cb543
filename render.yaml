@@ -1,0 +1,22 @@
+services:
+  - type: web
+    name: aam-drama-video-converter
+    runtime: docker
+    plan: free
+    region: singapore
+    rootDir: services/drama-video-converter
+    dockerfilePath: Dockerfile
+    dockerContext: .
+    branch: add-drama-video-converter
+    healthCheckPath: /_healthz
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: PORT
+        value: "10000"
+      - key: SUPABASE_URL
+        value: https://ftwhcqrtmfxdzokmudvu.supabase.co
+      - key: SUPABASE_SERVICE_ROLE_KEY
+        sync: false
+      - key: DRAMA_VIDEO_CONVERTER_SECRET
+        sync: false
