@@ -29,15 +29,7 @@ async function requireAdmin(token) {
   const rows = await db(`admin_sessions?select=token&token=eq.${encodeURIComponent(token)}&expires_at=gt.${encodeURIComponent(new Date().toISOString())}&limit=1`);
   return Boolean(rows?.length);
 }
-async function removeStaging(sourcePath) {
-  const { url, key } = config();
-  await fetch(`${url}/storage/v1/object/${BUCKET}`, {
-    method: 'DELETE',
-    headers: h(key, { 'Content-Type': 'application/json' }),
-    body: JSON.stringify({ prefixes: [sourcePath] }),
-    signal: AbortSignal.timeout(15000)
-  }).catch(() => {});
-}
+// Staged uploads are preserved as source backups, including after failed conversions.
 function ticket(sourcePath) {
   const secret = String(process.env.DRAMA_VIDEO_CONVERTER_SECRET || '');
   if (Buffer.byteLength(secret, 'utf8') < 32) throw new Error('Drama video converter secret is not configured.');
@@ -84,7 +76,7 @@ export async function handler(event) {
         body: JSON.stringify({ status: 'ready', media_path: result.media_path, last_error: null, updated_at: new Date().toISOString() })
       });
     } catch (error) {
-      await removeStaging(sourcePath);
+      // Preserve the original staged upload so a failed conversion can be retried or recovered.
       await db(`aam_drama_episodes?id=eq.${episodeId}`, {
         method: 'PATCH',
         body: JSON.stringify({ status: 'failed', last_error: String(error.message || 'Conversion failed.').slice(0, 1000), updated_at: new Date().toISOString() })
