@@ -1,0 +1,54 @@
+#!/usr/bin/env python3
+import importlib.util
+import tempfile
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+
+MODULE_PATH = Path(__file__).with_name("assemble-drama-episode.py")
+SPEC = importlib.util.spec_from_file_location("assemble_drama_episode", MODULE_PATH)
+MODULE = importlib.util.module_from_spec(SPEC)
+assert SPEC and SPEC.loader
+SPEC.loader.exec_module(MODULE)
+
+
+class EpisodeManifestTests(unittest.TestCase):
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.base = Path(self.temp.name)
+        for name in ("one.mp4", "two.mp4"):
+            (self.base / name).write_bytes(b"placeholder")
+
+    def tearDown(self):
+        self.temp.cleanup()
+
+    def test_accepts_contiguous_ten_minute_episode(self):
+        scenes = [
+            {"scene": 1, "file": "one.mp4"},
+            {"scene": 2, "file": "two.mp4"},
+        ]
+        with patch.object(MODULE, "probe", side_effect=[(300.0, {}, {}), (300.0, {}, {})]), patch.object(MODULE, "full_decode"):
+            paths, duration = MODULE.validate_scene_manifest(scenes, self.base)
+        self.assertEqual([p.name for p in paths], ["one.mp4", "two.mp4"])
+        self.assertEqual(duration, 600.0)
+
+    def test_rejects_short_episode(self):
+        scenes = [{"scene": 1, "file": "one.mp4"}]
+        with patch.object(MODULE, "probe", return_value=(599.0, {}, {})), patch.object(MODULE, "full_decode"):
+            with self.assertRaisesRegex(RuntimeError, "expected 600"):
+                MODULE.validate_scene_manifest(scenes, self.base)
+
+    def test_rejects_scene_number_gap(self):
+        scenes = [{"scene": 1, "file": "one.mp4"}, {"scene": 3, "file": "two.mp4"}]
+        with patch.object(MODULE, "probe", return_value=(300.0, {}, {})), patch.object(MODULE, "full_decode"):
+            with self.assertRaisesRegex(RuntimeError, "contiguously"):
+                MODULE.validate_scene_manifest(scenes, self.base)
+
+    def test_rejects_missing_scene_file(self):
+        scenes = [{"scene": 1, "file": "missing.mp4"}]
+        with self.assertRaisesRegex(RuntimeError, "missing"):
+            MODULE.validate_scene_manifest(scenes, self.base)
+
+
+if __name__ == "__main__":
+    unittest.main()
