@@ -40,6 +40,7 @@ Optional:
 - DRAMA_POLL_SECONDS: queue polling interval, defaults to 8 seconds.
 - DRAMA_WORKER_ID: stable worker identifier.
 - DRAMA_WORK_DIR: local scratch directory.
+- DRAMA_MAX_SOURCE_BYTES: maximum ComfyUI source download size before normalization; defaults to 512 MiB to protect worker scratch storage.
 
 ## Workflow contract
 
