@@ -32,6 +32,8 @@ LEASE_SECONDS = 480
 OUT = Path(os.environ.get("DRAMA_WORK_DIR", "/tmp/aam-drama-generator"))
 OUT.mkdir(parents=True, exist_ok=True)
 
+WORKER_HEARTBEAT = Path(os.environ.get("DRAMA_WORKER_HEARTBEAT", "/tmp/aam-drama-worker-heartbeat"))
+
 SESSION = requests.Session()
 SESSION.headers.update({
     "apikey": SERVICE_KEY,
@@ -387,22 +389,41 @@ def process(job: dict) -> None:
 
 
 def main() -> None:
-    print(f"AAM Drama GPU worker {WORKER_ID}")
+    # A separate heartbeat lets the HTTP health endpoint distinguish a live
+    # queue worker from a healthy Node converter with a crashed Python worker.
+    WORKER_HEARTBEAT.unlink(missing_ok=True)
+    stop_heartbeat = Event()
+
+    def write_heartbeat() -> None:
+        while not stop_heartbeat.is_set():
+            temporary = WORKER_HEARTBEAT.with_suffix(".tmp")
+            temporary.write_text(str(time.time()), encoding="utf-8")
+            temporary.replace(WORKER_HEARTBEAT)
+            stop_heartbeat.wait(10)
+
+    heartbeat_thread = Thread(target=write_heartbeat, daemon=True)
+    heartbeat_thread.start()
+    print(f"AAM Drama generation worker {WORKER_ID}")
     print(f"Supabase: {SUPABASE_URL}; ComfyUI: {COMFYUI_URL}")
-    while True:
-        try:
-            job = claim_job()
-            if job:
-                print(f"Claimed episode={job['episode_id']} scene={job['scene_number']} attempt={job['attempt_count']}")
-                process(job)
-            else:
+    try:
+        while True:
+            try:
+                job = claim_job()
+                if job:
+                    print(f"Claimed episode={job['episode_id']} scene={job['scene_number']} attempt={job['attempt_count']}")
+                    process(job)
+                else:
+                    time.sleep(POLL_SECONDS)
+            except KeyboardInterrupt:
+                print("Worker stopped.")
+                return
+            except Exception as exc:
+                print(f"Worker loop error: {exc}")
                 time.sleep(POLL_SECONDS)
-        except KeyboardInterrupt:
-            print("Worker stopped.")
-            return
-        except Exception as exc:
-            print(f"Worker loop error: {exc}")
-            time.sleep(POLL_SECONDS)
+    finally:
+        stop_heartbeat.set()
+        heartbeat_thread.join(timeout=2)
+        WORKER_HEARTBEAT.unlink(missing_ok=True)
 
 
 if __name__ == "__main__":
