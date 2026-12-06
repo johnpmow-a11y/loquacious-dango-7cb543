@@ -104,12 +104,30 @@ def build_plan(script: dict, episode_id: str, workflow: dict, character_bible: d
                 "Split conversations into alternating single-speaker shots for reliable lip-sync."
             )
         prompt = scene_prompt(scene, character_bible)
-        if next(iter(speakers)) not in scene.get("characters", []):
+        speaker = next(iter(speakers))
+        if speaker not in scene.get("characters", []):
             raise ValueError(f"Scene {number}: the speaking character must be listed in characters.")
+        speaker_profile = character_bible["characters"].get(speaker)
+        if not isinstance(speaker_profile, dict):
+            raise ValueError(f"Speaker {speaker!r} has no approved character-bible entry.")
+        stable_voice = str(speaker_profile.get("voice") or "").strip()
+        if not QUEUE.VOICE_RE.fullmatch(stable_voice):
+            raise ValueError(f"Character {speaker!r} needs a stable valid Kokoro voice ID in the character bible.")
+        normalized_dialogue = []
+        for line in dialogue:
+            item = dict(line)
+            supplied_voice = str(item.get("voice") or "").strip()
+            if supplied_voice and supplied_voice != stable_voice:
+                raise ValueError(
+                    f"Scene {number}: {speaker!r} uses {supplied_voice}, but the character bible locks "
+                    f"this character to {stable_voice}."
+                )
+            item["voice"] = stable_voice
+            normalized_dialogue.append(item)
         payload = QUEUE.build_payload(
             episode_id, number, prompt,
             str(scene.get("negative_prompt") or ""),
-            workflow, dialogue,
+            workflow, normalized_dialogue,
         )
         jobs.append(payload)
     expected = list(range(1, len(jobs) + 1))
