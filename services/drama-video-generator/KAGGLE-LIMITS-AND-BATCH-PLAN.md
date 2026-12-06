@@ -7,7 +7,7 @@ Checked against Kaggle's published Notebook documentation on 2026-12-06.
 | Resource | Published information | Engineering consequence |
 | --- | --- | --- |
 | GPU session duration | Up to 12 hours for CPU/GPU notebook sessions; TPU sessions are up to 9 hours. | Never design an episode render as one uninterruptible session. |
-| Weekly GPU quota | Kaggle's GPU usage tips page says up to 30 GPU hours per week. The exact allowance must be checked in the user's own Kaggle account; availability and quota policies can change. | Treat 30 hours as published guidance, not a guaranteed personal entitlement. Enter the actual displayed quota into the budget calculator. |
+| Weekly GPU quota | Kaggle's current official notebook documentation does not state one universal weekly GPU-hour allowance. The actual remaining quota shown in the user's Kaggle account is authoritative and may vary by account/policy. | Do not assume 30 hours per week. Enter only the quota actually displayed in the account into the budget calculator. |
 | Saved notebook output | Up to 20 GB in `/kaggle/working`. | Do not store model checkpoints or a growing episode archive in saved output. |
 | Scratch storage | Additional scratch space exists outside `/kaggle/working`, but it is not saved after the session. | Use scratch only for temporary model caches and intermediate files; persist validated scene outputs separately. |
 | GPU hardware | Kaggle documents P100 and T4 x2 configurations; available accelerator options can vary. | Preflight the actual GPU and VRAM. Never assume a specific card. |
@@ -32,12 +32,12 @@ Checked against Kaggle's published Notebook documentation on 2026-12-06.
 - Queue wait time or GPU availability.
 - Render speed or whether a particular model fits the available VRAM.
 - That one session will finish a long scene before the 12-hour cap.
-- That the published 30-hour weekly guidance will remain unchanged.
+- Any fixed weekly GPU-hour allowance unless it is explicitly shown in the user's current account quota.
 
 ## Official references
 
 - Kaggle notebook documentation: https://www.kaggle.com/docs/notebooks
-- Kaggle GPU usage tips: https://www.kaggle.com/page/GPU-tips-and-tricks
+- Kaggle GPU usage tips: https://www.kaggle.com/page/GPU-tips-and-tricks (supplemental guidance; check account quota UI for current allowance)
 - Kaggle notebook GPU availability is limited and may queue; the account UI is the authority for the current remaining quota.
 
 ## Current project status
