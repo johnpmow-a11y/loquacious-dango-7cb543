@@ -25,4 +25,5 @@ jobs:
           node --check netlify/functions/drama-episodes.mjs
           node --check netlify/functions/drama-episodes-background.mjs
           node --check services/drama-video-converter/server.mjs
-      - name: Generate, inspect and fully decode a test MP4 with sound\n        run: node services/drama-video-converter/test-media-pipeline.mjs\n
+      - name: Generate, inspect and fully decode a test MP4 with sound
+        run: node services/drama-video-converter/test-media-pipeline.mjs
