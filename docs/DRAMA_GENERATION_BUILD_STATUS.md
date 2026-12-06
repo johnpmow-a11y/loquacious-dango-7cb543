@@ -29,3 +29,12 @@ The current assistant execution environment was checked: FFmpeg is installed, bu
 ## Safety
 
 Do not place Supabase service-role credentials in client-side code, public GitHub files, notebook output, or browser storage. Do not mark an episode ready or published solely because a worker produced a file. Require a full playback and audio review.
+
+
+## Public free GPU fallback discovered — 2026-12-06
+
+- The official Lightricks LTX-2.5 Hugging Face Space is running on ZeroGPU and exposes a Gradio `/run` endpoint for text-to-video with synchronized audio. Its published UI accepts 1–5 second clips, and its GPU decorator requests the xlarge ZeroGPU allocation.
+- Hugging Face documents 2 minutes/day for unauthenticated ZeroGPU visitors and 5 minutes/day for free signed-in accounts. The LTX Space requests at least 60 seconds of GPU reservation and xlarge uses a 2× quota multiplier; therefore anonymous access may permit only one minimum-length ~1-second clip on a good day. This is a proof-of-generation route, not a route to generate a ten-minute episode or continuous production.
+- Added an optional worker provider marker `{"provider":"hf_ltx25_zerogpu"}`. It calls the public Lightricks Space without a Hugging Face token, downloads the returned MP4, then runs the same audio/video validation, H.264/AAC normalization, full decode, 100 MB size check, and private Supabase upload as the self-hosted route.
+- The public route has not yet been executed end-to-end from this project. It depends on the public Space remaining available, anonymous quota, Gradio API compatibility, and the worker being deployed/running. No generated scene is claimed.
+- The worker still supports the original self-hosted ComfyUI GPU route for sustained production. The public ZeroGPU route is only a limited free fallback.
