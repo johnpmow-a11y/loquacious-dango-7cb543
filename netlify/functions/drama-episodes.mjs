@@ -127,43 +127,7 @@ export async function handler(event) {
       });
     }
 
-    if (action === 'convert') {
-      if (episode.status === 'published') return json(409, { error: 'A published episode cannot be converted again.' });
-      const sourcePath = String(body.source_path || '');
-      if (!/^admin\/episode-staging\/[0-9a-f-]{36}\.(?:webm|mp4|mov|m4v)$/i.test(sourcePath) || sourcePath.includes('..')) {
-        return json(400, { error: 'Invalid staged video path.' });
-      }
-      await db(`aam_drama_episodes?id=eq.${episodeId}`, {
-        method: 'PATCH',
-        body: JSON.stringify({ status: 'publishing', last_error: null, updated_at: new Date().toISOString() })
-      });
-      try {
-        const converterUrl = String(process.env.DRAMA_VIDEO_CONVERTER_URL || '').replace(/\/$/, '');
-        if (!converterUrl) throw new Error('Drama video converter URL is not configured.');
-        const response = await fetch(`${converterUrl}/internal/drama-video-convert`, {
-          method: 'POST',
-          headers: { Authorization: `Bearer ${converterTicket(sourcePath)}`, 'Content-Type': 'application/json' },
-          body: '{}',
-          signal: AbortSignal.timeout(270000)
-        });
-        const result = await response.json().catch(() => ({}));
-        if (!response.ok || !result.ok || !/^admin\/episodes\/[0-9a-f-]{36}\.mp4$/i.test(String(result.media_path || ''))) {
-          throw new Error(result.error || 'Video conversion failed.');
-        }
-        const updated = await db(`aam_drama_episodes?id=eq.${episodeId}`, {
-          method: 'PATCH',
-          headers: { Prefer: 'return=representation' },
-          body: JSON.stringify({ status: 'ready', media_path: result.media_path, last_error: null, updated_at: new Date().toISOString() })
-        });
-        return json(200, { ok: true, episode: updated[0], conversion: result });
-      } catch (error) {
-        await db(`aam_drama_episodes?id=eq.${episodeId}`, {
-          method: 'PATCH',
-          body: JSON.stringify({ status: 'failed', last_error: String(error.message || 'Conversion failed.').slice(0, 1000), updated_at: new Date().toISOString() })
-        }).catch(() => {});
-        throw error;
-      }
-    }
+    if (action === 'convert') return json(409, { error: 'Start conversion through the background episode task.' });
 
     if (action === 'publish') {
       if (episode.status !== 'ready' || !episode.media_path) {
