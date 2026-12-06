@@ -299,6 +299,48 @@ def finalize_silent_video_with_dialogue(job: dict, silent_video: Path, job_id: s
     return result
 
 
+def apply_musetalk_if_configured(job: dict, video: Path, work_dir: Path) -> tuple[Path, str]:
+    """Apply local MuseTalk when its private model environment is fully configured."""
+    required = {
+        "root": os.environ.get("DRAMA_MUSETALK_ROOT"),
+        "unet_model": os.environ.get("DRAMA_MUSETALK_UNET_MODEL"),
+        "unet_config": os.environ.get("DRAMA_MUSETALK_UNET_CONFIG"),
+    }
+    if not all(required.values()):
+        return video, "not_configured"
+
+    scene_id = str(job.get("scene_id") or f"scene-{job.get('scene_number', 'unknown')}")
+    audio = work_dir / f"{scene_id}.wav"
+    timing = work_dir / f"{scene_id}.dialogue-timing.json"
+    if not audio.is_file() or not timing.is_file():
+        raise RuntimeError("MuseTalk is configured, but Kokoro audio/timing inputs are missing.")
+
+    output_dir = work_dir / "musetalk-output"
+    command = [
+        os.environ.get("DRAMA_MUSETALK_PYTHON", sys.executable),
+        str(Path(__file__).with_name("run-musetalk-lipsync.py")),
+        "--musetalk-root", required["root"],
+        "--video", str(video),
+        "--audio", str(audio),
+        "--timing-manifest", str(timing),
+        "--output-dir", str(output_dir),
+        "--unet-model", required["unet_model"],
+        "--unet-config", required["unet_config"],
+        "--timeout-seconds", os.environ.get("DRAMA_MUSETALK_TIMEOUT_SECONDS", "3600"),
+    ]
+    result = subprocess.run(command, check=True, capture_output=True, text=True, timeout=3700)
+    marker = next((line.partition("=")[2].strip() for line in result.stdout.splitlines()
+                   if line.startswith("LIP_SYNC_OUTPUT=")), None)
+    if not marker:
+        raise RuntimeError("MuseTalk completed without reporting its validated output path.")
+    lip_synced = Path(marker).resolve()
+    if not lip_synced.is_file() or lip_synced.stat().st_size < 1024:
+        raise RuntimeError("MuseTalk reported an output file that is missing or empty.")
+    validate_media(lip_synced, require_audio=True)
+    verify_full_decode(lip_synced)
+    return lip_synced, "applied"
+
+
 def validate_expected_duration(actual: float, expected: Any, tolerance: float = 0.75) -> None:
     """Reject generated footage that materially differs from its approved shot length."""
     if expected is None:
@@ -376,6 +418,14 @@ def process(job: dict) -> None:
         # incidental audio embedded in a generated clip for the scene script.
         validate_media(raw, require_audio=False)
         video_source = finalize_silent_video_with_dialogue(job, raw, job_id)
+        lip_sync_status = "not_configured"
+        if all(os.environ.get(key) for key in (
+            "DRAMA_MUSETALK_ROOT", "DRAMA_MUSETALK_UNET_MODEL", "DRAMA_MUSETALK_UNET_CONFIG"
+        )):
+            video_source, lip_sync_status = apply_musetalk_if_configured(
+                job, video_source, audio_work_dir
+            )
+        print(f"LIP_SYNC_STATUS={lip_sync_status} episode={episode_id} scene={scene_no}")
 
         import subprocess
         subprocess.run(
