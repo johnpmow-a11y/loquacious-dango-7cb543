@@ -59,10 +59,13 @@ def update_job(job_id: str, values: dict) -> None:
         f"aam_drama_generation_jobs?id=eq.{quote(job_id)}&worker_id=eq.{quote(WORKER_ID)}&status=eq.running",
         method="PATCH",
         json=values,
-        headers={"Prefer": "return=minimal"},
+        headers={"Prefer": "return=representation"},
     )
     if response.status_code not in (200, 204):
         response.raise_for_status()
+    rows = response.json() if response.content else []
+    if not rows:
+        raise RuntimeError("The scene job lease was lost; refusing to report an update that did not persist.")
 
 
 def heartbeat(job_id: str) -> None:
@@ -95,6 +98,38 @@ def validate_api_workflow(workflow: dict) -> None:
             "ComfyUI API workflow contains invalid node records: "
             + ", ".join(invalid[:8])
         )
+
+
+def apply_scene_prompts(workflow: dict, prompt: str, negative_prompt: str) -> dict:
+    """Inject per-scene prompt text into explicit workflow placeholders."""
+    import copy
+    result = copy.deepcopy(workflow)
+    positive_token = "{{DRAMA_PROMPT}}"
+    negative_token = "{{DRAMA_NEGATIVE_PROMPT}}"
+    positive_found = False
+
+    def visit(value):
+        nonlocal positive_found
+        if isinstance(value, dict):
+            return {key: visit(item) for key, item in value.items()}
+        if isinstance(value, list):
+            return [visit(item) for item in value]
+        if isinstance(value, str):
+            if positive_token in value:
+                positive_found = True
+                value = value.replace(positive_token, prompt)
+            if negative_token in value:
+                value = value.replace(negative_token, negative_prompt)
+            return value
+        return value
+
+    result = visit(result)
+    if not positive_found:
+        raise RuntimeError(
+            "The workflow is missing the {{DRAMA_PROMPT}} placeholder. "
+            "The scene prompt was not injected, so generation was stopped safely."
+        )
+    return result
 
 
 def comfy_submit(workflow: dict) -> str:
@@ -189,7 +224,8 @@ def verify_full_decode(path: Path) -> None:
 def upload_media(path: Path, object_path: str) -> None:
     url = f"{SUPABASE_URL}/storage/v1/object/{BUCKET}/{quote(object_path, safe='/')}"
     headers = dict(SESSION.headers)
-    headers.update({"Content-Type": "video/mp4", "x-upsert": "false"})
+    # Idempotent retry: a prior upload may have succeeded before a worker restart.
+    headers.update({"Content-Type": "video/mp4", "x-upsert": "true"})
     with path.open("rb") as source:
         response = requests.post(url, headers=headers, data=source, timeout=(30, 900))
     response.raise_for_status()
@@ -204,6 +240,11 @@ def process(job: dict) -> None:
     try:
         workflow = job["workflow"]
         validate_api_workflow(workflow)
+        workflow = apply_scene_prompts(
+            workflow,
+            str(job.get("prompt") or "").strip(),
+            str(job.get("negative_prompt") or "").strip(),
+        )
         prompt_id = comfy_submit(workflow)
         outputs = comfy_wait(prompt_id, job_id)
 
