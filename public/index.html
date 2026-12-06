@@ -633,7 +633,18 @@ async function adminDramaCreateConvert(){
   const up=await client.storage.from('aam-social-media').uploadToSignedUrl(signed.source_path,signed.upload_token,file,{contentType:file.type,upsert:false});
   if(up.error)throw up.error;
   say('Converting video and checking audio… This can take a few minutes.');
-  await adminDramaApi({action:'convert',episode_id:episode.id,source_path:signed.source_path});
+  const started=await fetch('/.netlify/functions/drama-episodes-background',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({token:sessionStorage.getItem('btAdminToken'),episode_id:episode.id,source_path:signed.source_path})});
+  if(!started.ok)throw new Error('Could not start the background conversion task.');
+  let finished=false;
+  for(let attempt=0;attempt<75;attempt++){
+   await new Promise(resolve=>setTimeout(resolve,4000));
+   const state=await adminDramaApi({action:'list'});
+   const current=(state.episodes||[]).find(x=>x.id===episode.id);
+   if(current?.status==='ready'){finished=true;break;}
+   if(current?.status==='failed')throw new Error(current.last_error||'Episode conversion failed.');
+   say('Converting video and checking sound… '+Math.round((attempt+1)*4)+' seconds');
+  }
+  if(!finished)throw new Error('Conversion is taking longer than expected. Check the episode status in the Episode Library.');
   say('Conversion complete. Review the video below, then publish it.');
   toast('Episode converted successfully.');
   await adminDramaPanel();
