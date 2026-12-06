@@ -110,7 +110,10 @@ export async function handler(event) {
 
     if (action === 'sign_upload') {
       if (episode.status === 'published') return json(409, { error: 'A published episode cannot be replaced.' });
-      const sourcePath = `admin/episode-staging/${randomUUID()}.webm`;
+      const mime = String(body.mime_type || '');
+      const ext = ({ 'video/webm': 'webm', 'video/mp4': 'mp4', 'video/quicktime': 'mov', 'video/x-m4v': 'm4v' })[mime];
+      if (!ext) return json(400, { error: 'Choose a WebM, MP4 or MOV video.' });
+      const sourcePath = `admin/episode-staging/${randomUUID()}.${ext}`;
       const signed = await storage(`object/upload/sign/${BUCKET}/${sourcePath}`, {
         method: 'POST',
         body: '{}'
@@ -127,7 +130,7 @@ export async function handler(event) {
     if (action === 'convert') {
       if (episode.status === 'published') return json(409, { error: 'A published episode cannot be converted again.' });
       const sourcePath = String(body.source_path || '');
-      if (!/^admin\/episode-staging\/[0-9a-f-]{36}\.webm$/i.test(sourcePath) || sourcePath.includes('..')) {
+      if (!/^admin\/episode-staging\/[0-9a-f-]{36}\.(?:webm|mp4|mov|m4v)$/i.test(sourcePath) || sourcePath.includes('..')) {
         return json(400, { error: 'Invalid staged video path.' });
       }
       await db(`aam_drama_episodes?id=eq.${episodeId}`, {
