@@ -169,13 +169,29 @@ const server = createServer(async (req, res) => {
         workerHeartbeatAgeSeconds = Math.max(0, (Date.now() - heartbeat.mtimeMs) / 1000);
         workerAlive = workerHeartbeatAgeSeconds <= 35;
       } catch {}
-      // Keep Render's service health green for the converter, but report the
-      // worker separately so monitoring cannot mistake HTTP uptime for generation readiness.
+      // Check the actual ComfyUI API as well as the worker process heartbeat.
+      // A live worker process alone does not prove that the model host is reachable.
+      let comfyuiEngine = 'not_configured';
+      const comfyuiBase = String(process.env.COMFYUI_URL || '').replace(/\\/$/, '');
+      if (comfyuiBase) {
+        try {
+          const comfy = await fetch(new URL('/system_stats', comfyuiBase), {
+            cache: 'no-store',
+            signal: AbortSignal.timeout(2500)
+          });
+          comfyuiEngine = comfy.ok ? 'reachable' : 'unavailable';
+        } catch {
+          comfyuiEngine = 'unreachable';
+        }
+      }
+      // Keep Render's service health green for conversion, but expose generation
+      // readiness separately so HTTP uptime cannot be mistaken for footage generation.
       return json(res, 200, {
         ok: true,
         service: 'aam-drama-video-converter',
         generation_worker: workerAlive ? 'alive' : 'not_responding',
-        worker_heartbeat_age_seconds: workerHeartbeatAgeSeconds
+        worker_heartbeat_age_seconds: workerHeartbeatAgeSeconds,
+        comfyui_engine: comfyuiEngine
       });
     }
     if (url.pathname === '/internal/drama-video-convert') return await convert(req, res);
