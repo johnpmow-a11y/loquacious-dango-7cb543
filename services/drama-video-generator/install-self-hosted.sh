@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Bootstrap an owner-controlled Ubuntu/NVIDIA machine for the AAM drama engine.
-# Installs ComfyUI, LTX custom nodes, and public Wan 2.1 starter checkpoints.
+# Preserves the host's existing CUDA/PyTorch stack; installs ComfyUI and Wan 2.1.
 set -euo pipefail
 
 SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
@@ -34,21 +34,37 @@ else
   echo "Using existing ComfyUI checkout at $COMFY_DIR"
 fi
 
-"$PYTHON_BIN" -m venv "$ROOT/venv"
-"$ROOT/venv/bin/python" -m pip install --upgrade pip
-"$ROOT/venv/bin/pip" install torch torchvision torchaudio --extra-index-url https://download.pytorch.org/whl/cu130
-"$ROOT/venv/bin/pip" install -r "$COMFY_DIR/requirements.txt"
+# Require a working CUDA-enabled PyTorch installation on the host. Do not
+# replace its driver-matched wheel with an assumed CUDA build.
+"$PYTHON_BIN" - <<'PY'
+import json, sys
+try:
+    import torch
+except Exception as exc:
+    raise SystemExit(f"PyTorch is not installed in the host Python: {exc}")
+report = {
+    "torch": torch.__version__,
+    "torch_cuda": torch.version.cuda,
+    "cuda_available": torch.cuda.is_available(),
+    "gpu": torch.cuda.get_device_name(0) if torch.cuda.is_available() else None,
+}
+print(json.dumps(report, indent=2))
+if not report["cuda_available"]:
+    raise SystemExit("CUDA is unavailable to host PyTorch. Install the driver-matched PyTorch build first; no package replacement was attempted.")
+PY
 
-# Install the official LTX-2.5 ComfyUI node pack and its Python dependencies.
-LTX_NODES="$COMFY_DIR/custom_nodes/ComfyUI-LTXVideo"
-if [[ ! -d "$LTX_NODES/.git" ]]; then
-  git clone https://github.com/Lightricks/ComfyUI-LTXVideo.git "$LTX_NODES"
-else
-  echo "Using existing LTXVideo nodes at $LTX_NODES"
-fi
-"$ROOT/venv/bin/pip" install -r "$LTX_NODES/requirements.txt"
-"$ROOT/venv/bin/pip" install -r "$SCRIPT_DIR/requirements.txt"
-"$ROOT/venv/bin/pip" install huggingface_hub
+"$PYTHON_BIN" -m venv --system-site-packages "$ROOT/venv"
+"$ROOT/venv/bin/python" -m pip install --upgrade pip
+"$ROOT/venv/bin/python" - <<'PY' > "$ROOT/torch-constraints.txt"
+import importlib.metadata as m
+for name in ("torch", "torchvision", "torchaudio", "triton", "xformers"):
+    try:
+        print(f"{name}=={m.version(name)}")
+    except m.PackageNotFoundError:
+        pass
+PY
+"$ROOT/venv/bin/pip" install -r "$COMFY_DIR/requirements.txt" -c "$ROOT/torch-constraints.txt"
+"$ROOT/venv/bin/pip" install -r "$SCRIPT_DIR/requirements.txt" huggingface_hub
 
 # Download a public, ungated Apache-2.0 starter model and its matching encoder/VAE.
 "$ROOT/venv/bin/python" "$SCRIPT_DIR/download-wan21-models.py" --comfy-dir "$COMFY_DIR"
@@ -56,6 +72,8 @@ fi
 cat <<EOF
 ComfyUI, the AAM worker, and the Wan 2.1 1.3B model files are installed in:
   $ROOT
+
+The host's existing CUDA/PyTorch stack was preserved; this installer does not replace it.
 
 The Wan 2.1 1.3B checkpoints are public and do not require an API key or gated-model approval.
 This model generates silent video; the production worker still requires an audio/video workflow.
