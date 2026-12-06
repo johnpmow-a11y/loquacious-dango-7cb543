@@ -129,3 +129,30 @@ Run `bash services/drama-video-generator/install-self-hosted.sh` from this repos
 The script deliberately does not download model weights or accept third-party API credentials. Add compatible model weights and custom nodes under the local ComfyUI installation, and prepare a ComfyUI API workflow with the prompt placeholders described above. A model-specific workflow test is required before real scenes can be generated.
 
 If the Supabase environment variables are absent, the script installs the software and exits without starting the queue worker. Keep the Supabase service-role key private; never commit it to GitHub or paste it into public chat.
+
+
+## Local episode assembly (approved scene files only)
+
+Use `assemble-drama-episode.py` after all scene files have been rendered, dialogue-mixed, lip-sync reviewed, and approved. It reads a JSON manifest whose scene entries are ordered exactly as they should appear. Paths are local files relative to the manifest; the script does not download, generate, or publish media.
+
+Example manifest:
+
+```json
+{
+  "episode": "The Last Bus Home — Episode 106",
+  "scenes": [
+    {"scene": 1, "file": "approved/scene-001.mp4"},
+    {"scene": 2, "file": "approved/scene-002.mp4"}
+  ]
+}
+```
+
+Run:
+
+```bash
+python services/drama-video-generator/assemble-drama-episode.py \
+  --manifest episode-manifest.json \
+  --output The-Last-Bus-Home-Episode-106.mp4
+```
+
+Every input must exist and pass a full audio/video decode. The assembler preserves the full source image inside a 1080×1920 portrait frame (letterboxing where necessary rather than stretching or silently cropping faces), normalizes scene audio/video, joins scenes in manifest order, and verifies the final H.264/AAC MP4 by decoding it fully. It does not invent missing scenes, dialogue, or story continuity. A technically valid assembly still requires a human playback and story/character continuity review before an episode can be marked finished.
