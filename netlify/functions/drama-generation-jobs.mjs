@@ -84,7 +84,7 @@ export async function handler(event) {
     if (action === 'retry') {
       const jobId = String(body.job_id || '');
       if (!UUID.test(jobId)) return json(400, { error: 'Choose a valid scene job.' });
-      const rows = await db(`aam_drama_generation_jobs?id=eq.${jobId}&select=id,status,attempt_count,max_attempts&limit=1`);
+      const rows = await db(`aam_drama_generation_jobs?id=eq.${jobId}&select=id,episode_id,status,attempt_count,max_attempts&limit=1`);
       const job = rows[0];
       if (!job) return json(404, { error: 'Scene job was not found.' });
       const episodeRows = await db(`aam_drama_episodes?select=id,status&id=eq.${job.episode_id}&limit=1`);
