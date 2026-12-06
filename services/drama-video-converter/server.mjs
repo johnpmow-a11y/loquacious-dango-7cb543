@@ -109,10 +109,14 @@ async function convert(req, res) {
 
     const sourceInfo = await run(process.env.FFPROBE_PATH || 'ffprobe',
       ['-v','error','-show_entries','format=duration:stream=codec_type,width,height','-of','json',input], 20000, true);
-    const sourceVideo = (sourceInfo.streams || []).find(s => s.codec_type === 'video');
+    const sourceStreams = sourceInfo.streams || [];
+    const sourceVideo = sourceStreams.find(s => s.codec_type === 'video');
+    const sourceAudio = sourceStreams.find(s => s.codec_type === 'audio');
     const duration = Number(sourceInfo.format?.duration);
     if (!sourceVideo || !Number.isFinite(duration) || duration <= 0 || duration > 180)
       throw new Error('Source video must contain a video track and be no longer than 180 seconds.');
+    if (!sourceAudio)
+      throw new Error('This video has no audio track. Add the episode dialogue and soundtrack, then upload it again. Silent episodes cannot be marked ready.');
     if (!sourceVideo.width || !sourceVideo.height || sourceVideo.width > 1920 || sourceVideo.height > 1920)
       throw new Error('Source video dimensions exceed the supported 1920-pixel limit.');
 
@@ -126,8 +130,8 @@ async function convert(req, res) {
     const streams = result.streams || [];
     const video = streams.find(s => s.codec_type === 'video');
     const audio = streams.find(s => s.codec_type === 'audio');
-    if (!video || video.codec_name !== 'h264' || video.pix_fmt !== 'yuv420p' || (audio && audio.codec_name !== 'aac'))
-      throw new Error('Converted file did not pass H.264/AAC compatibility validation.');
+    if (!video || video.codec_name !== 'h264' || video.pix_fmt !== 'yuv420p' || !audio || audio.codec_name !== 'aac')
+      throw new Error('Converted file must contain H.264 video and an AAC audio track.');
 
     const outputPath = `admin/episodes/${randomUUID()}.mp4`;
     const uploadUrl = `${base}/storage/v1/object/aam-social-media/${outputPath.split('/').map(encodeURIComponent).join('/')}`;
