@@ -151,6 +151,19 @@ def validate_media(path: Path) -> tuple[float, str]:
     return duration, str(audio.get("codec_name", "unknown"))
 
 
+def verify_full_decode(path: Path) -> None:
+    """Decode every frame and audio sample; container metadata alone is not enough."""
+    import subprocess
+    result = subprocess.run(
+        ["ffmpeg", "-nostdin", "-v", "error", "-i", str(path),
+         "-map", "0:v:0", "-map", "0:a:0", "-f", "null", "-"],
+        capture_output=True, text=True, timeout=900,
+    )
+    if result.returncode != 0:
+        detail = (result.stderr or "Unknown decode error.")[-1200:]
+        raise RuntimeError(f"Generated scene failed full audio/video decoding: {detail}")
+
+
 def upload_media(path: Path, object_path: str) -> None:
     url = f"{SUPABASE_URL}/storage/v1/object/{BUCKET}/{quote(object_path, safe='/')}"
     headers = dict(SESSION.headers)
@@ -189,6 +202,7 @@ def process(job: dict) -> None:
             check=True, capture_output=True, text=True, timeout=600,
         )
         duration, audio_codec = validate_media(final)
+        verify_full_decode(final)
         if final.stat().st_size > 100 * 1024 * 1024:
             raise RuntimeError("Normalized scene exceeds the existing 100 MB storage limit.")
 
