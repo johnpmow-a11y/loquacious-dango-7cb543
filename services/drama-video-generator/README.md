@@ -104,7 +104,7 @@ Optional:
 - DRAMA_WORK_DIR: local scratch directory.
 - DRAMA_MAX_SOURCE_BYTES: maximum ComfyUI source download size before normalization; defaults to 512 MiB to protect worker scratch storage.
 - DRAMA_TTS_PYTHON: optional Python executable for the local Kokoro environment when it is separate from the worker environment; defaults to the worker's Python.
-- DRAMA_MUSETALK_ROOT, DRAMA_MUSETALK_UNET_MODEL, DRAMA_MUSETALK_UNET_CONFIG: set all three to enable the worker's local MuseTalk lip-sync stage. If any is absent, the scene remains explicitly logged as `LIP_SYNC_STATUS=not_configured`; it is not represented as lip-synced.
+- DRAMA_MUSETALK_ROOT, DRAMA_MUSETALK_UNET_MODEL, DRAMA_MUSETALK_UNET_CONFIG: set all three to enable the worker's local MuseTalk lip-sync stage. If any is absent, the scene remains explicitly logged as `LIP_SYNC_STATUS=not_configured`; it is not represented as lip-synced. Apply `202612060006_drama_scene_lipsync_status.sql` so the worker can persist `applied` or `not_configured` on the job row.
 - DRAMA_MUSETALK_PYTHON: optional Python executable for the separate MuseTalk environment; defaults to the worker Python.
 - DRAMA_MUSETALK_TIMEOUT_SECONDS: MuseTalk inference timeout, defaults to 3600 seconds.
 - DRAMA_MIN_VRAM_MIB: override the default 32 GiB VRAM preflight threshold only when deliberately testing a smaller compatible model.
@@ -186,7 +186,7 @@ Both limits are checked between jobs. A job already claimed is allowed to finish
 
 If queue access is later enabled, store `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY` only in Kaggle's private notebook Secrets and inject them into the process environment at runtime. Never put secrets in notebook cells, notebook output, datasets, GitHub, or generated media. The service-role key must never be printed. No secret is required for the preflight.
 
-Important current limitation: the starter Wan 2.1 T2V 1.3B workflow produces silent video. The worker now has a conditional dialogue hand-off: silent shots are only accepted when the claimed job includes a non-empty `dialogue` array, and local Kokoro synthesis plus the FFmpeg audio finalizer complete successfully. Jobs without dialogue still fail safely. The database queue/RPC must actually return that `dialogue` field, and Kokoro must be installed in the worker environment or configured through `DRAMA_TTS_PYTHON`. This code path has not yet been exercised on a real generated shot; no render is claimed.
+Important current limitation: the starter Wan 2.1 T2V 1.3B workflow produces silent video. The worker now has a conditional dialogue hand-off: silent shots are only accepted when the claimed job includes a non-empty `dialogue` array, and local Kokoro synthesis plus the FFmpeg audio finalizer complete successfully. Jobs without dialogue still fail safely. Apply migrations `202612060004_drama_scene_dialogue_payload.sql`, `202612060005_drama_scene_expected_duration.sql`, and `202612060006_drama_scene_lipsync_status.sql` before using the updated worker. The queue/RPC returns the full row, including dialogue, approved duration, and lip-sync status. Kokoro must be installed in the worker environment or configured through `DRAMA_TTS_PYTHON`. This code path has not yet been exercised on a real generated shot; no render is claimed.
 
 
 ## Kaggle quota planning
