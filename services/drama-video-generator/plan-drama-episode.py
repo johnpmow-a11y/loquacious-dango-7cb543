@@ -1,0 +1,136 @@
+#!/usr/bin/env python3
+"""Turn an approved episode scene outline into validated queue-job JSON files.
+
+This planner deliberately does not invent screenplay content or contact
+Supabase. It consumes an approved script and a tested ComfyUI API workflow.
+"""
+from __future__ import annotations
+
+import argparse
+import importlib.util
+import json
+import re
+from pathlib import Path
+from typing import Any
+
+HERE = Path(__file__).resolve().parent
+SPEC = importlib.util.spec_from_file_location(
+    "enqueue_drama_scene", HERE / "enqueue-drama-scene.py"
+)
+QUEUE = importlib.util.module_from_spec(SPEC)
+assert SPEC and SPEC.loader
+SPEC.loader.exec_module(QUEUE)
+
+SAFE_NAME = re.compile(r"^[A-Za-z0-9_-]{1,80}$")
+
+
+def load_json(path: Path) -> Any:
+    return json.loads(path.read_text(encoding="utf-8"))
+
+
+def scene_prompt(scene: dict, character_bible: dict) -> str:
+    number = scene.get("scene_number")
+    location = str(scene.get("location") or "").strip()
+    action = str(scene.get("action") or "").strip()
+    time_of_day = str(scene.get("time_of_day") or "").strip()
+    visual_style = str(character_bible.get("visual_style") or "").strip()
+    if not location or not action:
+        raise ValueError(f"Scene {number}: location and action are required.")
+    names = scene.get("characters")
+    if not isinstance(names, list) or not names:
+        raise ValueError(f"Scene {number}: characters must be a non-empty list.")
+    profiles = character_bible.get("characters", {})
+    locks = []
+    for name in names:
+        if not isinstance(name, str) or name not in profiles:
+            raise ValueError(f"Scene {number}: character {name!r} has no approved character-bible entry.")
+        profile = profiles[name]
+        if not isinstance(profile, dict) or not profile.get("appearance"):
+            raise ValueError(f"Character {name!r} needs an approved appearance description.")
+        locks.append(f"{name}: {profile['appearance']}")
+    continuity = scene.get("continuity_notes") or "Preserve established story continuity; do not change character identity."
+    pieces = [
+        "Cinematic live-action drama shot; natural human movement and believable physical acting.",
+        f"Location: {location}.",
+        f"Action: {action}.",
+        f"Characters and identity locks: {' '.join(locks)}",
+        f"Continuity: {continuity}",
+    ]
+    if time_of_day:
+        pieces.append(f"Time of day and lighting: {time_of_day}.")
+    if visual_style:
+        pieces.append(f"Series visual language: {visual_style}.")
+    pieces.append(
+        "Maintain the same face, age, hairstyle, skin tone, body proportions and wardrobe "
+        "for every recurring character; no morphing, duplicate people, subtitles, logos or text."
+    )
+    prompt = " ".join(pieces)
+    if len(prompt) > 12000:
+        raise ValueError(f"Scene {number}: assembled visual prompt exceeds 12000 characters.")
+    return prompt
+
+
+def build_plan(script: dict, episode_id: str, workflow: dict, character_bible: dict) -> list[dict]:
+    import uuid
+    try:
+        uuid.UUID(episode_id)
+    except (ValueError, TypeError, AttributeError) as exc:
+        raise ValueError("episode_id must identify an existing episode row.") from exc
+    if not isinstance(script, dict) or not isinstance(script.get("scenes"), list) or not script["scenes"]:
+        raise ValueError("Approved episode script must contain a non-empty scenes array.")
+    if not isinstance(character_bible, dict) or not isinstance(character_bible.get("characters"), dict):
+        raise ValueError("Character bible must contain a characters object.")
+    if not isinstance(workflow, dict):
+        raise ValueError("ComfyUI API workflow must be a JSON object.")
+    seen = set()
+    jobs = []
+    for scene in script["scenes"]:
+        if not isinstance(scene, dict):
+            raise ValueError("Each scene must be a JSON object.")
+        number = scene.get("scene_number")
+        if isinstance(number, bool) or not isinstance(number, int) or number < 1:
+            raise ValueError("Every scene_number must be a positive integer.")
+        if number in seen:
+            raise ValueError(f"Duplicate scene number {number}; refusing to skip or overwrite scenes.")
+        seen.add(number)
+        dialogue = scene.get("dialogue")
+        if not isinstance(dialogue, list) or not dialogue:
+            raise ValueError(f"Scene {number}: approved dialogue is required.")
+        prompt = scene_prompt(scene, character_bible)
+        payload = QUEUE.build_payload(
+            episode_id, number, prompt,
+            str(scene.get("negative_prompt") or ""),
+            workflow, dialogue,
+        )
+        payload["scene_id"] = str(scene.get("scene_id") or f"episode-{script.get('episode_number', 'unknown')}-scene-{number:03d}")
+        jobs.append(payload)
+    expected = list(range(1, len(jobs) + 1))
+    actual = sorted(seen)
+    if actual != expected:
+        raise ValueError(f"Scene numbers must be contiguous from 1; received {actual}.")
+    return sorted(jobs, key=lambda job: job["scene_number"])
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--episode-id", required=True)
+    parser.add_argument("--script", required=True, type=Path)
+    parser.add_argument("--character-bible", required=True, type=Path)
+    parser.add_argument("--workflow", required=True, type=Path)
+    parser.add_argument("--output-dir", required=True, type=Path)
+    args = parser.parse_args()
+    jobs = build_plan(
+        load_json(args.script), args.episode_id,
+        load_json(args.workflow), load_json(args.character_bible),
+    )
+    args.output_dir.mkdir(parents=True, exist_ok=True)
+    for job in jobs:
+        target = args.output_dir / f"scene-{job['scene_number']:03d}.job.json"
+        if target.exists():
+            raise FileExistsError(f"{target} already exists; refusing to overwrite a prior plan.")
+        target.write_text(json.dumps(job, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    print(json.dumps({"planned_scenes": len(jobs), "output_dir": str(args.output_dir)}, indent=2))
+
+
+if __name__ == "__main__":
+    main()
