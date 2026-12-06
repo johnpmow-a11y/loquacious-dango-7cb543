@@ -183,3 +183,8 @@ Both limits are checked between jobs. A job already claimed is allowed to finish
 If queue access is later enabled, store `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY` only in Kaggle's private notebook Secrets and inject them into the process environment at runtime. Never put secrets in notebook cells, notebook output, datasets, GitHub, or generated media. The service-role key must never be printed. No secret is required for the preflight.
 
 Important current limitation: the starter Wan 2.1 T2V 1.3B workflow produces silent video. The current queue worker intentionally rejects silent output. Kokoro dialogue and a validated audio/video mux stage must be connected before this starter model can yield a queue-ready scene. This commit adds bounded session control and environment preflight; it does not yet provide a verified Kaggle ComfyUI install, a valid API workflow, or an actual rendered scene.
+
+
+## Kaggle quota planning
+
+See [KAGGLE-LIMITS-AND-BATCH-PLAN.md](./KAGGLE-LIMITS-AND-BATCH-PLAN.md) for the published session, weekly-quota, storage and GPU-availability constraints. After the first real render benchmark, use `kaggle-compute-budget.py` with the measured seconds per frame and the remaining GPU hours displayed in the account. The calculator intentionally requires a measured speed; it does not invent a render-rate estimate.
