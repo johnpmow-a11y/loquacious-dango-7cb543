@@ -14,6 +14,7 @@ from __future__ import annotations
 import argparse
 import importlib.util
 import json
+import sys
 from pathlib import Path
 
 
@@ -26,6 +27,7 @@ def load_module(filename: str, module_name: str):
     if spec is None or spec.loader is None:
         raise RuntimeError(f"Cannot load pipeline stage: {path}")
     module = importlib.util.module_from_spec(spec)
+    sys.modules[module_name] = module
     spec.loader.exec_module(module)
     return module
 
