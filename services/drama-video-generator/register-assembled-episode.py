@@ -106,7 +106,7 @@ def register(episode_id: str, video: Path, manifest_path: Path) -> dict:
 
     jobs = request_json(
         url, key,
-        f"aam_drama_generation_jobs?select=scene_number,status&episode_id=eq.{episode_id}&order=scene_number.asc",
+        f"aam_drama_generation_jobs?select=scene_number,status,output_media_path,output_duration_seconds&episode_id=eq.{episode_id}&order=scene_number.asc",
     )
     if len(jobs) != len(manifest["scenes"]):
         raise RuntimeError("Manifest scene count does not match the episode's queued scene jobs.")
@@ -116,6 +116,21 @@ def register(episode_id: str, video: Path, manifest_path: Path) -> dict:
         scene = manifest["scenes"][expected - 1]
         if scene.get("scene_number") != expected:
             raise RuntimeError(f"Manifest scene {expected:03d} is missing or out of order.")
+        scene_file = scene.get("file")
+        if not isinstance(scene_file, str) or scene_file.startswith("/") or ".." in Path(scene_file).parts:
+            raise RuntimeError(f"Manifest Scene {expected:03d} has an unsafe local file path.")
+        try:
+            manifest_duration = float(scene.get("duration_seconds"))
+            stored_duration = float(job.get("output_duration_seconds"))
+        except (TypeError, ValueError) as exc:
+            raise RuntimeError(f"Scene {expected:03d} has no valid measured duration.") from exc
+        if abs(manifest_duration - stored_duration) > 0.01:
+            raise RuntimeError(f"Manifest Scene {expected:03d} duration does not match the completed scene record.")
+        output_path = job.get("output_media_path")
+        if not isinstance(output_path, str) or not output_path.startswith(
+            f"admin/drama-generated/{episode_id}/scene-{expected:03d}-"
+        ):
+            raise RuntimeError(f"Scene {expected:03d} output is not linked to this episode's private scene storage.")
 
     duration = inspect_video(video, number, title, release_date)
     object_path = f"admin/episodes/{episode_id}.mp4"
