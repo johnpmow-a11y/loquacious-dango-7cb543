@@ -43,7 +43,7 @@ as $$
 declare
   v_job_id uuid;
 begin
-  if p_worker_id is null or pg_catalog.length(pg_catalog.trim(p_worker_id)) < 8 or length(p_worker_id) > 120 then
+  if p_worker_id is null or pg_catalog.length(pg_catalog.btrim(p_worker_id)) < 8 or pg_catalog.length(p_worker_id) > 120 then
     raise exception 'Invalid worker identity';
   end if;
 
