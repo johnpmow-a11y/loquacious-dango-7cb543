@@ -14,7 +14,7 @@ This worker is the production bridge for a video-generation engine that runs on 
 1. The admin application creates scene jobs in the private Supabase queue.
 2. This worker claims a job with a lease and injects its positive and negative prompts into the saved ComfyUI API workflow.
 3. The worker submits the workflow to the owner's ComfyUI host.
-4. It downloads the generated video, rejects still images and silent output, normalizes it to H.264/yuv420p MP4 with AAC audio, fully decodes it, and uploads it to the private project bucket.
+4. It downloads the generated video. If it already has audio, it validates that track; if it is silent, it requires an ordered `dialogue` array in the queue job and runs the local Kokoro finalizer (configured through `DRAMA_TTS_PYTHON` when Kokoro uses a separate environment). It then normalizes the finished scene to H.264/yuv420p MP4 with AAC audio, fully decodes it, and uploads it to the private project bucket.
 5. The episode is not considered finished merely because individual scene jobs are ready. Editing, stitching, dialogue review, full playback, and publication remain separate steps.
 
 ## Required owner-controlled compute and model choice
@@ -182,7 +182,7 @@ Both limits are checked between jobs. A job already claimed is allowed to finish
 
 If queue access is later enabled, store `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY` only in Kaggle's private notebook Secrets and inject them into the process environment at runtime. Never put secrets in notebook cells, notebook output, datasets, GitHub, or generated media. The service-role key must never be printed. No secret is required for the preflight.
 
-Important current limitation: the starter Wan 2.1 T2V 1.3B workflow produces silent video. The current queue worker intentionally rejects silent output. Kokoro dialogue and a validated audio/video mux stage must be connected before this starter model can yield a queue-ready scene. This commit adds bounded session control and environment preflight; it does not yet provide a verified Kaggle ComfyUI install, a valid API workflow, or an actual rendered scene.
+Important current limitation: the starter Wan 2.1 T2V 1.3B workflow produces silent video. The worker now has a conditional dialogue hand-off: silent shots are only accepted when the claimed job includes a non-empty `dialogue` array, and local Kokoro synthesis plus the FFmpeg audio finalizer complete successfully. Jobs without dialogue still fail safely. The database queue/RPC must actually return that `dialogue` field, and Kokoro must be installed in the worker environment or configured through `DRAMA_TTS_PYTHON`. This code path has not yet been exercised on a real generated shot; no render is claimed.
 
 
 ## Kaggle quota planning
@@ -245,3 +245,17 @@ python services/drama-video-generator/finalize-dialogue-scene.py \\
 ```
 
 Omit `--layers` when no ambience/music/effects assets are ready. The command reports `lip_sync_applied: false` because this stage does not animate mouths; the separate MuseTalk step must be applied and reviewed where appropriate.
+
+
+### Silent-video to dialogue integration contract
+
+For a silent ComfyUI video job, the claimed row returned by `aam_claim_drama_generation_job` must include a JSON array named `dialogue`, for example:
+
+```json
+[
+  {"speaker": "Stanley", "text": "We need to find the original page."},
+  {"speaker": "Amara", "text": "Then we keep looking."}
+]
+```
+
+The worker writes this array to a temporary per-job manifest, invokes `finalize-dialogue-scene.py`, validates that the result contains both video and AAC audio, fully decodes it, and only then uploads it. Set `DRAMA_TTS_PYTHON` to the Python executable in the separate Kokoro environment if the worker's Python environment does not contain Kokoro. No dialogue means a silent shot is rejected. This bridge synthesizes speech but does not yet apply MuseTalk lip-sync or automatically create ambience, music, or effects.
