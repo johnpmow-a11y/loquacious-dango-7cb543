@@ -32,7 +32,7 @@ Official references:
 Required:
 - SUPABASE_URL: existing project URL.
 - SUPABASE_SERVICE_ROLE_KEY: server-only service key.
-- COMFYUI_URL: private URL of the owner's self-hosted ComfyUI API.
+- COMFYUI_URL: private URL of the owner's self-hosted ComfyUI API. Without this setting, the Render container deliberately runs only the converter/health service and does not claim generation jobs.
 - DRAMA_VIDEO_CONVERTER_SECRET: existing server-only converter ticket secret.
 
 Optional:
