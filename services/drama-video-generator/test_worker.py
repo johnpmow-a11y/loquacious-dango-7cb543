@@ -17,7 +17,8 @@ SPEC.loader.exec_module(worker)
 class WorkflowValidationTests(unittest.TestCase):
     def test_accepts_comfyui_api_format(self):
         worker.validate_api_workflow({
-            "12": {"class_type": "CLIPTextEncode", "inputs": {"text": "{{DRAMA_PROMPT}}"}}
+            "12": {"class_type": "CLIPTextEncode", "inputs": {"text": "{{DRAMA_PROMPT}}"}},
+            "75": {"class_type": "SaveVideo", "inputs": {"video": ["12", 0]}}
         })
 
     def test_rejects_unknown_provider_marker(self):
@@ -31,6 +32,12 @@ class WorkflowValidationTests(unittest.TestCase):
     def test_rejects_invalid_node_record(self):
         with self.assertRaisesRegex(RuntimeError, "invalid node records"):
             worker.validate_api_workflow({"12": {"inputs": {}}})
+
+    def test_rejects_workflow_without_video_saver(self):
+        with self.assertRaisesRegex(RuntimeError, "no recognized video-save node"):
+            worker.validate_api_workflow({
+                "12": {"class_type": "CLIPTextEncode", "inputs": {"text": "{{DRAMA_PROMPT}}"}}
+            })
 
     def test_injects_scene_prompts(self):
         source = {
