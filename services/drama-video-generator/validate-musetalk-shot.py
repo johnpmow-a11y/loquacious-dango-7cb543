@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
 import wave
 from pathlib import Path
 from typing import Any
@@ -26,6 +27,8 @@ def validate_manifest(manifest: dict[str, Any], audio_path: Path, video_duration
         raise ValueError(
             "MuseTalk input must be a single-speaker shot. Split multi-speaker dialogue into separate shots."
         )
+    if not math.isfinite(video_duration) or video_duration <= 0:
+        raise ValueError("Video duration must be finite and positive.")
     previous_end = 0.0
     for index, line in enumerate(lines, start=1):
         if not isinstance(line, dict):
@@ -35,6 +38,8 @@ def validate_manifest(manifest: dict[str, Any], audio_path: Path, video_duration
             end = float(line["end_seconds"])
         except (KeyError, TypeError, ValueError) as exc:
             raise ValueError(f"Dialogue timing line {index} needs numeric start_seconds and end_seconds.") from exc
+        if not math.isfinite(start) or not math.isfinite(end):
+            raise ValueError(f"Dialogue timing line {index} has non-finite timing.")
         if start < previous_end or end <= start:
             raise ValueError(f"Dialogue timing line {index} has overlapping or invalid timing.")
         previous_end = end
@@ -42,12 +47,14 @@ def validate_manifest(manifest: dict[str, Any], audio_path: Path, video_duration
         raise ValueError(f"Dialogue audio is missing: {audio_path}")
     with wave.open(str(audio_path), "rb") as wav:
         audio_duration = wav.getnframes() / float(wav.getframerate())
-    if audio_duration <= 0:
-        raise ValueError("Dialogue audio has no duration.")
+    if not math.isfinite(audio_duration) or audio_duration <= 0:
+        raise ValueError("Dialogue audio has no finite positive duration.")
+    if previous_end > audio_duration + 0.15:
+        raise ValueError("A dialogue timing line extends beyond the supplied WAV.")
     declared = float(manifest.get("duration_seconds") or 0)
     if declared <= 0 or abs(declared - audio_duration) > 0.15:
         raise ValueError("Timing manifest duration does not match the supplied WAV.")
-    if video_duration <= 0 or audio_duration > video_duration + 0.15:
+    if audio_duration > video_duration + 0.15:
         raise ValueError("Dialogue audio is longer than the shot; refusing to truncate or stretch it.")
     return {
         "speaker": next(iter(speakers)),
