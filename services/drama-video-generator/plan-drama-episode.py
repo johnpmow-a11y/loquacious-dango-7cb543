@@ -154,7 +154,7 @@ def main() -> None:
     parser.add_argument("--episode-id", required=True)
     parser.add_argument("--script", required=True, type=Path)
     parser.add_argument("--character-bible", required=True, type=Path)
-    parser.add_argument("--workflow", required=True, type=Path)
+    parser.add_argument("--workflow", type=Path, default=HERE / "wan21-t2v-1.3b-api.json")
     parser.add_argument("--output-dir", required=True, type=Path)
     parser.add_argument("--target-seconds", type=float, default=600.0)
     parser.add_argument("--tolerance-seconds", type=float, default=1.0)
