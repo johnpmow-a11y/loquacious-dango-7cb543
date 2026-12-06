@@ -50,6 +50,7 @@ export async function handler(event) {
     const episode = rows[0];
     if (!episode) throw new Error('Episode was not found.');
     if (episode.status === 'published') throw new Error('A published episode cannot be converted again.');
+    if (episode.status === 'publishing') throw new Error('This episode is already being converted.');
 
     await db(`aam_drama_episodes?id=eq.${episodeId}`, {
       method: 'PATCH',
