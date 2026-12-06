@@ -33,9 +33,14 @@ jobs:
             services/drama-video-generator/enqueue-drama-scene.py \
             services/drama-video-generator/enqueue-planned-scenes.py \
             services/drama-video-generator/plan-drama-episode.py \
+            services/drama-video-generator/validate-musetalk-shot.py \
+            services/drama-video-generator/run-musetalk-lipsync.py \
             services/drama-video-generator/mix-scene-audio.py \
             services/drama-video-generator/finalize-dialogue-scene.py \
             services/drama-video-generator/worker.py
+      - name: Run MuseTalk shot safety tests
+        run: |
+          python -m unittest discover -s services/drama-video-generator -p 'test_validate_musetalk_shot.py' -v
       - name: Run worker and queue payload tests
         run: |
           python -m unittest discover -s services/drama-video-generator -p 'test_*.py' -v
