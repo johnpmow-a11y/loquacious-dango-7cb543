@@ -17,15 +17,16 @@ This worker is the production bridge for a video-generation engine that runs on 
 4. It downloads the generated video, rejects still images and silent output, normalizes it to H.264/yuv420p MP4 with AAC audio, fully decodes it, and uploads it to the private project bucket.
 5. The episode is not considered finished merely because individual scene jobs are ready. Editing, stitching, dialogue review, full playback, and publication remain separate steps.
 
-## Required owner-controlled compute
+## Required owner-controlled compute and model choice
 
 The GPU host must run a compatible NVIDIA/CUDA stack, ComfyUI, the selected open-weight video model and its required custom nodes. It must expose the ComfyUI HTTP API privately to this worker. Set COMFYUI_URL to that host's API address. Do not expose ComfyUI or Supabase service credentials publicly.
 
-A practical model choice depends on available hardware. Lightricks' current LTX Desktop documentation recommends 24 GB or more of NVIDIA VRAM (32 GB recommended) for local generation and at least 100 GB free disk; Apple Silicon local generation requires a supported newer macOS version and substantial unified memory. Smaller open models may run with offloading, but will trade speed, resolution, or quality.
+The current LTX-2.5 ComfyUI guidance recommends a CUDA-compatible GPU with 32 GB or more of VRAM and at least 100 GB of free disk. It offers text-to-video and image-to-video workflows, and quantized model variants can reduce memory use on supported hardware. These are planning requirements, not proof that a particular workflow will fit or produce acceptable footage. The first model-specific test render must pass before production scenes are queued.
 
 Official references:
-- https://github.com/Lightricks/LTX-Desktop
-- https://docs.comfy.org/
+- LTX ComfyUI integration and hardware guidance: https://docs.ltx.io/open-source-model/integration-tools/comfy-ui/
+- LTX-2.5 ComfyUI nodes and workflows: https://github.com/Lightricks/ComfyUI-LTXVideo
+- ComfyUI documentation: https://docs.comfy.org/
 
 ## Environment
 
@@ -41,6 +42,8 @@ Optional:
 - DRAMA_WORKER_ID: stable worker identifier.
 - DRAMA_WORK_DIR: local scratch directory.
 - DRAMA_MAX_SOURCE_BYTES: maximum ComfyUI source download size before normalization; defaults to 512 MiB to protect worker scratch storage.
+- DRAMA_MIN_VRAM_MIB: override the default 32 GiB VRAM preflight threshold only when deliberately testing a smaller compatible model.
+- DRAMA_MIN_FREE_GIB: override the default 100 GiB scratch-disk threshold when deliberately testing a smaller workflow.
 
 ## Workflow contract
 
@@ -54,11 +57,9 @@ Each job must contain a ComfyUI API-format workflow object (node IDs mapped to c
 - A ten-minute episode requires many scenes plus dialogue/voice production and final editing. No episode is labelled complete until the final MP4 is rendered and played through.
 - This repository change does not deploy anything or generate footage by itself.
 
-
 ## GPU host preflight
 
-Run `bash services/drama-video-generator/host-preflight.sh` on the machine that will host ComfyUI. It checks for NVIDIA GPU memory (24 GiB default target), free scratch disk (100 GiB default target), FFmpeg tools, and a reachable ComfyUI API. Override the thresholds with DRAMA_MIN_VRAM_MIB and DRAMA_MIN_FREE_GIB when testing a smaller model. Passing preflight does not prove that a specific model or workflow will run; a real test render is still required. Do not queue production scenes until that test render has video and audio and passes full decoding.
-
+Run `bash services/drama-video-generator/host-preflight.sh` on the machine that will host ComfyUI. By default it checks for at least 32 GiB of NVIDIA VRAM, 100 GiB of free scratch disk, FFmpeg tools, and a reachable ComfyUI API. The thresholds can be overridden only for a deliberately selected smaller model. Passing preflight does not prove model/workflow compatibility; a real test render is still required. Do not queue production scenes until that test render has video and audio and passes full decoding.
 
 ## Install on an owner-controlled Ubuntu/NVIDIA machine
 
