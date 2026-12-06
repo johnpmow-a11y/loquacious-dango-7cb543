@@ -8,7 +8,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 
 const PORT = Number(process.env.PORT || 8080);
-const MAX_BYTES = 150 * 1024 * 1024;
+const MAX_BYTES = 100 * 1024 * 1024;
 let busy = false;
 
 function reply(res, status, body = '', extra = {}) {
