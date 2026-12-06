@@ -14,6 +14,22 @@ worker = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(worker)
 
 
+
+class ExpectedShotDurationTests(unittest.TestCase):
+    def test_accepts_duration_inside_tolerance(self):
+        worker.validate_expected_duration(7.6, 7.0)
+
+    def test_rejects_duration_outside_tolerance(self):
+        with self.assertRaisesRegex(RuntimeError, "does not match approved"):
+            worker.validate_expected_duration(8.0, 7.0)
+
+    def test_rejects_invalid_queued_target(self):
+        with self.assertRaisesRegex(RuntimeError, "between 1 and 30"):
+            worker.validate_expected_duration(5.0, 31)
+
+    def test_legacy_job_without_target_remains_supported(self):
+        worker.validate_expected_duration(5.0, None)
+
 class WorkflowValidationTests(unittest.TestCase):
     def test_accepts_comfyui_api_format(self):
         worker.validate_api_workflow({
