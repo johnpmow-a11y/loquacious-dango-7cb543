@@ -16,7 +16,9 @@
 - No scene has been generated, uploaded, or playback-verified by this worker.
 - The worker's media validation checks that an audio stream exists; it does not verify intelligible speech or lip synchronization. GIFs and still-image outputs are explicitly rejected. Before upload it now decodes the complete normalized video and audio streams with FFmpeg, so a valid-looking container with damaged frames or audio is rejected.
 - A ten-minute episode render has not been completed.
-- Added a GitHub Actions syntax-validation workflow for the Python worker and the three Netlify drama functions. Run #4 completed successfully on 2026-12-06: Python compilation and all three Node syntax checks passed.
+- GitHub Actions run #11 (2026-12-06, commit `4be80c5`) completed successfully: Python compilation, ComfyUI API-workflow validation, prompt-injection unit tests, and Netlify drama-function syntax checks all passed.
+- GitHub Actions run #64 (2026-12-06, commit `4be80c5`) completed successfully: the converter generated a synthetic MP4 with audio, inspected its streams, and fully decoded the video and audio. This is a technical integration test only; the test file was not saved as a drama scene and is not episode footage.
+- The worker now renews its database lease in a background heartbeat while downloading, transcoding, decoding and uploading media. It refuses to upload or mark a scene ready if that heartbeat reports that the lease was lost.
 
 ## Free compute reality
 
