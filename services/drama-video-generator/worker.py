@@ -214,10 +214,11 @@ def generate_public_ltx_scene(prompt: str, destination: Path) -> None:
     )
     # The public Space accepts 1–5 seconds. One second is the smallest test
     # request; xlarge ZeroGPU allocation still consumes twice its GPU duration.
-    # Its endpoint order is prompt, image, height, width, duration, seed, decoder,
+    # Use 9:16 portrait dimensions (896h x 512w), both divisible by 64.
+    # Endpoint order: prompt, image, height, width, duration, seed, decoder,
     # auto length, randomize seed, and prompt enhancement.
     result = client.predict(
-        prompt, None, 512, 512, 1.0, 42, "conv", False, False, False,
+        prompt, None, 896, 512, 1.0, 42, "conv", False, False, False,
         api_name="/run",
     )
     video_result = extract_gradio_video_path(result)
