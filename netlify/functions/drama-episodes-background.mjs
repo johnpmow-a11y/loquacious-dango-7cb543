@@ -65,7 +65,7 @@ export async function handler(event) {
         method: 'POST',
         headers: { Authorization: `Bearer ${ticket(sourcePath)}`, 'Content-Type': 'application/json' },
         body: '{}',
-        signal: AbortSignal.timeout(270000)
+        signal: AbortSignal.timeout(660000)
       });
       const result = await response.json().catch(() => ({}));
       if (!response.ok || !result.ok || !/^admin\/episodes\/[0-9a-f-]{36}\.mp4$/i.test(String(result.media_path || '')) || result.video_codec !== 'h264' || result.audio_codec !== 'aac' || !Number.isFinite(Number(result.size_bytes)) || Number(result.size_bytes) <= 0 || Number(result.size_bytes) > 100 * 1024 * 1024 || !Number(result.width) || !Number(result.height)) {
