@@ -78,7 +78,9 @@ export async function handler(event) {
       const sceneNumber = Number(body.scene_number);
       const prompt = String(body.prompt || '').trim();
       const negativePrompt = String(body.negative_prompt || '').trim();
-      const workflow = body.workflow;
+      const workflow = body.workflow || (body.provider === 'hf_ltx25_zerogpu'
+        ? { provider: 'hf_ltx25_zerogpu' }
+        : null);
       if (!UUID.test(episodeId) || !Number.isInteger(sceneNumber) || sceneNumber < 1 || sceneNumber > 500 ||
           prompt.length < 10 || prompt.length > 12000 || negativePrompt.length > 4000 ||
           !workflow || typeof workflow !== 'object' || Array.isArray(workflow) ||
