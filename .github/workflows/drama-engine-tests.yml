@@ -34,6 +34,7 @@ jobs:
             services/drama-video-generator/enqueue-planned-scenes.py \
             services/drama-video-generator/plan-drama-episode.py \
             services/drama-video-generator/validate-musetalk-shot.py \
+            services/drama-video-generator/validate-episode-runtime.py \
             services/drama-video-generator/run-musetalk-lipsync.py \
             services/drama-video-generator/mix-scene-audio.py \
             services/drama-video-generator/finalize-dialogue-scene.py \
