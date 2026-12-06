@@ -139,7 +139,7 @@ async function convert(req, res) {
       signal: AbortSignal.timeout(60000)
     });
     if (!upload.ok) throw new Error('Could not store the converted MP4 in the private Episode Library.');
-    await fetch(sourceUrl, { method: 'DELETE', headers, signal: AbortSignal.timeout(10000) }).catch(() => {});
+    // Keep the original staged upload as a recoverable source copy. Never delete user media here.
     return json(res, 200, {
       ok: true, media_path: outputPath, size_bytes: stat.size,
       video_codec: video.codec_name, audio_codec: audio?.codec_name || null,
