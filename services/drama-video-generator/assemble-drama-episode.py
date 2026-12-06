@@ -10,8 +10,10 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import subprocess
 import tempfile
+from datetime import date
 from pathlib import Path
 
 
@@ -80,8 +82,29 @@ def validate_scene_manifest(scenes: list, base: Path, target_seconds: float = 60
     return inputs, total_duration
 
 
+def validate_episode_metadata(manifest: dict) -> tuple[int, str, str]:
+    """Require durable episode numbering, title and planned release date."""
+    if not isinstance(manifest, dict):
+        raise RuntimeError("Episode manifest must be a JSON object.")
+    number = manifest.get("episode_number")
+    if isinstance(number, bool) or not isinstance(number, int) or number < 1:
+        raise RuntimeError("Episode manifest needs a positive integer episode_number.")
+    title = manifest.get("title")
+    if not isinstance(title, str) or not title.strip() or len(title.strip()) > 160:
+        raise RuntimeError("Episode manifest needs a non-empty title of at most 160 characters.")
+    release_date = manifest.get("release_date")
+    if not isinstance(release_date, str):
+        raise RuntimeError("Episode manifest needs an ISO release_date (YYYY-MM-DD).")
+    try:
+        parsed = date.fromisoformat(release_date)
+    except ValueError as exc:
+        raise RuntimeError("Episode release_date must use ISO format YYYY-MM-DD.") from exc
+    return number, title.strip(), parsed.isoformat()
+
+
 def assemble(manifest_path: Path, output: Path, target_seconds: float = 600.0, tolerance: float = 1.0) -> Path:
     manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    episode_number, episode_title, release_date = validate_episode_metadata(manifest)
     scenes = manifest.get("scenes")
     base = manifest_path.resolve().parent
     inputs, planned_duration = validate_scene_manifest(
@@ -119,6 +142,18 @@ def assemble(manifest_path: Path, output: Path, target_seconds: float = 600.0, t
             "ffmpeg", "-nostdin", "-y", "-f", "concat", "-safe", "0",
             "-i", str(concat_list), "-c", "copy", "-movflags", "+faststart", str(output),
         ], timeout=1800)
+        # Embed durable episode identity into the MP4 container metadata.
+        tagged = temp / "episode-tagged.mp4"
+        run([
+            "ffmpeg", "-nostdin", "-y", "-i", str(output), "-map", "0",
+            "-c", "copy",
+            "-metadata", f"title=Episode {episode_number:03d} — {episode_title}",
+            "-metadata", f"episode_number={episode_number}",
+            "-metadata", f"date={release_date}",
+            "-metadata", "description=The Last Bus Home",
+            "-movflags", "+faststart", str(tagged),
+        ], timeout=600)
+        os.replace(tagged, output)
 
     duration, video, audio = probe(output)
     if video.get("codec_name") != "h264" or audio.get("codec_name") != "aac":
@@ -131,7 +166,7 @@ def assemble(manifest_path: Path, output: Path, target_seconds: float = 600.0, t
             f"Final encoded episode is {duration:.2f}s; expected {target_seconds:.2f}s "
             f"within ±{tolerance:.2f}s."
         )
-    print(f"EPISODE_READY file={output} scenes={len(inputs)} duration_seconds={duration:.2f}")
+    print(f"EPISODE_READY episode={episode_number:03d} title={episode_title!r} release_date={release_date} file={output} scenes={len(inputs)} duration_seconds={duration:.2f}")
     return output
 
 
