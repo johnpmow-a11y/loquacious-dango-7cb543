@@ -39,6 +39,7 @@ class EpisodePlannerTests(unittest.TestCase):
         self.assertIn("seven-year-old Nigerian boy", jobs[0]["prompt"])
         self.assertEqual(jobs[0]["dialogue"][0]["speaker"], "Stanley")
         self.assertEqual(jobs[0]["dialogue"][0]["voice"], "am_michael")
+        self.assertEqual(jobs[0]["expected_duration_seconds"], 5.0)
 
     def test_rejects_scene_number_gaps(self):
         script = {"scenes": [dict(SCRIPT["scenes"][0], scene_number=2)]}
