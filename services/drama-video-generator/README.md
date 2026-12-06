@@ -57,3 +57,12 @@ Each job must contain a ComfyUI API-format workflow object (node IDs mapped to c
 ## GPU host preflight
 
 Run `bash services/drama-video-generator/host-preflight.sh` on the machine that will host ComfyUI. It checks for NVIDIA GPU memory (24 GiB default target), free scratch disk (100 GiB default target), FFmpeg tools, and a reachable ComfyUI API. Override the thresholds with DRAMA_MIN_VRAM_MIB and DRAMA_MIN_FREE_GIB when testing a smaller model. Passing preflight does not prove that a specific model or workflow will run; a real test render is still required. Do not queue production scenes until that test render has video and audio and passes full decoding.
+
+
+## Install on an owner-controlled Ubuntu/NVIDIA machine
+
+Run `bash services/drama-video-generator/install-self-hosted.sh` from this repository checkout. The script checks for NVIDIA GPU memory and free disk, installs the official ComfyUI source plus the worker's Python dependencies, and can start both services locally. ComfyUI binds to loopback only; it is not exposed to the public internet.
+
+The script deliberately does not download model weights or accept third-party API credentials. Add compatible model weights and custom nodes under the local ComfyUI installation, and prepare a ComfyUI API workflow with the prompt placeholders described above. A model-specific workflow test is required before real scenes can be generated.
+
+If the Supabase environment variables are absent, the script installs the software and exits without starting the queue worker. Keep the Supabase service-role key private; never commit it to GitHub or paste it into public chat.
