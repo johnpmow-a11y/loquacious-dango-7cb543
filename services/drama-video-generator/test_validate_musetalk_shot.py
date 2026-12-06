@@ -52,6 +52,22 @@ class MuseTalkShotGateTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "does not match"):
             validator.validate_manifest(manifest, self.audio, 1.2)
 
+    def test_rejects_non_finite_dialogue_timing(self):
+        manifest = self.manifest()
+        manifest["dialogue"][0]["end_seconds"] = float("nan")
+        with self.assertRaisesRegex(ValueError, "non-finite"):
+            validator.validate_manifest(manifest, self.audio, 1.2)
+
+    def test_rejects_dialogue_timing_beyond_wav(self):
+        manifest = self.manifest()
+        manifest["dialogue"][0]["end_seconds"] = 1.5
+        with self.assertRaisesRegex(ValueError, "extends beyond"):
+            validator.validate_manifest(manifest, self.audio, 2.0)
+
+    def test_rejects_non_finite_video_duration(self):
+        with self.assertRaisesRegex(ValueError, "finite and positive"):
+            validator.validate_manifest(self.manifest(), self.audio, float("inf"))
+
     def test_rejects_overlapping_dialogue_timing(self):
         manifest = self.manifest(("Stanley", "Stanley"))
         manifest["dialogue"][1]["start_seconds"] = 0.01
