@@ -90,7 +90,7 @@ export async function handler(event) {
 
     if (action === 'status') {
       const base = String(process.env.DRAMA_VIDEO_CONVERTER_URL || '').replace(/\/$/, '');
-      let engine = { reachable: false, generation_worker: 'not_configured', worker_heartbeat_age_seconds: null };
+      let engine = { reachable: false, generation_worker: 'not_configured', worker_heartbeat_age_seconds: null, comfyui_engine: 'not_configured' };
       if (base) {
         try {
           const response = await fetch(`${base}/_healthz`, { cache: 'no-store', signal: AbortSignal.timeout(5000) });
@@ -98,10 +98,11 @@ export async function handler(event) {
           engine = {
             reachable: response.ok && data.ok === true,
             generation_worker: String(data.generation_worker || 'unknown'),
-            worker_heartbeat_age_seconds: Number.isFinite(Number(data.worker_heartbeat_age_seconds)) ? Number(data.worker_heartbeat_age_seconds) : null
+            worker_heartbeat_age_seconds: Number.isFinite(Number(data.worker_heartbeat_age_seconds)) ? Number(data.worker_heartbeat_age_seconds) : null,
+            comfyui_engine: String(data.comfyui_engine || 'unknown')
           };
         } catch {
-          engine = { reachable: false, generation_worker: 'unreachable', worker_heartbeat_age_seconds: null };
+          engine = { reachable: false, generation_worker: 'unreachable', worker_heartbeat_age_seconds: null, comfyui_engine: 'unknown' };
         }
       }
       const jobs = await db('aam_drama_generation_jobs?select=id,episode_id,scene_number,status,attempt_count,max_attempts,last_error,created_at,updated_at&order=created_at.desc&limit=50');
