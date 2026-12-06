@@ -17,7 +17,7 @@ create table if not exists public.aam_drama_generation_jobs (
   attempt_count integer not null default 0 check (attempt_count >= 0),
   max_attempts integer not null default 3 check (max_attempts between 1 and 8),
   last_error text,
-  created_at timestamptz not null default now(),
+  created_at timestamptz not null default pg_catalog.now(),
   started_at timestamptz,
   finished_at timestamptz,
   updated_at timestamptz not null default now(),
@@ -38,12 +38,12 @@ create or replace function public.aam_claim_drama_generation_job(p_worker_id tex
 returns setof public.aam_drama_generation_jobs
 language plpgsql
 security definer
-set search_path = public
+set search_path = ''
 as $$
 declare
   v_job_id uuid;
 begin
-  if p_worker_id is null or length(trim(p_worker_id)) < 8 or length(p_worker_id) > 120 then
+  if p_worker_id is null or pg_catalog.length(pg_catalog.trim(p_worker_id)) < 8 or length(p_worker_id) > 120 then
     raise exception 'Invalid worker identity';
   end if;
 
@@ -84,3 +84,6 @@ revoke all on function public.aam_claim_drama_generation_job(text) from public, 
 grant execute on function public.aam_claim_drama_generation_job(text) to service_role;
 
 -- No client policies: this is an internal server/worker queue.
+
+-- Explicit Data API privileges for the trusted worker role only.
+grant select, insert, update on table public.aam_drama_generation_jobs to service_role;
