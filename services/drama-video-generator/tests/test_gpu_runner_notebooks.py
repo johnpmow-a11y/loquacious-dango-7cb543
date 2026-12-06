@@ -55,6 +55,7 @@ class GpuRunnerNotebookTests(unittest.TestCase):
         self.assertNotIn("RUN_SCENE_WORKER", source)
         self.assertNotIn("SUPABASE_SERVICE_ROLE_KEY", source)
         self.assertNotIn("aam_claim_drama_generation_job", source)
+        self.assertIn("files.download(str(muxed))", source)
 
 
 if __name__ == "__main__":
