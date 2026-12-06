@@ -95,7 +95,7 @@ Apply `supabase/migrations/202612060007_drama_episode_production_marking.sql` be
 
 The episode conversion background task moves production status to rendering and then quality_check (or failed). The admin episode endpoint now accepts `action: "approve"` only when the admin explicitly confirms both `quality_check_passed: true` and `visual_reviewed: true`; it records the review timestamps and approved state. The publish action refuses to publish unless that approval record exists, and changes production status to published only after the social post and episode update succeed. A planned release date never auto-publishes an episode.
 
-This backend guard is not a replacement for an admin-screen approval control. The admin interface must expose the two review confirmations and show the production status before operators can use the new approval workflow.
+This backend guard is not a replacement for an admin-screen approval control. The admin interface must expose the two review confirmations and show the production status before operators can use the new approval workflow. The assembly manifest must also contain `episode_number` (positive integer), `title`, `release_date` (`YYYY-MM-DD`) and the ordered `scenes` array. The final MP4 receives container metadata for `Episode NNN — title`, episode number, release date and series name; the assembler validates these fields before writing the deliverable.
 
 ## Environment
 
