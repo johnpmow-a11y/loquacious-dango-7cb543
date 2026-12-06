@@ -25,6 +25,23 @@ class SceneQueuePayloadTests(unittest.TestCase):
         self.assertEqual(payload["dialogue"][0]["speaker"], "Stanley")
         self.assertIn("{{DRAMA_PROMPT}}", payload["workflow"]["1"]["inputs"]["text"])
 
+
+    def test_carries_approved_shot_duration(self):
+        payload = module.build_payload(
+            "00000000-0000-4000-8000-000000000001", 1,
+            "Stanley enters the small market and looks around.", "",
+            VALID_WORKFLOW, VALID_DIALOGUE, 7.5,
+        )
+        self.assertEqual(payload["expected_duration_seconds"], 7.5)
+
+    def test_rejects_invalid_shot_duration(self):
+        with self.assertRaisesRegex(ValueError, "between 1 and 30"):
+            module.build_payload(
+                "00000000-0000-4000-8000-000000000001", 1,
+                "Stanley enters the small market and looks around.", "",
+                VALID_WORKFLOW, VALID_DIALOGUE, 31,
+            )
+
     def test_rejects_invalid_episode_id(self):
         with self.assertRaisesRegex(ValueError, "episode_id"):
             module.build_payload("not-a-uuid", 1, "A sufficiently long scene prompt.", "", VALID_WORKFLOW, VALID_DIALOGUE)
