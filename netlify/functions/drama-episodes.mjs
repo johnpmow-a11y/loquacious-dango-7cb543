@@ -94,10 +94,24 @@ export async function handler(event) {
           !title || title.length > 160 || synopsis.length > 3000 || !Number.isFinite(Date.parse(releaseAt))) {
         return json(400, { error: 'Enter a valid episode number, title, synopsis and release date.' });
       }
+      const latest = await db('aam_drama_episodes?select=episode_number&order=episode_number.desc&limit=1');
+      const expectedNumber = latest.length ? Number(latest[0].episode_number) + 1 : 1;
+      if (episodeNumber !== expectedNumber) {
+        return json(409, {
+          error: `Episodes must be created in order. The next available number is Episode ${String(expectedNumber).padStart(3, '0')}.`
+        });
+      }
       const rows = await db('aam_drama_episodes', {
         method: 'POST',
         headers: { Prefer: 'return=representation' },
-        body: JSON.stringify([{ episode_number: episodeNumber, title, synopsis, release_at: new Date(releaseAt).toISOString(), status: 'draft' }])
+        body: JSON.stringify([{
+          episode_number: episodeNumber,
+          title,
+          synopsis,
+          release_at: new Date(releaseAt).toISOString(),
+          status: 'draft',
+          production_status: 'queued'
+        }])
       });
       return json(200, { ok: true, episode: rows[0] });
     }
