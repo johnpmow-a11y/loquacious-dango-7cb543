@@ -34,8 +34,8 @@ class GpuRunnerNotebookTests(unittest.TestCase):
                     for cell in notebook["cells"]
                     if cell.get("cell_type") == "code"
                 )
-                scene = re.search(r"'scene_id'\\s*:\\s*'([^']+)'", source)
-                output = re.search(r"muxed\\s*=\\s*mux_dir\\s*/\\s*'([^']+)'", source)
+                scene = re.search(r"'scene_id'\s*:\s*'([^']+)'", source)
+                output = re.search(r"muxed\s*=\s*mux_dir\s*/\s*'([^']+)'", source)
                 self.assertIsNotNone(scene)
                 self.assertIsNotNone(output)
                 self.assertEqual(output.group(1), f"{scene.group(1)}-final.mp4")
