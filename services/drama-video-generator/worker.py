@@ -193,12 +193,23 @@ def download_comfy_output(item: dict, destination: Path) -> None:
         "subfolder": item.get("subfolder", ""),
         "type": item.get("type", "output"),
     }
+    # Bound temporary source downloads so a malformed workflow cannot fill the
+    # GPU host disk before the final 100 MB storage check is reached.
+    max_source_bytes = max(10 * 1024 * 1024, int(os.environ.get("DRAMA_MAX_SOURCE_BYTES", str(512 * 1024 * 1024))))
+    downloaded = 0
     with requests.get(f"{COMFYUI_URL}/view", params=params, stream=True, timeout=180) as response:
         response.raise_for_status()
+        declared_size = response.headers.get("Content-Length")
+        if declared_size and int(declared_size) > max_source_bytes:
+            raise RuntimeError("Generated source exceeds the configured temporary-download size limit.")
         with destination.open("wb") as target:
             for chunk in response.iter_content(1024 * 1024):
-                if chunk:
-                    target.write(chunk)
+                if not chunk:
+                    continue
+                downloaded += len(chunk)
+                if downloaded > max_source_bytes:
+                    raise RuntimeError("Generated source exceeded the configured temporary-download size limit.")
+                target.write(chunk)
     if not destination.exists() or destination.stat().st_size < 1024:
         raise RuntimeError("Generated output is empty.")
 
