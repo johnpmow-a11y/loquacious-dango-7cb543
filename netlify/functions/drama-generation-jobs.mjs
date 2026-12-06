@@ -28,6 +28,36 @@ async function db(path, options = {}) {
   if (!response.ok) throw new Error(data?.message || data?.details || 'Drama generation database request failed.');
   return data;
 }
+function validateWorkflow(workflow) {
+  if (!workflow || typeof workflow !== 'object' || Array.isArray(workflow) || !Object.keys(workflow).length) {
+    return 'A ComfyUI API workflow is required.';
+  }
+  if (Array.isArray(workflow.nodes)) {
+    return 'This is a ComfyUI canvas export. Use the API-format workflow instead.';
+  }
+  const entries = Object.entries(workflow);
+  if (entries.length > 2000) return 'The workflow contains too many nodes.';
+  for (const [nodeId, node] of entries) {
+    if (!node || typeof node !== 'object' || typeof node.class_type !== 'string' ||
+        !node.class_type || !node.inputs || typeof node.inputs !== 'object' || Array.isArray(node.inputs)) {
+      return `Workflow node ${nodeId} is not a valid ComfyUI API node.`;
+    }
+  }
+  let hasPrompt = false;
+  const scan = value => {
+    if (typeof value === 'string') {
+      if (value.includes('{{DRAMA_PROMPT}}')) hasPrompt = true;
+    } else if (Array.isArray(value)) {
+      value.forEach(scan);
+    } else if (value && typeof value === 'object') {
+      Object.values(value).forEach(scan);
+    }
+  };
+  scan(workflow);
+  if (!hasPrompt) return 'The workflow must contain the {{DRAMA_PROMPT}} placeholder in its positive text prompt.';
+  return null;
+}
+
 async function requireAdmin(token) {
   if (!UUID.test(token)) return false;
   const rows = await db(`admin_sessions?select=token&token=eq.${encodeURIComponent(token)}&expires_at=gt.${encodeURIComponent(new Date().toISOString())}&limit=1`);
@@ -54,6 +84,8 @@ export async function handler(event) {
           JSON.stringify(workflow).length > 1_000_000) {
         return json(400, { error: 'Provide a valid episode, scene number, detailed prompt and ComfyUI API workflow (maximum 1 MB).' });
       }
+      const workflowError = validateWorkflow(workflow);
+      if (workflowError) return json(400, { error: workflowError });
       const episodes = await db(`aam_drama_episodes?select=id,status&id=eq.${episodeId}&limit=1`);
       if (!episodes[0]) return json(404, { error: 'Episode was not found.' });
       if (episodes[0].status === 'published') return json(409, { error: 'Published episodes cannot accept new generated scenes.' });
