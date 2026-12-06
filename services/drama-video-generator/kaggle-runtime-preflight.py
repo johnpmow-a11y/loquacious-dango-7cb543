@@ -32,7 +32,7 @@ def gib_free(path: Path) -> float:
 
 def main() -> int:
     report: dict[str, object] = {
-        "runtime": "kaggle" if Path("/kaggle").exists() else "not-detected",
+        "runtime": ("kaggle" if Path("/kaggle").exists() else "colab" if Path("/content").exists() and ("COLAB_RELEASE_TAG" in __import__("os").environ or "google.colab" in sys.modules) else "other"),
         "python": sys.version.split()[0],
         "checks": {},
         "safe_to_install": False,
@@ -83,7 +83,7 @@ def main() -> int:
         "ffprobe": ffprobe_version.splitlines()[0] if ffprobe_version else None,
     }
 
-    candidates = [Path("/kaggle/temp"), Path("/tmp")]
+    candidates = [Path("/kaggle/temp"), Path("/content"), Path("/tmp")]
     scratch = next((path for path in candidates if path.exists()), Path("/tmp"))
     try:
         free_gib = round(gib_free(scratch), 2)
