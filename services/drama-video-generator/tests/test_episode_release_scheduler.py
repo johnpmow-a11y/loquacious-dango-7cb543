@@ -6,6 +6,7 @@ Run from the repository root:
 """
 from datetime import date
 import importlib.util
+import sys
 from pathlib import Path
 import unittest
 
@@ -13,6 +14,7 @@ MODULE_PATH = Path(__file__).resolve().parents[1] / "episode-release-scheduler.p
 SPEC = importlib.util.spec_from_file_location("episode_release_scheduler", MODULE_PATH)
 scheduler = importlib.util.module_from_spec(SPEC)
 assert SPEC and SPEC.loader
+sys.modules[SPEC.name] = scheduler
 SPEC.loader.exec_module(scheduler)
 
 
