@@ -303,3 +303,57 @@ episode screenplay, generate video, publish an episode, or guarantee GPU
 availability. The episode-to-scene planner must supply the approved script,
 character continuity prompt, workflow, and episode UUID before bulk scheduling
 can safely be enabled.
+
+## Approved episode screenplay to scene plan
+
+`plan-drama-episode.py` converts an already approved episode script into
+one validated queue-payload JSON file per scene. It does not write dialogue,
+invent plot events, or contact Supabase. This separation is intentional: the
+episode screenplay and character bible must be reviewed before GPU time is
+used.
+
+The script input contains an `episode_number` and ordered `scenes`. Each
+scene requires a contiguous `scene_number`, `location`, `action`,
+`characters`, and non-empty ordered `dialogue` array. Each named character
+must have an approved `appearance` entry in the character bible. Optional
+fields include `time_of_day`, `continuity_notes`, and `negative_prompt`.
+The character bible can also define a series-wide `visual_style`.
+
+Example scene shape:
+
+```json
+{
+  "episode_number": 106,
+  "scenes": [
+    {
+      "scene_number": 1,
+      "location": "A modest family home in the village",
+      "action": "Stanley listens quietly as Amara speaks to him.",
+      "characters": ["Stanley", "Amara"],
+      "time_of_day": "Early morning",
+      "continuity_notes": "Continue directly from the approved preceding scene.",
+      "dialogue": [
+        {"speaker": "Stanley", "text": "I am listening."},
+        {"speaker": "Amara", "text": "Then let me explain."}
+      ]
+    }
+  ]
+}
+```
+
+Run the planner:
+
+```bash
+python services/drama-video-generator/plan-drama-episode.py \
+  --episode-id EXISTING_EPISODE_UUID \
+  --script episode-106-approved.json \
+  --character-bible character-bible.json \
+  --workflow tested-comfyui-api-workflow.json \
+  --output-dir planned/episode-106
+```
+
+The planner refuses gaps, duplicate scene numbers, unknown characters,
+missing dialogue, and invalid workflow payloads. It writes job JSON files
+without overwriting existing files. The output is a plan, not proof that a
+GPU is available or that a scene has rendered. Queue insertion remains a
+separate explicit operation using the validated queue helper.
