@@ -117,6 +117,13 @@ def validate_api_workflow(workflow: dict) -> None:
             "ComfyUI API workflow contains invalid node records: "
             + ", ".join(invalid[:8])
         )
+    video_savers = {"SaveVideo", "VHS_VideoCombine", "LTXVSaveVideo"}
+    if not any(node.get("class_type") in video_savers for node in workflow.values()):
+        raise RuntimeError(
+            "ComfyUI API workflow has no recognized video-save node "
+            "(expected SaveVideo, VHS_VideoCombine, or LTXVSaveVideo). "
+            "A still-image-only workflow cannot produce a drama scene."
+        )
 
 
 def apply_scene_prompts(workflow: dict, prompt: str, negative_prompt: str) -> dict:
