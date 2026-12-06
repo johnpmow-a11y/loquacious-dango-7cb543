@@ -122,6 +122,10 @@ def validate_api_workflow(workflow: dict) -> None:
 def apply_scene_prompts(workflow: dict, prompt: str, negative_prompt: str) -> dict:
     """Inject per-scene prompt text into explicit workflow placeholders."""
     import copy
+    if not isinstance(prompt, str) or not prompt.strip():
+        raise RuntimeError(
+            "The scene has an empty positive prompt. Generation was stopped before it could waste GPU time."
+        )
     result = copy.deepcopy(workflow)
     positive_token = "{{DRAMA_PROMPT}}"
     negative_token = "{{DRAMA_NEGATIVE_PROMPT}}"
