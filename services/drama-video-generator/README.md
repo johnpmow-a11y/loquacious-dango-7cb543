@@ -36,7 +36,7 @@ python worker.py
 
 ## Workflow contract
 
-Each queued row must contain a valid **ComfyUI API-format workflow object** in its `workflow` column. It must produce a video file with an audio stream. The worker does not accept a still image or silent clip as completed drama footage.
+Each queued row must contain a valid **ComfyUI API-format workflow object** in its `workflow` column (the object keyed by node ID with `class_type` and `inputs` on each node). A normal ComfyUI canvas export containing a top-level `nodes` array is not accepted; the worker now detects and rejects that format before submission. The workflow must produce a video file with an audio stream. The worker does not accept a still image or silent clip as completed drama footage.
 
 Use a workflow/model that supports synchronized audio-video generation if dialogue and sound are expected in the same pass. The worker validates the presence of an audio stream, but that technical check alone does not prove that dialogue is intelligible, lip-sync is correct, or the scene is artistically acceptable. Human playback review remains required before an episode can be marked production-complete.
 
