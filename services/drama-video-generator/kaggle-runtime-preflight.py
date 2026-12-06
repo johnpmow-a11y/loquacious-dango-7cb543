@@ -13,8 +13,8 @@ import sys
 from pathlib import Path
 
 
-MIN_VRAM_MIB = 8 * 1024
-MIN_SCRATCH_GIB = 12
+MIN_VRAM_MIB = 12 * 1024
+MIN_SCRATCH_GIB = 20
 
 
 def run(command: list[str]) -> tuple[int, str]:
