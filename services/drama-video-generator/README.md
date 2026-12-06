@@ -65,6 +65,30 @@ Official references:
 - LTX-2.5 ComfyUI nodes and workflows: https://github.com/Lightricks/ComfyUI-LTXVideo
 - ComfyUI documentation: https://docs.comfy.org/
 
+
+## Local dialogue lip-sync (MuseTalk 1.5)
+
+The optional adapter `run-musetalk-lipsync.py` calls the upstream MuseTalk 1.5 inference CLI against an already-generated video shot and a Kokoro dialogue WAV. MuseTalk modifies the visible face region using the audio; it does not generate the actor, body movement, scene, or original dialogue.
+
+Install the official MuseTalk repository and its dependencies in a separate Python 3.10/CUDA 11.7-compatible environment on the GPU host, following the upstream instructions. Download the MuseTalk 1.5 model assets and their supporting models into that checkout. Do not run the MuseTalk installer inside the ComfyUI/Kokoro environments: their Python/CUDA dependency sets are different. The upstream project recommends 25 fps input; its README reports 30+ fps on a Tesla V100 for its realtime path and a tested 4 GB RTX 3050 Ti laptop configuration for an 8-second fp16 demo, but those figures are not a guarantee for every shot or setup.
+
+Example (run inside the MuseTalk Python environment):
+
+```bash
+python services/drama-video-generator/run-musetalk-lipsync.py \\
+  --musetalk-root /opt/MuseTalk \\
+  --python /opt/musetalk-venv/bin/python \\
+  --video /path/to/generated-shot.mp4 \\
+  --audio /path/to/scene-dialogue.wav \\
+  --unet-model /opt/MuseTalk/models/musetalkV15/unet.pth \\
+  --unet-config /opt/MuseTalk/models/musetalkV15/musetalk.json \\
+  --output-dir /path/to/lipsync-output
+```
+
+The adapter writes a one-task YAML config, invokes MuseTalk's official `scripts.inference` module, locates the newly generated MP4, and checks for both audio/video streams plus a complete FFmpeg decode. It fails if inference produces no new playable MP4. A successful technical check is not a visual quality score: inspect mouth movement, identity preservation, face framing and timing before approving a scene. MuseTalk documents known limitations including 256×256 face-region processing, some identity-detail loss and frame-to-frame jitter. Other bundled model components retain their own licenses; review those before commercial use.
+
+Official project and installation instructions: https://github.com/TMElyralab/MuseTalk
+
 ## Environment
 
 Required:
