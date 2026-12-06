@@ -14,12 +14,15 @@
 - No GPU worker is running. The worker process is committed but requires a running ComfyUI instance on a GPU host.
 - No ComfyUI model/workflow has been installed or configured. The admin queue endpoint is committed; it accepts a ComfyUI API-format workflow for each scene.
 - No scene has been generated, uploaded, or playback-verified by this worker.
-- The worker's media validation checks that an audio stream exists; it does not verify intelligible speech or lip synchronization.
+- The worker's media validation checks that an audio stream exists; it does not verify intelligible speech or lip synchronization. GIFs and still-image outputs are explicitly rejected.
 - A ten-minute episode render has not been completed.
+- Added a GitHub Actions syntax-validation workflow for the Python worker and the three Netlify drama functions. The workflow is committed but its run has not yet been observed.
 
 ## Free compute reality
 
-The code is designed to use an open-source model through a GPU runtime controlled by the project owner. Free notebook GPUs are temporary and quota-limited. They may be insufficient for large video models. This design avoids paid inference APIs, but cannot promise unlimited free compute.
+The code is designed to use an open-source model through a GPU runtime controlled by the project owner. Free notebook GPUs are temporary and quota-limited. Kaggle's published notebook documentation describes free P100 GPU sessions, limited availability, 12-hour execution sessions and 20 GB saved working storage. LTX-2.5's official ComfyUI guide recommends a CUDA GPU with 32 GB+ VRAM and 100 GB+ disk; its lower-VRAM INT8 files do not remove the need for a substantial GPU. Therefore a standard free Kaggle P100 is not a verified compatible host for this production model. This design avoids paid inference APIs, but cannot promise unlimited free compute.
+
+The current assistant execution environment was checked: FFmpeg is installed, but no NVIDIA GPU (`nvidia-smi` is unavailable). It can inspect and change the code, but cannot run ComfyUI or generate realistic actor footage here. No external GPU account can be created or activated on the user's behalf.
 
 ## Safety
 
