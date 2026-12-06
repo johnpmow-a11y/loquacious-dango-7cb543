@@ -128,7 +128,7 @@ export async function handler(event) {
         }
       }
       const [jobs, controls] = await Promise.all([
-        db('aam_drama_generation_jobs?select=id,episode_id,scene_number,scene_label,status,attempt_count,max_attempts,last_error,created_at,updated_at&order=created_at.desc&limit=50'),
+        db('aam_drama_generation_jobs?select=id,episode_id,scene_number,scene_label,status,lip_sync_status,attempt_count,max_attempts,last_error,created_at,updated_at&order=created_at.desc&limit=50'),
         db('aam_drama_engine_control?select=is_paused,pause_reason,updated_at&id=eq.1&limit=1')
       ]);
       if (!controls?.length) throw new Error('Drama engine control row is missing. Apply the pause/resume database migration first.');
