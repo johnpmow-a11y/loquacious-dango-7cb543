@@ -1,0 +1,58 @@
+# Remote compute decision for The Last Bus Home
+
+Checked against provider documentation on 2026-12-06.
+
+## Decision
+
+For a strict no-payment experiment, test Kaggle Notebooks before Lightning AI. Do not treat either service as a permanent, privately owned GPU.
+
+Why Kaggle is the safer first experiment:
+- Kaggle's official notebook documentation says a free NVIDIA Tesla P100 can be selected, and also documents a T4 x2 option.
+- Officially documented notebook session limit: up to 12 hours for CPU/GPU, with 9 hours for TPU.
+- Officially documented saved working disk: 20 GB; scratch space does not persist after the session.
+- Free GPU availability is limited and may queue. A GPU can be unavailable when a session starts.
+- The official docs describe interactive notebook sessions, not an always-on production worker. Therefore use it only as a temporary batch-render/test host, not as the permanent queue server.
+
+Official source: https://www.kaggle.com/docs/notebooks
+
+## Why Lightning AI is not the default yet
+
+Lightning's Studio page advertises up to 80 free GPU hours after phone verification for eligible users, but also says service is not available in every country. Its billing FAQ says GPU machines are billed unless covered by promotional credits, and that promotional grants/eligibility can change. The same documentation explains that storage beyond the first 10 GB is billed. Therefore the advertised allowance is not a guarantee of 80 free hours for this user, and launching a GPU Studio without confirming the account's exact free credit coverage could incur charges.
+
+Official sources:
+- https://platform.lightning.ai/studio
+- https://lightning.ai/docs/platform/overview/faq/billing
+
+Lightning may become the better option only if the account itself explicitly shows a usable free GPU grant, the user's country is supported, and the selected machine plus storage are fully covered without a payment method or charge.
+
+## Other candidates considered
+
+- Hugging Face ZeroGPU: shared accelerator, but free daily quota is too small for sustained episode production. Paid dedicated GPU options are hourly.
+  Official pricing: https://huggingface.co/pricing
+- Runpod: suitable for a controlled dedicated GPU host and persistent ComfyUI workflow, but its GPU Pods are paid hourly. Not suitable for a no-money requirement.
+  Official pricing: https://www.runpod.io/pricing
+- Google Colab: GPU availability and usage limits are dynamic and not guaranteed on the free tier; not selected as the dependable production host.
+  Official FAQ: https://research.google.com/colaboratory/faq.html
+
+## Engineering changes required before a Kaggle test
+
+The current production installer is designed for an owner-controlled Linux GPU machine with at least 100 GiB free disk, Python 3.13, and a CUDA 13.0 PyTorch install. Kaggle's notebook runtime has a different preinstalled environment, a 20 GB saved working area, ephemeral scratch storage, and a maximum 12-hour session. Do not run the existing installer unchanged in Kaggle.
+
+A safe Kaggle adapter must:
+1. Check that the actual allocated GPU is NVIDIA and inspect VRAM using `nvidia-smi`.
+2. Check free disk before downloading any model; never assume Kaggle's scratch is persistent.
+3. Reuse compatible preinstalled PyTorch/CUDA rather than blindly replacing Kaggle's torch stack.
+4. Install only the minimal ComfyUI and worker dependencies needed for the selected workflow.
+5. Keep all credentials in Kaggle Secrets, never notebook source or Git.
+6. Pull jobs in bounded batches; never assume an always-on worker or public inbound ComfyUI endpoint.
+7. Upload completed media directly to the existing private Supabase bucket, with strict size limits; do not save secrets or private footage in public Kaggle datasets/notebook outputs.
+8. Stop when the session quota is near its limit, preserve queue leases, and mark interrupted jobs retryable.
+9. Require an actual video+audio render and full decode before marking a scene ready.
+
+## No-charge safety rule
+
+Never attach a payment method, buy credits, enable a paid accelerator, or launch a paid machine for this project. If a provider's dashboard does not clearly show that the chosen GPU and storage are covered by a free grant, do not start it.
+
+## Reality check
+
+Kaggle is the best currently documented no-card option for an initial GPU experiment, not a permanent personal GPU and not a promise of full 10-minute episodes. A ten-minute episode needs many successful scene renders, voice/dialogue, lip-sync, editing, and full playback. No completed scene or episode is claimed by this decision document.
