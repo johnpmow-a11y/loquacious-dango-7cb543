@@ -613,14 +613,30 @@ async function adminDramaPanel(){
   window.aamDramaPlaybackVerified=new Set();
   document.querySelectorAll('video[data-drama-episode]').forEach(video=>{
    const id=video.dataset.dramaEpisode, state=document.getElementById('dramaPlaybackState-'+id), publish=document.getElementById('dramaPublish-'+id);
-   let started=false;
-   video.addEventListener('playing',()=>{started=true;if(state)state.textContent='Playback in progress. Let the entire episode finish.';});
-   video.addEventListener('ended',()=>{
-    const complete=started&&Number.isFinite(video.duration)&&video.duration>0&&video.currentTime>=video.duration-1.5&&!video.error;
-    if(complete){window.aamDramaPlaybackVerified.add(id);if(state)state.textContent='Complete playback confirmed on this device. You can publish this episode.';if(publish)publish.style.display='';}
-    else if(state)state.textContent='Playback was not completed. Replay the video from the beginning.';
+   let started=false, lastTime=0, playedSeconds=0, seeking=false, failed=false;
+   const fail=message=>{failed=true;window.aamDramaPlaybackVerified.delete(id);if(publish)publish.style.display='none';if(state)state.textContent=message;};
+   video.addEventListener('playing',()=>{
+    if(video.muted||video.volume===0){fail('Sound is muted. Turn sound on and replay the episode before publishing.');return;}
+    started=true;lastTime=video.currentTime;
+    if(state)state.textContent='Picture and sound playback in progress. Let the entire episode finish without skipping.';
    });
-   video.addEventListener('error',()=>{if(state)state.textContent='The video could not play. Do not publish it until playback works.';});
+   video.addEventListener('timeupdate',()=>{
+    if(!started||seeking||failed||video.paused)return;
+    const now=video.currentTime, delta=now-lastTime;
+    if(delta>0&&delta<=2.5)playedSeconds+=delta;
+    else if(delta>2.5)fail('A playback gap or skip was detected. Replay the episode from the beginning.');
+    lastTime=now;
+   });
+   video.addEventListener('seeking',()=>{seeking=true;});
+   video.addEventListener('seeked',()=>{seeking=false;if(started)fail('Seeking was detected. Replay the complete episode from the beginning.');});
+   video.addEventListener('volumechange',()=>{if(video.muted||video.volume===0)fail('Sound was muted during verification. Replay with sound enabled.');});
+   video.addEventListener('ended',()=>{
+    const duration=Number(video.duration);
+    const complete=started&&!failed&&!video.error&&!video.muted&&video.volume>0&&Number.isFinite(duration)&&duration>0&&video.currentTime>=duration-1.5&&playedSeconds>=Math.max(0,duration-3);
+    if(complete){window.aamDramaPlaybackVerified.add(id);if(state)state.textContent='Complete picture-and-sound playback confirmed on this device. You can publish this episode.';if(publish)publish.style.display='';}
+    else fail('Full playback with sound was not confirmed. Replay the episode from the beginning without skipping.');
+   });
+   video.addEventListener('error',()=>fail('The video could not play. Do not publish it until playback works.'));
   });
  }catch(e){toast(e.message||'Could not load Episode Library.');}
 }
