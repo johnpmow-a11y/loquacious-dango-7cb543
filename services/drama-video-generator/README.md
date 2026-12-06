@@ -104,6 +104,9 @@ Optional:
 - DRAMA_WORK_DIR: local scratch directory.
 - DRAMA_MAX_SOURCE_BYTES: maximum ComfyUI source download size before normalization; defaults to 512 MiB to protect worker scratch storage.
 - DRAMA_TTS_PYTHON: optional Python executable for the local Kokoro environment when it is separate from the worker environment; defaults to the worker's Python.
+- DRAMA_MUSETALK_ROOT, DRAMA_MUSETALK_UNET_MODEL, DRAMA_MUSETALK_UNET_CONFIG: set all three to enable the worker's local MuseTalk lip-sync stage. If any is absent, the scene remains explicitly logged as `LIP_SYNC_STATUS=not_configured`; it is not represented as lip-synced.
+- DRAMA_MUSETALK_PYTHON: optional Python executable for the separate MuseTalk environment; defaults to the worker Python.
+- DRAMA_MUSETALK_TIMEOUT_SECONDS: MuseTalk inference timeout, defaults to 3600 seconds.
 - DRAMA_MIN_VRAM_MIB: override the default 32 GiB VRAM preflight threshold only when deliberately testing a smaller compatible model.
 - DRAMA_MIN_FREE_GIB: override the default 100 GiB scratch-disk threshold when deliberately testing a smaller workflow.
 
@@ -259,7 +262,7 @@ For a silent ComfyUI video job, the claimed row returned by `aam_claim_drama_gen
 ]
 ```
 
-The worker writes this array to a temporary per-job manifest, invokes `finalize-dialogue-scene.py`, validates that the result contains both video and AAC audio, fully decodes it, and only then uploads it. Set `DRAMA_TTS_PYTHON` to the Python executable in the separate Kokoro environment if the worker's Python environment does not contain Kokoro. No dialogue means a silent shot is rejected. This bridge synthesizes speech but does not yet apply MuseTalk lip-sync or automatically create ambience, music, or effects.
+The worker writes this array to a temporary per-job manifest, invokes `finalize-dialogue-scene.py`, validates that the result contains both video and AAC audio, fully decodes it, and only then uploads it. Set `DRAMA_TTS_PYTHON` to the Python executable in the separate Kokoro environment if the worker's Python environment does not contain Kokoro. No dialogue means a silent shot is rejected. This bridge synthesizes speech and can now invoke the separate MuseTalk adapter automatically when all three private MuseTalk model settings are configured. If they are absent, the worker logs `LIP_SYNC_STATUS=not_configured`; it does not claim lip-sync. The optional adapter validates the single-speaker timing manifest and fully decodes its output. It still does not automatically create ambience, music, or effects.
 
 ## Queueing an episode scene with dialogue
 
