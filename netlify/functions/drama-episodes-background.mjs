@@ -46,7 +46,7 @@ export async function handler(event) {
     if (!UUID.test(episodeId) || !/^admin\/episode-staging\/[0-9a-f-]{36}\.(?:webm|mp4|mov)$/i.test(sourcePath) || sourcePath.includes('..')) {
       throw new Error('Invalid episode conversion request.');
     }
-    const rows = await db(`aam_drama_episodes?select=id,status& id=eq.${episodeId}&limit=1`.replace('& id=', '&id='));
+    const rows = await db(`aam_drama_episodes?select=id,status&id=eq.${episodeId}&limit=1`);
     const episode = rows[0];
     if (!episode) throw new Error('Episode was not found.');
     if (episode.status === 'published') throw new Error('A published episode cannot be converted again.');
