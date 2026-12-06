@@ -130,10 +130,38 @@ export async function handler(event) {
 
     if (action === 'convert') return json(409, { error: 'Start conversion through the background episode task.' });
 
+    if (action === 'approve') {
+      if (episode.status !== 'ready' || !episode.media_path) {
+        return json(409, { error: 'The complete converted episode must exist before approval.' });
+      }
+      if (body.quality_check_passed !== true || body.visual_reviewed !== true) {
+        return json(409, { error: 'Approval requires both a passed full-media quality check and an explicit visual review.' });
+      }
+      if (episode.production_status === 'published') {
+        return json(409, { error: 'A published episode cannot be re-approved.' });
+      }
+      const now = new Date().toISOString();
+      const updated = await db(`aam_drama_episodes?id=eq.${episodeId}`, {
+        method: 'PATCH',
+        headers: { Prefer: 'return=representation' },
+        body: JSON.stringify({
+          production_status: 'approved',
+          quality_check_passed_at: now,
+          visual_reviewed_at: now,
+          approved_at: now,
+          updated_at: now
+        })
+      });
+      return json(200, { ok: true, episode: updated[0] });
+    }
+
     if (action === 'publish') {
       if (body.playback_verified !== true) return json(409, { error: 'Play the complete episode in the preview before publishing it.' });
       if (episode.status !== 'ready' || !episode.media_path) {
         return json(409, { error: 'Convert this episode successfully before publishing it.' });
+      }
+      if (episode.production_status !== 'approved' || !episode.quality_check_passed_at || !episode.visual_reviewed_at || !episode.approved_at) {
+        return json(409, { error: 'This episode must pass quality checks and receive explicit visual approval before publication.' });
       }
       if (episode.social_post_id) return json(200, { ok: true, already_published: true, episode });
       const postRows = await db('aam_social_posts', {
@@ -158,6 +186,7 @@ export async function handler(event) {
         headers: { Prefer: 'return=representation' },
         body: JSON.stringify({
           status: 'published',
+          production_status: 'published',
           social_post_id: post.id,
           published_at: new Date().toISOString(),
           last_error: null,
