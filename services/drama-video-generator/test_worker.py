@@ -27,6 +27,14 @@ class ExpectedShotDurationTests(unittest.TestCase):
         with self.assertRaisesRegex(RuntimeError, "between 1 and 30"):
             worker.validate_expected_duration(5.0, 31)
 
+    def test_rejects_non_finite_target(self):
+        with self.assertRaisesRegex(RuntimeError, "finite number"):
+            worker.validate_expected_duration(5.0, float("nan"))
+
+    def test_rejects_non_finite_render_duration(self):
+        with self.assertRaisesRegex(RuntimeError, "finite positive"):
+            worker.validate_expected_duration(float("inf"), 5.0)
+
     def test_legacy_job_without_target_remains_supported(self):
         worker.validate_expected_duration(5.0, None)
 
