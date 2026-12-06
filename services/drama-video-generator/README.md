@@ -64,7 +64,7 @@ Optional:
 
 ## Workflow contract
 
-Each job must contain a ComfyUI API-format workflow object (node IDs mapped to class_type and inputs). A ComfyUI canvas export with a top-level nodes array is rejected. Include {{DRAMA_PROMPT}} in the positive prompt input and optionally {{DRAMA_NEGATIVE_PROMPT}} in the negative prompt input. The worker injects the scene-specific text and refuses to run if the positive placeholder is missing.
+Each job must contain a ComfyUI API-format workflow object (node IDs mapped to class_type and inputs). A ComfyUI canvas export with a top-level nodes array is rejected. Include {{DRAMA_PROMPT}} in the positive prompt input and optionally {{DRAMA_NEGATIVE_PROMPT}} in the negative prompt input. The worker injects the scene-specific text and refuses to run if the positive placeholder is missing. It also refuses image-only graphs unless they contain a recognized video saver (SaveVideo, VHS_VideoCombine, or LTXVSaveVideo), so a still-image workflow cannot enter the scene queue as if it could produce footage.
 
 ## Honest production gates
 
