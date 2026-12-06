@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-MIN_VRAM_MIB="${DRAMA_MIN_VRAM_MIB:-24576}"
+# LTX-2.5 ComfyUI guidance recommends 32 GiB+ VRAM and 100 GiB+ free disk.
+MIN_VRAM_MIB="${DRAMA_MIN_VRAM_MIB:-32768}"
 MIN_FREE_GIB="${DRAMA_MIN_FREE_GIB:-100}"
 COMFYUI_URL="${COMFYUI_URL:-http://127.0.0.1:8188}"
 
