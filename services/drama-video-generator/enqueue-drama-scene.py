@@ -23,6 +23,7 @@ VIDEO_SAVERS = {"SaveVideo", "VHS_VideoCombine", "LTXVSaveVideo"}
 def build_payload(
     episode_id: str, scene_number: int, prompt: str,
     negative_prompt: str, workflow: dict[str, Any], dialogue: list[dict[str, Any]],
+    expected_duration_seconds: float | None = None,
 ) -> dict[str, Any]:
     import uuid
     try:
@@ -33,6 +34,9 @@ def build_payload(
         raise ValueError("scene_number must be a positive integer.")
     if not isinstance(prompt, str) or not 10 <= len(prompt.strip()) <= 12000:
         raise ValueError("prompt must contain between 10 and 12000 characters.")
+    if expected_duration_seconds is not None:
+        if isinstance(expected_duration_seconds, bool) or not isinstance(expected_duration_seconds, (int, float)) or not 1 <= expected_duration_seconds <= 30:
+            raise ValueError("expected_duration_seconds must be between 1 and 30.")
     if not isinstance(negative_prompt, str):
         raise ValueError("negative_prompt must be text.")
     if not isinstance(workflow, dict) or not workflow:
@@ -82,6 +86,7 @@ def build_payload(
         "negative_prompt": negative_prompt.strip(),
         "workflow": workflow,
         "dialogue": normalized,
+        **({"expected_duration_seconds": round(float(expected_duration_seconds), 3)} if expected_duration_seconds is not None else {}),
     }
 
 
@@ -129,6 +134,7 @@ def main() -> None:
     parser.add_argument("--workflow", required=True, type=Path)
     parser.add_argument("--dialogue", required=True, type=Path)
     parser.add_argument("--negative-prompt", default="")
+    parser.add_argument("--duration-seconds", type=float)
     args = parser.parse_args()
     workflow = json.loads(args.workflow.read_text(encoding="utf-8"))
     dialogue_data = json.loads(args.dialogue.read_text(encoding="utf-8"))
@@ -136,7 +142,7 @@ def main() -> None:
         raise ValueError("Dialogue file must be an object containing a dialogue array.")
     payload = build_payload(
         args.episode_id, args.scene_number, args.prompt, args.negative_prompt,
-        workflow, dialogue_data["dialogue"],
+        workflow, dialogue_data["dialogue"], args.duration_seconds,
     )
     row = enqueue(payload)
     print(json.dumps({
