@@ -53,14 +53,14 @@ class EpisodePlannerTests(unittest.TestCase):
     def test_rejects_scene_without_dialogue(self):
         scene = dict(SCRIPT["scenes"][0], dialogue=[])
         with self.assertRaisesRegex(ValueError, "dialogue is required"):
-            planner.build_plan({"scenes": [scene]}, EPISODE_ID, WORKFLOW, BIBLE)
+            planner.build_plan({"scenes": [scene]}, EPISODE_ID, WORKFLOW, BIBLE, target_seconds=5)
 
     def test_rejects_voice_that_conflicts_with_character_bible(self):
         scene = dict(SCRIPT["scenes"][0], dialogue=[
             {"speaker": "Stanley", "text": "I am listening.", "voice": "af_heart"},
         ])
         with self.assertRaisesRegex(ValueError, "character bible locks"):
-            planner.build_plan({"scenes": [scene]}, EPISODE_ID, WORKFLOW, BIBLE)
+            planner.build_plan({"scenes": [scene]}, EPISODE_ID, WORKFLOW, BIBLE, target_seconds=5)
 
     def test_rejects_multi_speaker_shot_for_lipsync_safety(self):
         scene = dict(SCRIPT["scenes"][0], dialogue=[
@@ -68,7 +68,7 @@ class EpisodePlannerTests(unittest.TestCase):
             {"speaker": "Amara", "text": "Then listen carefully."},
         ])
         with self.assertRaisesRegex(ValueError, "one speaking character"):
-            planner.build_plan({"scenes": [scene]}, EPISODE_ID, WORKFLOW, BIBLE)
+            planner.build_plan({"scenes": [scene]}, EPISODE_ID, WORKFLOW, BIBLE, target_seconds=5)
 
 
     def test_rejects_episode_shorter_than_ten_minute_target(self):
@@ -83,7 +83,7 @@ class EpisodePlannerTests(unittest.TestCase):
     def test_rejects_duplicate_scene_number(self):
         script = {"scenes": [SCRIPT["scenes"][0], SCRIPT["scenes"][0]]}
         with self.assertRaisesRegex(ValueError, "Duplicate"):
-            planner.build_plan(script, EPISODE_ID, WORKFLOW, BIBLE)
+            planner.build_plan(script, EPISODE_ID, WORKFLOW, BIBLE, target_seconds=5)
 
 
 if __name__ == "__main__":
