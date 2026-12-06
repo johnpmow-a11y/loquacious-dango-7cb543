@@ -306,7 +306,9 @@ def validate_expected_duration(actual: float, expected: Any, tolerance: float = 
         target = float(expected)
     except (TypeError, ValueError) as exc:
         raise RuntimeError("Queued expected_duration_seconds is not numeric.") from exc
-    if not 1 <= target <= 30 or abs(actual - target) > tolerance:
+    if not 1 <= target <= 30:
+        raise RuntimeError("Queued expected_duration_seconds must be between 1 and 30.")
+    if abs(actual - target) > tolerance:
         raise RuntimeError(
             f"Generated shot duration {actual:.2f}s does not match approved "
             f"{target:.2f}s within ±{tolerance:.2f}s."
