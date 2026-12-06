@@ -50,6 +50,8 @@ def main() -> None:
     parser.add_argument("--musetalk-root", required=True, type=Path)
     parser.add_argument("--video", required=True, type=Path)
     parser.add_argument("--audio", required=True, type=Path)
+    parser.add_argument("--timing-manifest", required=True, type=Path,
+                        help="Kokoro dialogue timing JSON; must contain one speaker only")
     parser.add_argument("--output-dir", required=True, type=Path)
     parser.add_argument("--unet-model", required=True, type=Path,
                         help="MuseTalk 1.5 unet.pth checkpoint")
@@ -72,12 +74,25 @@ def main() -> None:
         raise SystemExit(f"Not a MuseTalk checkout: {root}")
     for path, label in [
         (video, "Input video"), (audio, "Dialogue audio"),
+        (args.timing_manifest.resolve(), "Dialogue timing manifest"),
         (checkpoint, "MuseTalk checkpoint"), (unet_config, "MuseTalk model config"),
     ]:
         require_media(path, label)
     for tool in ("ffmpeg", "ffprobe"):
         if shutil.which(tool) is None:
             raise SystemExit(f"Required executable not found on PATH: {tool}")
+
+    source_probe = probe(video)
+    if not source_probe["has_video"] or source_probe["duration_seconds"] <= 0:
+        raise SystemExit("Input shot has no valid video stream or duration.")
+    manifest = json.loads(args.timing_manifest.read_text(encoding="utf-8"))
+    gate_spec = __import__("importlib.util", fromlist=["spec_from_file_location"])
+    gate_path = Path(__file__).with_name("validate-musetalk-shot.py")
+    gate = gate_spec.spec_from_file_location("validate_musetalk_shot", gate_path)
+    gate_module = gate_spec.module_from_spec(gate)
+    gate.loader.exec_module(gate_module)
+    gate_result = gate_module.validate_manifest(manifest, audio, source_probe["duration_seconds"])
+    print("LIP_SYNC_INPUT_GATE=" + json.dumps(gate_result), flush=True)
 
     before = {p.resolve() for p in output_dir.rglob("*.mp4")} if output_dir.exists() else set()
     output_dir.mkdir(parents=True, exist_ok=True)
