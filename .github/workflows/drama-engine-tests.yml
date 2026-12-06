@@ -37,6 +37,7 @@ jobs:
             services/drama-video-generator/validate-episode-runtime.py \
             services/drama-video-generator/assemble-drama-episode.py \
             services/drama-video-generator/collect-ready-episode-scenes.py \
+            services/drama-video-generator/register-assembled-episode.py \
             services/drama-video-generator/run-musetalk-lipsync.py \
             services/drama-video-generator/mix-scene-audio.py \
             services/drama-video-generator/finalize-dialogue-scene.py \
