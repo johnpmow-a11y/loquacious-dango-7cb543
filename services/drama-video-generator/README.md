@@ -101,6 +101,19 @@ python services/drama-video-generator/collect-ready-episode-scenes.py \
 
 The collector uses the existing server-side Supabase credentials, reads the episode number/title/release date from the episode row, verifies that every scene job is ready and numbered contiguously from Scene 001, downloads each private MP4 into a local `scenes/` folder, and writes `episode-manifest.json`. It never changes statuses or publishes. It refuses partial scene sets and does not overwrite an existing manifest or scene file. Then pass that manifest to `assemble-drama-episode.py`; the assembler independently checks every file, full-decodes all clips, and enforces the 600-second episode runtime.
 
+## Register the assembled episode for review
+
+After scene collection and successful local assembly, register the final MP4:
+
+```bash
+python services/drama-video-generator/register-assembled-episode.py \
+  --episode-id <existing-episode-uuid> \
+  --video /path/to/episode-001.mp4 \
+  --manifest /path/to/episode-001/episode-manifest.json
+```
+
+This final handoff verifies the episode row identity against the manifest, confirms that every scene job is ready and contiguous, checks H.264/AAC, 1080×1920 portrait, the ten-minute runtime, embedded episode metadata and a full audio/video decode, then uploads to the private media bucket. Only after the upload and database update are confirmed does the episode move to `quality_check`. It does not approve or publish. The existing upload limit is 100 MB by default; `DRAMA_MAX_EPISODE_BYTES` can be changed only to match the actual private bucket's configured upload limit.
+
 ## Episode and scene marking
 
 Apply `supabase/migrations/202612060007_drama_episode_production_marking.sql` before using the production approval flow. Each episode keeps its existing episode number, title and release date, and gains a separate production lifecycle: queued, rendering, quality_check, approved, published, failed or paused. Scene jobs expose a generated label such as `Scene 001` alongside their existing queue status.
