@@ -42,6 +42,7 @@ def load_plan(directory: Path) -> list[dict]:
         QUEUE.build_payload(
             job["episode_id"], job["scene_number"], job["prompt"],
             job["negative_prompt"], job["workflow"], job["dialogue"],
+            job.get("expected_duration_seconds"),
         )
     return sorted(jobs, key=lambda job: job["scene_number"])
 
