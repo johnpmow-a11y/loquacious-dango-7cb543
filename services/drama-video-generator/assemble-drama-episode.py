@@ -50,6 +50,7 @@ def validate_scene_manifest(scenes: list, base: Path, target_seconds: float = 60
         raise RuntimeError("Manifest must contain a non-empty ordered 'scenes' array.")
     if target_seconds <= 0 or tolerance < 0:
         raise ValueError("Target duration must be positive and tolerance cannot be negative.")
+    base = base.resolve()
     inputs: list[Path] = []
     total_duration = 0.0
     for index, scene in enumerate(scenes, start=1):
@@ -61,6 +62,10 @@ def validate_scene_manifest(scenes: list, base: Path, target_seconds: float = 60
                 f"Scene manifest must be numbered contiguously from 1; expected {index}, got {scene_number!r}."
             )
         path = (base / scene["file"]).resolve()
+        try:
+            path.relative_to(base)
+        except ValueError as exc:
+            raise RuntimeError(f"Scene {index} path escapes the manifest directory.") from exc
         if not path.is_file():
             raise RuntimeError(f"Scene {index} is missing: {path}")
         duration, _, _ = probe(path)
