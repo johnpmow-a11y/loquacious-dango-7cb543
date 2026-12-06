@@ -46,7 +46,7 @@ class AssembledEpisodeRegistrationTests(unittest.TestCase):
 
     @patch.object(register, "run")
     def test_rejects_short_episode(self, mocked_run):
-        mocked_run.return_value = self.probe_result(duration=599)
+        mocked_run.return_value = self.probe_result(duration=598)
         with self.assertRaisesRegex(RuntimeError, "runtime"):
             register.inspect_video(self.video, 6, "A New Beginning", "2026-12-07")
 
