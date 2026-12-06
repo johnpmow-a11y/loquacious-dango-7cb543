@@ -1,0 +1,34 @@
+name: Drama engine static checks
+
+on:
+  push:
+    branches:
+      - add-drama-video-converter
+  pull_request:
+    branches:
+      - add-drama-video-converter
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  python-checks:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Compile drama engine scripts
+        run: |
+          python -m py_compile \
+            services/drama-video-generator/episode-release-scheduler.py \
+            services/drama-video-generator/kaggle-runtime-preflight.py \
+            services/drama-video-generator/kaggle-comfyui-bootstrap.py \
+            services/drama-video-generator/mix-scene-audio.py \
+            services/drama-video-generator/finalize-dialogue-scene.py
+      - name: Run scheduler and audio manifest tests
+        run: python -m unittest discover -s services/drama-video-generator/tests -v
