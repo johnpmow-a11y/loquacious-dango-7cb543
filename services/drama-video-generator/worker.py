@@ -253,8 +253,11 @@ def validate_media(path: Path, *, require_audio: bool = True) -> tuple[float, st
 
 
 def finalize_silent_video_with_dialogue(job: dict, silent_video: Path, job_id: str) -> Path:
-    """Add locally synthesized dialogue to a silent ComfyUI shot before acceptance.
+    """Add locally synthesized dialogue to a ComfyUI shot before acceptance.
 
+    This is used for both silent and audio-bearing source clips so dialogue is
+    never silently skipped. The current mixer maps the generated dialogue as
+    the final audio track; embedded source audio is not yet retained.
     The queue payload must contain a dialogue array. Kokoro is installed in the
     worker environment or in DRAMA_TTS_PYTHON's separate local environment.
     """
@@ -347,11 +350,10 @@ def process(job: dict) -> None:
         if not video_item:
             raise RuntimeError("The self-hosted workflow produced no video file; still images are not accepted.")
         download_comfy_output(video_item, raw)
-        _, source_audio_codec = validate_media(raw, require_audio=False)
-        if source_audio_codec == "none":
-            video_source = finalize_silent_video_with_dialogue(job, raw, job_id)
-        else:
-            video_source = raw
+        # Always synthesize the queued character dialogue. Do not mistake
+        # incidental audio embedded in a generated clip for the scene script.
+        validate_media(raw, require_audio=False)
+        video_source = finalize_silent_video_with_dialogue(job, raw, job_id)
 
         import subprocess
         subprocess.run(
