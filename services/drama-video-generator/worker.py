@@ -75,6 +75,28 @@ def heartbeat(job_id: str) -> None:
     })
 
 
+def validate_api_workflow(workflow: dict) -> None:
+    """Reject ComfyUI canvas exports; the /prompt endpoint needs API-format nodes."""
+    if not isinstance(workflow, dict) or not workflow:
+        raise RuntimeError("The scene has no ComfyUI API workflow.")
+    if "nodes" in workflow and isinstance(workflow.get("nodes"), list):
+        raise RuntimeError(
+            "This is a ComfyUI canvas workflow export, not API format. "
+            "Export the workflow using ComfyUI's API format before queueing it."
+        )
+    invalid = [
+        str(node_id) for node_id, node in workflow.items()
+        if not isinstance(node, dict)
+        or not isinstance(node.get("class_type"), str)
+        or not isinstance(node.get("inputs"), dict)
+    ]
+    if invalid:
+        raise RuntimeError(
+            "ComfyUI API workflow contains invalid node records: "
+            + ", ".join(invalid[:8])
+        )
+
+
 def comfy_submit(workflow: dict) -> str:
     response = requests.post(
         f"{COMFYUI_URL}/prompt",
@@ -181,8 +203,7 @@ def process(job: dict) -> None:
     final = OUT / f"{job_id}.mp4"
     try:
         workflow = job["workflow"]
-        if not isinstance(workflow, dict) or not workflow:
-            raise RuntimeError("The job has no ComfyUI API workflow.")
+        validate_api_workflow(workflow)
         prompt_id = comfy_submit(workflow)
         outputs = comfy_wait(prompt_id, job_id)
 
