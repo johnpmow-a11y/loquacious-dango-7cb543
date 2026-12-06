@@ -23,7 +23,7 @@ The GPU host must run a compatible NVIDIA/CUDA stack, ComfyUI, the selected open
 
 The starter local model is Wan 2.1 T2V 1.3B. Its ComfyUI-repackaged checkpoint is published under Apache-2.0 and can be downloaded without a gated-model approval or provider API key. The installer downloads the diffusion model, FP8 text encoder, and VAE into ComfyUI's model folders. The repository now includes `wan21-t2v-1.3b-api.json`, a self-hosted ComfyUI API graph built from ComfyUI's published Wan 2.1 node structure. It uses a portrait 480×832 latent, 81 frames (about five seconds at 16 fps), and explicit positive/negative prompt placeholders. This workflow has passed repository structure and prompt-injection tests, but it has not yet been executed on a real GPU; actual render compatibility and speed remain unverified. Wan 2.1 creates silent video, so the worker adds the locally synthesized dialogue track before a scene can pass audio/video validation.
 
-LTX-2.5 remains the higher-capability path because its native workflow supports synchronized audio, but it needs a larger GPU (32 GB+ VRAM recommended) and its model repository has gated access terms. The Wan 2.1 starter target is at least 8 GiB VRAM, with 100 GB free disk retained for model files and scratch space. A real GPU test render and audio validation are mandatory before production scenes are queued. The bundled workflow is now the default for both the episode planner and single-scene enqueue command; an alternate API-format workflow can still be supplied explicitly. The workflow is not claimed to be GPU-tested until an actual render succeeds.
+LTX-2.5 remains the higher-capability path because its native workflow supports synchronized audio, but it needs a larger GPU (32 GB+ VRAM recommended) and its model repository has gated access terms. The Wan 2.1 starter target is at least 12 GiB VRAM, with 100 GB free disk retained for model files and scratch space. A real GPU test render and audio validation are mandatory before production scenes are queued. The bundled workflow is now the default for both the episode planner and single-scene enqueue command; an alternate API-format workflow can still be supplied explicitly. The workflow is not claimed to be GPU-tested until an actual render succeeds.
 
 ## Offline character dialogue (Kokoro-82M)
 
@@ -209,7 +209,7 @@ Before installing anything, run this read-only check in a Kaggle notebook after 
 !python services/drama-video-generator/kaggle-runtime-preflight.py
 ```
 
-The script checks for an NVIDIA GPU with at least 8 GiB VRAM, PyTorch CUDA availability, FFmpeg/ffprobe, and at least 12 GiB free scratch space. It does not install packages, download weights, read secrets, contact Supabase, or start ComfyUI. A failed check means stop; do not try to force the install.
+The Kaggle preflight checks for an NVIDIA GPU with at least 12 GiB VRAM, PyTorch CUDA availability, FFmpeg/ffprobe, and at least 20 GiB free scratch space. These higher limits reduce the risk of starting a model download or render that cannot fit the available GPU or disk. It does not install packages, download weights, read secrets, contact Supabase, or start ComfyUI. A failed check means stop; do not try to force the install.
 
 The existing `install-self-hosted.sh` is NOT a Kaggle installer. It creates a separate Python 3.13 environment, replaces PyTorch with a CUDA 13.0 build, expects 100 GiB free disk, and installs additional nodes. Do not run it in Kaggle.
 
