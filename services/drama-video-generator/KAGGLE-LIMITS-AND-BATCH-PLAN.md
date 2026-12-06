@@ -1,0 +1,45 @@
+# Kaggle GPU limits and scene-batch plan
+
+Checked against Kaggle's published Notebook documentation on 2026-12-06.
+
+## Published limits and what they mean
+
+| Resource | Published information | Engineering consequence |
+| --- | --- | --- |
+| GPU session duration | Up to 12 hours for CPU/GPU notebook sessions; TPU sessions are up to 9 hours. | Never design an episode render as one uninterruptible session. |
+| Weekly GPU quota | Kaggle's GPU usage tips page says up to 30 GPU hours per week. The exact allowance must be checked in the user's own Kaggle account; availability and quota policies can change. | Treat 30 hours as published guidance, not a guaranteed personal entitlement. Enter the actual displayed quota into the budget calculator. |
+| Saved notebook output | Up to 20 GB in `/kaggle/working`. | Do not store model checkpoints or a growing episode archive in saved output. |
+| Scratch storage | Additional scratch space exists outside `/kaggle/working`, but it is not saved after the session. | Use scratch only for temporary model caches and intermediate files; persist validated scene outputs separately. |
+| GPU hardware | Kaggle documents P100 and T4 x2 configurations; available accelerator options can vary. | Preflight the actual GPU and VRAM. Never assume a specific card. |
+| Availability | Free GPU access is limited and can queue during busy periods. | A notebook may not receive a GPU immediately. No guaranteed start time. |
+| Interactive idle | Kaggle documents an idle timeout for interactive sessions. | Prefer a deliberate bounded batch after setup; stop unused sessions. |
+
+## Recommended operating policy
+
+1. Run the read-only preflight first. If GPU, CUDA, FFmpeg or scratch checks fail, stop without installing models.
+2. Do not run `install-self-hosted.sh` on Kaggle. It assumes a separate Python 3.13 environment, a CUDA 13.0 PyTorch installation and 100 GiB free disk.
+3. Keep saved output below the 20 GB limit. Keep transient model/cache files in session scratch and expect them to disappear when the session ends.
+4. Render a single short test shot. Record actual GPU type, VRAM, resolution, frames, generation time, peak memory and output size.
+5. Use the measured speed with `kaggle-compute-budget.py` to estimate scene batches and weekly requirements. Do not estimate ten-minute episode duration from marketing claims or a different GPU.
+6. Save each validated scene to the private project storage before the session ends. Never mark a scene ready until its audio/video streams decode and it passes review.
+7. Stop the session when the batch is complete. Do not leave a GPU enabled while idle.
+8. Use one job at a time initially. A forced session shutdown may interrupt a render; queue leases must expire safely and retries must be idempotent.
+
+## Limits that are not guaranteed
+
+- The account's remaining weekly GPU quota.
+- Which GPU model will be allocated to a particular session.
+- Queue wait time or GPU availability.
+- Render speed or whether a particular model fits the available VRAM.
+- That one session will finish a long scene before the 12-hour cap.
+- That the published 30-hour weekly guidance will remain unchanged.
+
+## Official references
+
+- Kaggle notebook documentation: https://www.kaggle.com/docs/notebooks
+- Kaggle GPU usage tips: https://www.kaggle.com/page/GPU-tips-and-tricks
+- Kaggle notebook GPU availability is limited and may queue; the account UI is the authority for the current remaining quota.
+
+## Current project status
+
+This document records platform constraints and the engineering plan. It does not mean a Kaggle GPU has been allocated, ComfyUI has been installed, a test render has run, or an episode has been produced. The current Wan 2.1 starter creates silent video; the audio/dialogue and lip-sync path still needs to be joined into a validated scene workflow.
