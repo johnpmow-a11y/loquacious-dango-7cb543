@@ -594,6 +594,22 @@ async function adminDramaApi(body){
  if(!r.ok)throw new Error(d.error||'Episode Library request failed.');
  return d;
 }
+async function adminDramaEngineStatus(){
+ const target=document.getElementById('dramaEngineStatus');
+ if(!target)return;
+ target.textContent='Checking the studio service and scene queue…';
+ try{
+  const token=sessionStorage.getItem('btAdminToken');
+  const response=await fetch('/.netlify/functions/drama-generation-jobs',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'status',token})});
+  const data=await response.json().catch(()=>({}));
+  if(!response.ok)throw new Error(data.error||'Studio status check failed.');
+  const e=data.engine||{},c=data.counts||{};
+  const jobs=(data.jobs||[]).slice(0,12);
+  target.innerHTML='<div class="history-item"><strong>Converter service:</strong> '+(e.reachable?'Reachable':'Not reachable')+'<br><strong>Generation worker:</strong> '+esc(e.generation_worker||'unknown')+(e.worker_heartbeat_age_seconds===null?'':' · heartbeat '+Math.round(e.worker_heartbeat_age_seconds)+'s ago')+'<br><strong>Scene jobs:</strong> '+Number(c.queued||0)+' queued · '+Number(c.running||0)+' running · '+Number(c.ready||0)+' ready · '+Number(c.failed||0)+' failed</div>'+
+   (jobs.length?jobs.map(j=>'<article class="history-item"><strong>Episode scene '+Number(j.scene_number)+'</strong> · '+esc(j.status)+'<p class="muted">'+esc(j.last_error||'No reported error')+'</p></article>').join(''):'<p class="muted">No scene-generation jobs have been submitted yet.</p>')+
+   '<p class="muted">A reachable converter or live worker heartbeat does not prove that a video model is loaded or that footage has been generated.</p>';
+ }catch(error){target.textContent=error.message||'Could not check the studio engine.';}
+}
 async function adminDramaPanel(){
  if(!sessionStorage.getItem('btAdminToken'))return adminLogin();
  showPageLoading('Loading Episode Library…');
@@ -601,7 +617,7 @@ async function adminDramaPanel(){
   const d=await adminDramaApi({action:'list'});
   const episodes=d.episodes||[];
   shell('<button class="btn secondary back" onclick="admin()">← Back to Admin</button>'+
-   '<section class="profile-card"><h2>Drama Video Converter</h2><p class="muted">Upload a video up to 100 MB and 10 minutes. MP4, MOV, WebM and M4V are accepted. The converter creates a mobile-compatible MP4 and requires both H.264 picture and an AAC audio track before an episode can be marked ready.</p>'+
+   '<section class="profile-card"><h2>Drama Production Studio</h2><p class="muted">Manage episode footage, inspect the generation worker, monitor scene jobs, convert completed footage to mobile-compatible MP4, and verify full playback with sound before publishing.</p><button class="btn secondary" onclick="adminDramaEngineStatus()">Check Studio Engine Status</button><div id="dramaEngineStatus" class="muted" aria-live="polite" style="margin:12px 0"></div>'+
    '<label>Episode number</label><input id="dramaEpisodeNumber" type="number" min="1" max="10000" placeholder="e.g. 1">'+
    '<label>Episode title</label><input id="dramaEpisodeTitle" maxlength="160" placeholder="Episode title">'+
    '<label>Synopsis</label><textarea id="dramaEpisodeSynopsis" maxlength="3000" placeholder="Short episode description"></textarea>'+
