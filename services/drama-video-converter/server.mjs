@@ -161,7 +161,23 @@ async function convert(req, res) {
 const server = createServer(async (req, res) => {
   try {
     const url = new URL(req.url || '/', 'http://' + (req.headers.host || 'localhost'));
-    if (url.pathname === '/_healthz') return json(res, 200, { ok: true, service: 'aam-drama-video-converter' });
+    if (url.pathname === '/_healthz') {
+      let workerAlive = false;
+      let workerHeartbeatAgeSeconds = null;
+      try {
+        const heartbeat = await fs.stat(process.env.DRAMA_WORKER_HEARTBEAT || '/tmp/aam-drama-worker-heartbeat');
+        workerHeartbeatAgeSeconds = Math.max(0, (Date.now() - heartbeat.mtimeMs) / 1000);
+        workerAlive = workerHeartbeatAgeSeconds <= 35;
+      } catch {}
+      // Keep Render's service health green for the converter, but report the
+      // worker separately so monitoring cannot mistake HTTP uptime for generation readiness.
+      return json(res, 200, {
+        ok: true,
+        service: 'aam-drama-video-converter',
+        generation_worker: workerAlive ? 'alive' : 'not_responding',
+        worker_heartbeat_age_seconds: workerHeartbeatAgeSeconds
+      });
+    }
     if (url.pathname === '/internal/drama-video-convert') return await convert(req, res);
     return reply(res, 404, 'Not found.');
   } catch (error) {
