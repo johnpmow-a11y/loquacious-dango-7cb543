@@ -37,7 +37,7 @@ The project uses its existing private Supabase storage bucket. Do not create a s
 5. Add the three private environment variables above through the Studio's secret/environment settings.
 6. Run the existing installer from the repository root:
    `bash services/drama-video-generator/install-self-hosted.sh`
-7. The installer downloads the public Wan 2.1 1.3B model files, starts ComfyUI locally, and starts the queue worker when Supabase secrets are present. It does not publish ComfyUI to the public internet.
+7. The installer first verifies that the host's existing PyTorch can access CUDA. It preserves that driver-matched PyTorch/CUDA stack rather than replacing it with a guessed wheel, then installs ComfyUI dependencies under version constraints, downloads the public Wan 2.1 1.3B model files, starts ComfyUI locally, and starts the queue worker when Supabase secrets are present. It does not publish ComfyUI to the public internet.
 8. Export a valid ComfyUI **API-format** workflow containing the `{{DRAMA_PROMPT}}` placeholder. A workflow is not ready until an actual video+audio test render succeeds.
 9. Stop the Studio when the free allocation is exhausted or before any paid usage could begin. Save output files to the project's private Supabase bucket, not only temporary Studio disk.
 
