@@ -7,7 +7,8 @@ SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 ROOT="${AAM_DRAMA_ROOT:-$HOME/aam-drama-engine}"
 COMFY_DIR="$ROOT/ComfyUI"
 PYTHON_BIN="${PYTHON_BIN:-python3.13}"
-MIN_VRAM_MIB="${DRAMA_MIN_VRAM_MIB:-24576}"
+# LTX-2.5 ComfyUI guidance: 32 GiB+ VRAM recommended.
+MIN_VRAM_MIB="${DRAMA_MIN_VRAM_MIB:-32768}"
 MIN_FREE_GIB="${DRAMA_MIN_FREE_GIB:-100}"
 
 for cmd in git nvidia-smi ffmpeg ffprobe curl; do
