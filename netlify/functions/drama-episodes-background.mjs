@@ -52,7 +52,7 @@ export async function handler(event) {
     if (!await requireAdmin(token)) throw new Error('Administrator login required.');
     const episodeId = String(body.episode_id || '');
     const sourcePath = String(body.source_path || '');
-    if (!UUID.test(episodeId) || !/^admin\/episode-staging\/[0-9a-f-]{36}\.(?:webm|mp4|mov)$/i.test(sourcePath) || sourcePath.includes('..')) {
+    if (!UUID.test(episodeId) || !/^admin\/episode-staging\/[0-9a-f-]{36}\.(?:webm|mp4|mov|m4v)$/i.test(sourcePath) || sourcePath.includes('..')) {
       throw new Error('Invalid episode conversion request.');
     }
     const rows = await db(`aam_drama_episodes?select=id,status&id=eq.${episodeId}&limit=1`);
