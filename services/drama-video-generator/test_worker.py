@@ -42,6 +42,13 @@ class WorkflowValidationTests(unittest.TestCase):
         self.assertEqual(result["13"]["inputs"]["text"], "blurry")
         self.assertEqual(source["12"]["inputs"]["text"], "{{DRAMA_PROMPT}}")
 
+    def test_refuses_empty_scene_prompt(self):
+        with self.assertRaisesRegex(RuntimeError, "empty positive prompt"):
+            worker.apply_scene_prompts(
+                {"12": {"class_type": "CLIPTextEncode", "inputs": {"text": "{{DRAMA_PROMPT}}"}}},
+                "   ", ""
+            )
+
     def test_refuses_missing_positive_prompt_placeholder(self):
         with self.assertRaisesRegex(RuntimeError, "missing the"):
             worker.apply_scene_prompts(
