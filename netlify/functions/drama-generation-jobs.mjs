@@ -105,7 +105,7 @@ export async function handler(event) {
           engine = { reachable: false, generation_worker: 'unreachable', worker_heartbeat_age_seconds: null, comfyui_engine: 'unknown' };
         }
       }
-      const jobs = await db('aam_drama_generation_jobs?select=id,episode_id,scene_number,status,attempt_count,max_attempts,last_error,created_at,updated_at&order=created_at.desc&limit=50');
+      const jobs = await db('aam_drama_generation_jobs?select=id,episode_id,scene_number,scene_label,status,attempt_count,max_attempts,last_error,created_at,updated_at&order=created_at.desc&limit=50');
       const counts = { queued: 0, running: 0, ready: 0, failed: 0, cancelled: 0 };
       for (const job of jobs || []) if (Object.hasOwn(counts, job.status)) counts[job.status]++;
       return json(200, { ok: true, engine, counts, jobs: jobs || [] });
