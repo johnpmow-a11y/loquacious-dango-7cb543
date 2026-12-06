@@ -77,3 +77,7 @@ execute function public.aam_sync_drama_episode_production_status();
 
 comment on function public.aam_sync_drama_episode_production_status() is
   'Moves an episode to rendering/failed when a scene worker changes job state; final assembly alone moves it to quality_check.';
+
+-- Trigger helper only: never expose this SECURITY DEFINER function as a public RPC.
+revoke all on function public.aam_sync_drama_episode_production_status() from public, anon, authenticated;
+grant execute on function public.aam_sync_drama_episode_production_status() to service_role;
