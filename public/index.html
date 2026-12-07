@@ -903,7 +903,8 @@ async function adminDramaImportScreenplay(){
    if(!speakerProfile||!scene.characters.includes(speaker))throw new Error('Scene '+n+' dialogue speaker "'+speaker+'" is not listed in this scene and character bible.');
    if(!voicePattern.test(voice)||!allowedVoicePrefixes.includes(voice[0]))throw new Error('Scene '+n+' has an unsupported voice ID for '+speaker+'.');
    if(voice!==speakerProfile.voice)throw new Error('Scene '+n+' changes '+speaker+' voice from the character-bible assignment.');
-   return {speaker,text:String(line.text||'').trim(),voice,speed:Number(line.speed||1)};
+   const subtitleText=String(line.subtitle_text||'').trim();
+   return {speaker,text:String(line.text||'').trim(),...(subtitleText?{subtitle_text:subtitleText}:{}),voice,speed:Number(line.speed||1)};
   });}catch(error){if(status)status.textContent=error.message||'Invalid voice assignment. Nothing was queued.';return;}
   if(dialogue.some(x=>!x.text||!Number.isFinite(x.speed)||x.speed<0.5||x.speed>1.5)){
    if(status)status.textContent='Scene '+n+' has empty dialogue or an invalid voice speed. Nothing was queued.';return;
