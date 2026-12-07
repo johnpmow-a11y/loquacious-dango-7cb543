@@ -94,13 +94,14 @@ export async function handler(event) {
         return json(403, { error: 'Only generated episode media can be deleted from this panel.' });
       }
       const encoded = encodeURIComponent(mediaPath);
-      const [episodeRefs, postRefs, thumbnailRefs] = await Promise.all([
+      const [episodeRefs, postRefs, thumbnailRefs, sceneJobRefs] = await Promise.all([
         db(`aam_drama_episodes?select=id&media_path=eq.${encoded}&limit=1`),
         db(`aam_social_posts?select=id&media_path=eq.${encoded}&limit=1`),
-        db(`aam_social_posts?select=id&thumbnail_path=eq.${encoded}&limit=1`)
+        db(`aam_social_posts?select=id&thumbnail_path=eq.${encoded}&limit=1`),
+        db(`aam_drama_generation_jobs?select=id&output_media_path=eq.${encoded}&limit=1`)
       ]);
-      if (episodeRefs.length || postRefs.length || thumbnailRefs.length) {
-        return json(409, { error: 'This object is still referenced by an episode, social post, or post thumbnail. Unlink it through the approved content workflow before deleting.' });
+      if (episodeRefs.length || postRefs.length || thumbnailRefs.length || sceneJobRefs.length) {
+        return json(409, { error: 'This object is still referenced by an episode, generated scene, social post, or post thumbnail. Unlink it through the approved content workflow before deleting.' });
       }
       await deleteR2Object(mediaPath);
       return json(200, { ok: true, deleted: true, media_path: mediaPath });
