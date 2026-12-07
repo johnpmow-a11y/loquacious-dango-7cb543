@@ -594,6 +594,29 @@ async function adminDramaApi(body){
  if(!r.ok)throw new Error(d.error||'Episode Library request failed.');
  return d;
 }
+async function adminDramaR2Usage(){
+ const target=document.getElementById('dramaR2Usage');
+ if(!target)return;
+ target.textContent='Checking private video storage…';
+ try{
+  const d=await adminDramaApi({action:'r2_usage'}),u=d.usage||{};
+  const bytes=Number(u.total_bytes||0),size=bytes>=1073741824?(bytes/1073741824).toFixed(2)+' GB':bytes>=1048576?(bytes/1048576).toFixed(1)+' MB':(bytes/1024).toFixed(1)+' KB';
+  const options=(u.objects||[]).map(o=>'<option value="'+esc('r2://'+u.bucket+'/'+o.key)+'">'+esc(o.key)+' · '+(Number(o.size||0)/1048576).toFixed(2)+' MB</option>').join('');
+  target.innerHTML='<p><strong>Bucket:</strong> '+esc(u.bucket)+'<br><strong>Objects:</strong> '+Number(u.object_count||0)+'<br><strong>Used:</strong> '+size+'</p>'+
+   (u.objects_truncated?'<p class="muted">Showing the first 250 objects. Usage totals include all objects.</p>':'')+
+   (options?'<label>Generated video to remove</label><select id="dramaR2DeletePath"><option value="">Select a video</option>'+options+'</select><button class="btn secondary" onclick="adminDramaR2DeleteSelected()">Delete Selected Unused Video</button>':'<p class="muted">No generated R2 videos found in the admin media folders.</p>');
+ }catch(e){target.textContent=e.message||'R2 storage usage is unavailable. R2 may not be configured yet.';}
+}
+async function adminDramaR2DeleteSelected(){
+ const path=document.getElementById('dramaR2DeletePath')?.value||'';
+ if(!path)return toast('Select a generated video first.');
+ if(!confirm('Permanently delete this R2 video? This cannot be undone. Videos still referenced by an episode or social post are protected.'))return;
+ try{
+  await adminDramaApi({action:'r2_delete',media_path:path});
+  toast('Unused generated video deleted.');
+  await adminDramaR2Usage();
+ }catch(e){toast(e.message||'Could not delete this video.');}
+}
 async function adminDramaSetPaused(paused){
  const token=sessionStorage.getItem('btAdminToken');
  if(!token)return adminLogin();
@@ -636,7 +659,7 @@ async function adminDramaPanel(){
   const episodes=d.episodes||[];
   shell('<button class="btn secondary back" onclick="admin()">← Back to Admin</button>'+
    '<section class="profile-card"><h2>Drama Studio – The Last Bus Home</h2><p class="muted">Prepare episode drafts and scenes, select dialogue voices, queue video generation when you are ready, review completed footage and publish only after full playback checks. The bundled Wan 2.1 workflow uses your own GPU and does not use paid generation credits. Video rendering will only start while the GPU worker and ComfyUI are running. Kaggle can be used for temporary free-GPU sessions; it is not a permanent server, and queued scenes wait while the worker is offline. <a href="https://github.com/johnpmow-a11y/loquacious-dango-7cb543/blob/add-drama-video-converter/services/drama-video-generator/README.md#temporary-kaggle-gpu-sessions-no-cost-experiment-path" target="_blank" rel="noopener">Open GPU setup instructions</a>.</p><button class="btn secondary" onclick="adminDramaEngineStatus()">Check Studio Engine Status</button><button class="btn secondary" onclick="adminDramaSetPaused(true)">Pause Generation</button><button class="btn secondary" onclick="adminDramaSetPaused(false)">Resume Generation</button><div id="dramaEngineStatus" class="muted" aria-live="polite" style="margin:12px 0"></div>'+
-   '<label>Episode number</label><input id="dramaEpisodeNumber" type="number" min="1" max="10000" placeholder="e.g. 1">'+
+   '<div class="history-item"><h3>Private Video Storage</h3><p class="muted">Storage usage and unused generated videos in Cloudflare R2. Existing videos used by episodes or social posts are protected.</p><button class="btn secondary" onclick="adminDramaR2Usage()">Refresh Storage Usage</button><div id="dramaR2Usage" class="muted" aria-live="polite">Storage usage has not been checked.</div></div>'+\n   '<label>Episode number</label><input id="dramaEpisodeNumber" type="number" min="1" max="10000" placeholder="e.g. 1">'+
    '<label>Episode title</label><input id="dramaEpisodeTitle" maxlength="160" placeholder="Episode title">'+
    '<label>Synopsis</label><textarea id="dramaEpisodeSynopsis" maxlength="3000" placeholder="Short episode description"></textarea>'+
    '<label>Release date and time</label><input id="dramaEpisodeRelease" type="datetime-local">'+
@@ -678,7 +701,7 @@ async function adminDramaPanel(){
    });
    video.addEventListener('error',()=>fail('The video could not play. Do not publish it until playback works.'));
   });
-  adminDramaLoadSceneDraft();
+  adminDramaR2Usage();\n  adminDramaLoadSceneDraft();
   adminDramaListSceneJobs();
   await adminDramaEngineStatus();
  }catch(e){toast(e.message||'Could not load Episode Library.');}
