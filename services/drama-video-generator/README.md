@@ -9,6 +9,19 @@ This worker is the production bridge for a video-generation engine that runs on 
 - Render is only the lightweight queue/converter host. It is not a video-generation GPU and cannot create the footage itself.
 - No generation is possible until a compatible GPU host, ComfyUI, model weights, and an API-format workflow are actually running.
 
+## International screenplay and voice profiles
+
+The episode planner accepts a top-level `production_profile` in the screenplay JSON. Supported fields are `country`, `language`, `locale`, `accent`, `subtitle_language`, and `visual_style`. These settings are carried into every scene prompt and job record, so the visual setting is not hardcoded to Nigeria. Each character's approved appearance and wardrobe remain locked by the character bible.
+
+The Admin Movie Studio accepts a structured screenplay JSON with:
+- `production_profile`: country, dialogue language, locale/accent, subtitle language, and visual style.
+- `character_bible.characters`: one entry per character with `appearance`, optional `wardrobe`, and a stable Kokoro `voice` preset.
+- `scenes`: consecutive `scene_number` values, `duration_seconds` values, location, action, character names, continuity notes, and dialogue.
+
+The Admin importer validates a total runtime of 600 seconds (±1 second), consecutive scene numbers, 1–30 seconds per shot, character identity descriptions, voice assignments, and one speaking character per shot before queueing. It then submits scenes to the private queue in order. If a request fails part-way through, it stops and reports how many scenes were queued; check the scene queue before retrying.
+
+The bundled offline Kokoro voice presets include language families for English (American/British), Spanish, French, Hindi, Italian, Japanese, Brazilian Portuguese, and Mandarin Chinese. A preset is not a voice clone or a guarantee of a particular regional accent. The selected language/accent is included in visual/dialogue production metadata, but actual pronunciation quality must be checked in generated audio. Subtitle-language selection is metadata at this stage; it does not yet generate or burn subtitle files into the final video.
+
 ## Processing flow
 
 1. The admin application creates scene jobs in the private Supabase queue.
