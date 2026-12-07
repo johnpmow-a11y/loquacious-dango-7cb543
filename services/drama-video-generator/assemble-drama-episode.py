@@ -155,7 +155,7 @@ def assemble(manifest_path: Path, output: Path, target_seconds: float = 600.0, t
             "-vf", f"tpad=stop_mode=clone:stop_duration=1,trim=duration={target_seconds:.3f},setpts=PTS-STARTPTS",
             "-af", f"apad=pad_dur=1,atrim=duration={target_seconds:.3f},asetpts=PTS-STARTPTS",
             "-c:v", "libx264", "-pix_fmt", "yuv420p", "-preset", "veryfast",
-            "-crf", "20", "-c:a", "aac", "-b:a", "192k", "-ar", "48000", "-ac", "2",
+            "-b:v", "1050k", "-maxrate", "1100k", "-bufsize", "2200k", "-c:a", "aac", "-b:a", "128k", "-ar", "48000", "-ac", "2",
             "-movflags", "+faststart", str(exact),
         ], timeout=1800)
         os.replace(exact, output)
