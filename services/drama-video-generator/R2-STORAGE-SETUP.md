@@ -22,7 +22,7 @@ settings only:
 
 | Variable | Value |
 | --- | --- |
-| `DRAMA_STORAGE_PROVIDER` | `r2` (enable only after integration tests pass) |
+| `DRAMA_STORAGE_PROVIDER` | `r2` (select only after credentials and CORS are configured) |
 | `R2_ACCOUNT_ID` | Existing Account ID above |
 | `R2_BUCKET_NAME` | Existing bucket name |
 | `R2_ACCESS_KEY_ID` | R2 S3 Access Key ID |
@@ -35,6 +35,10 @@ browser JavaScript. Configure them independently in the server-side runtime
 that performs each operation (GPU worker, converter host, and Netlify
 functions). Never place a service-role key or R2 secret in a public
 environment variable.
+
+## Browser upload CORS
+
+When R2 is selected, the Admin Episode Library uploads the source video directly to a short-lived signed R2 PUT URL. Configure the bucket CORS policy to allow the exact production Admin Dashboard origin(s), the `PUT` method, and the `Content-Type` request header. Expose the `ETag` response header only if a future client upload workflow needs it. Do not use a wildcard origin for a credentialed browser workflow. Keep the signed URL short-lived; it is a temporary bearer URL.
 
 ## Safe migration approach
 
@@ -51,7 +55,4 @@ environment variable.
 
 ## Current status
 
-This file documents the target configuration only. The current generator,
-converter, and Episode Library still use Supabase Storage. R2 is not connected
-until the server-side adapter, provider-aware media references, runtime
-secrets, and end-to-end tests are complete.
+This file documents the target configuration only. The R2 adapter, private episode staging upload, converter input/output, episode playback, social-feed playback, and admin storage controls now support R2 paths in code. Supabase remains the default unless `DRAMA_STORAGE_PROVIDER=r2` is configured. R2 is not live-tested: the bucket, S3 credentials, runtime secrets, and bucket CORS policy still need to be configured. Keep Supabase selected until those are in place and a disposable-object end-to-end test succeeds.
