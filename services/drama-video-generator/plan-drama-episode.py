@@ -142,29 +142,29 @@ def build_plan(script: dict, episode_id: str, workflow: dict, character_bible: d
             if not isinstance(line, dict) or not str(line.get("speaker") or "").strip():
                 raise ValueError(f"Scene {number}: every dialogue line needs a named speaker.")
             speakers.add(str(line["speaker"]).strip())
-        if len(speakers) != 1:
-            raise ValueError(
-                f"Scene {number}: each queued shot must contain one speaking character. "
-                "Split conversations into alternating single-speaker shots for reliable lip-sync."
-            )
+        # A scene may contain a real conversation. Each speaker keeps the
+        # stable voice assigned in the character bible; do not force every
+        # line to use the first speaker's voice.
+        listed_characters = set(scene.get("characters", []))
+        if not speakers.issubset(listed_characters):
+            missing = sorted(speakers - listed_characters)
+            raise ValueError(f"Scene {number}: speaking characters must be listed in characters: {missing}.")
         prompt = scene_prompt(scene, character_bible, profile)
-        speaker = next(iter(speakers))
-        if speaker not in scene.get("characters", []):
-            raise ValueError(f"Scene {number}: the speaking character must be listed in characters.")
-        speaker_profile = character_bible["characters"].get(speaker)
-        if not isinstance(speaker_profile, dict):
-            raise ValueError(f"Speaker {speaker!r} has no approved character-bible entry.")
-        stable_voice = str(speaker_profile.get("voice") or "").strip()
-        if not QUEUE.VOICE_RE.fullmatch(stable_voice):
-            raise ValueError(f"Character {speaker!r} needs a stable valid Kokoro voice ID in the character bible.")
-        if stable_voice[0] not in language_family:
-            raise ValueError(
-                f"Character {speaker!r} voice {stable_voice!r} does not match the selected "
-                f"{profile['language']} dialogue language."
-            )
         normalized_dialogue = []
         for line in dialogue:
             item = dict(line)
+            speaker = str(item["speaker"]).strip()
+            speaker_profile = character_bible["characters"].get(speaker)
+            if not isinstance(speaker_profile, dict):
+                raise ValueError(f"Speaker {speaker!r} has no approved character-bible entry.")
+            stable_voice = str(speaker_profile.get("voice") or "").strip()
+            if not QUEUE.VOICE_RE.fullmatch(stable_voice):
+                raise ValueError(f"Character {speaker!r} needs a stable valid Kokoro voice ID in the character bible.")
+            if stable_voice[0] not in language_family:
+                raise ValueError(
+                    f"Character {speaker!r} voice {stable_voice!r} does not match the selected "
+                    f"{profile['language']} dialogue language."
+                )
             supplied_voice = str(item.get("voice") or "").strip()
             if supplied_voice and supplied_voice != stable_voice:
                 raise ValueError(
@@ -197,6 +197,7 @@ def main() -> None:
     parser.add_argument("--episode-id", required=True)
     parser.add_argument("--script", required=True, type=Path)
     parser.add_argument("--character-bible", required=True, type=Path)
+    parser.add_argument("--production-profile", type=Path, help="Optional JSON file with country, language, locale, accent and subtitle_language.")
     parser.add_argument("--workflow", type=Path, default=HERE / "wan21-t2v-1.3b-api.json")
     parser.add_argument("--output-dir", required=True, type=Path)
     parser.add_argument("--target-seconds", type=float, default=600.0)
@@ -206,6 +207,7 @@ def main() -> None:
         load_json(args.script), args.episode_id,
         load_json(args.workflow), load_json(args.character_bible),
         target_seconds=args.target_seconds, tolerance=args.tolerance_seconds,
+        production_profile=load_json(args.production_profile) if args.production_profile else None,
     )
     args.output_dir.mkdir(parents=True, exist_ok=True)
     for job in jobs:
