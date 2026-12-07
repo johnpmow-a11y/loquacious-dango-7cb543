@@ -1,4 +1,4 @@
-import { S3Client, PutObjectCommand, GetObjectCommand, DeleteObjectCommand } from '@aws-sdk/client-s3';
+import { S3Client, PutObjectCommand, GetObjectCommand, DeleteObjectCommand, ListObjectsV2Command } from '@aws-sdk/client-s3';
 import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
 
 const account = String(process.env.R2_ACCOUNT_ID || process.env.CLOUDFLARE_ACCOUNT_ID || '').trim();
@@ -46,4 +46,25 @@ export async function getR2Object(uri) {
 }
 export async function deleteR2Object(uri) {
   await s3().send(new DeleteObjectCommand(decodeR2Path(uri)));
+}
+
+export async function listR2Objects({ prefix = 'admin/', maxItems = 250 } = {}) {
+  const limit = Math.max(1, Math.min(1000, Number(maxItems) || 250));
+  let ContinuationToken, totalBytes = 0, objectCount = 0;
+  const objects = [];
+  do {
+    const page = await s3().send(new ListObjectsV2Command({
+      Bucket: bucket, Prefix: prefix, ContinuationToken, MaxKeys: 1000
+    }));
+    for (const item of page.Contents || []) {
+      objectCount += 1;
+      totalBytes += Number(item.Size || 0);
+      if (objects.length < limit) objects.push({
+        key: item.Key, size: Number(item.Size || 0),
+        last_modified: item.LastModified ? item.LastModified.toISOString() : null
+      });
+    }
+    ContinuationToken = page.IsTruncated ? page.NextContinuationToken : undefined;
+  } while (ContinuationToken);
+  return { bucket, prefix, object_count: objectCount, total_bytes: totalBytes, objects, objects_truncated: objectCount > objects.length };
 }
