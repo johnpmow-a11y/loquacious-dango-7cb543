@@ -93,13 +93,23 @@ async function convert(req, res) {
     return json(res, 503, { error: 'Video converter storage is not configured securely.' });
 
   const headers = { apikey: key, ...(key.startsWith('sb_secret_') ? {} : { Authorization: `Bearer ${key}` }) };
-  let bodyBytes = 0;
-  for await (const chunk of req) {
-    bodyBytes += chunk.length;
-    if (bodyBytes > 1024) return json(res, 413, { error: 'Request body is too large.' });
+  // Acquire the single-conversion lock before the first await after validation;
+  // otherwise concurrent requests can both pass the busy check while streaming.
+  busy = true;
+  try {
+    let bodyBytes = 0;
+    for await (const chunk of req) {
+      bodyBytes += chunk.length;
+      if (bodyBytes > 1024) {
+        busy = false;
+        return json(res, 413, { error: 'Request body is too large.' });
+      }
+    }
+  } catch (error) {
+    busy = false;
+    throw error;
   }
 
-  busy = true;
   const work = path.join(tmpdir(), `aam-drama-${randomUUID()}`);
   const input = path.join(work, 'source.webm');
   const output = path.join(work, 'episode.mp4');
