@@ -3,7 +3,7 @@
 
 Runs beside a ComfyUI server on a GPU machine. It claims jobs from Supabase,
 submits the stored ComfyUI API workflow, waits for the result, validates the
-video/audio streams, and uploads the result to private Supabase Storage.
+video/audio streams, and uploads the result to the configured private storage (Supabase by default, or Cloudflare R2 when enabled).
 
 This worker never publishes episodes and never deletes source media.
 """
