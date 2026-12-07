@@ -68,7 +68,8 @@ def validate_episode(episode: dict, url: str, key: str) -> tuple[int, str, str, 
         if not projects or not str(projects[0].get("title") or "").strip():
             raise RuntimeError("The linked Movie Studio project title could not be found.")
         series_title = str(projects[0]["title"]).strip()
-    return number, title, release_date, series_title\n
+    return number, title, release_date, series_title
+
 
 def validate_jobs(jobs: list[dict]) -> list[dict]:
     if not jobs:
