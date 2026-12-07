@@ -60,8 +60,11 @@ class EpisodePlannerTests(unittest.TestCase):
         }
         script["scenes"][0]["location"] = "A small family home in Kyoto"
         script["scenes"][0]["action"] = "Hana speaks quietly with her grandfather."
-        script["scenes"][0]["characters"] = ["Hana"]
-        script["scenes"][0]["dialogue"] = [{"speaker": "Hana", "text": "おはようございます。"}]
+        for scene in script["scenes"]:
+            scene["location"] = "A small family home in Kyoto"
+            scene["action"] = "Hana speaks quietly with her grandfather."
+            scene["characters"] = ["Hana"]
+            scene["dialogue"] = [{"speaker": "Hana", "text": "おはようございます。"}]
         bible = {"characters": {
             "Hana": {"appearance": "A young Japanese woman with a short dark bob, wearing a navy cardigan.", "voice": "jf_alpha"}
         }}
