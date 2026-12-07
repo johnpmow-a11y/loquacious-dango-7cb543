@@ -103,6 +103,8 @@ def validate_episode_metadata(manifest: dict) -> tuple[int, str, str]:
 
 
 def assemble(manifest_path: Path, output: Path, target_seconds: float = 600.0, tolerance: float = 1.0) -> Path:
+    if abs(float(target_seconds) - 600.0) > 0.001:
+        raise ValueError("Every Movie Studio episode must be assembled to exactly 600 seconds (10 minutes).")
     manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
     episode_number, episode_title, release_date = validate_episode_metadata(manifest)
     series_title = str(manifest.get("series") or "All Ads Manager Movie").strip()[:160]
