@@ -492,11 +492,17 @@ Episode Library can generate short-lived signed R2 playback URLs when the R2
 settings are configured in Netlify Functions. Supabase remains the default
 storage provider; existing Supabase objects are not migrated or deleted.
 
-Important remaining integration boundary: episode staging uploads still use
-Supabase Storage, and publishing an R2-backed episode into the general social
-feed requires the feed's media resolver to understand `r2://` references. Do not
-publish R2-backed episodes to the feed until that resolver is updated and tested.
-No R2 connection is active until the private S3 credentials are supplied.
+The Episode Library now supports direct browser uploads to short-lived signed
+R2 PUT URLs when R2 is selected, as well as the existing Supabase signed-upload
+path when Supabase is selected. The converter can read either staging source,
+then stores the normalized MP4 in the selected provider. The social-feed media
+resolver and Episode Library playback both recognize R2 references.
+
+R2 is not live-verified yet. It requires a bucket, scoped S3 credentials in
+Netlify Functions, the converter host, and the GPU worker, plus a bucket CORS
+rule allowing the exact Admin Dashboard origin for PUT uploads (and GET/HEAD
+playback as needed). Keep Supabase selected until a disposable-object end-to-end
+test confirms upload, conversion, signed playback, and safe deletion.
 
 ### R2 playback in the social feed
 
@@ -504,4 +510,4 @@ The Netlify `social-feed` function now recognizes `r2://<bucket>/<object-key>` m
 
 ### Admin storage controls
 
-The Admin Drama Studio includes a private R2 usage panel. It reports total object count and total bytes under the `admin/` prefix, while displaying up to 250 object entries for inspection. The deletion picker is limited to generated episode media under `admin/episodes/` and `admin/drama-generated/`. The server requires an administrator session, verifies the object belongs to the configured bucket, and refuses deletion while an episode or social post still references the exact `r2://` path. No automatic cleanup or migration is performed. Supabase staging uploads remain unchanged.
+The Admin Drama Studio includes a private R2 usage panel. It reports total object count and total bytes under the `admin/` prefix, while displaying up to 250 object entries for inspection. The deletion picker is limited to generated episode media under `admin/episodes/` and `admin/drama-generated/`. The server requires an administrator session, verifies the object belongs to the configured bucket, and refuses deletion while an episode, social post, or post thumbnail still references the exact `r2://` path. No automatic cleanup or migration is performed. Supabase remains the default and existing media is not migrated or deleted.
