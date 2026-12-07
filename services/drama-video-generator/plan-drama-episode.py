@@ -25,12 +25,18 @@ def load_json(path: Path) -> Any:
     return json.loads(path.read_text(encoding="utf-8"))
 
 
-def scene_prompt(scene: dict, character_bible: dict) -> str:
+def scene_prompt(scene: dict, character_bible: dict, production_profile: dict | None = None) -> str:
     number = scene.get("scene_number")
     location = str(scene.get("location") or "").strip()
     action = str(scene.get("action") or "").strip()
     time_of_day = str(scene.get("time_of_day") or "").strip()
-    visual_style = str(character_bible.get("visual_style") or "").strip()
+    profile = production_profile or {}
+    country = str(profile.get("country") or "Unspecified country").strip()
+    language = str(profile.get("language") or "English").strip()
+    locale = str(profile.get("locale") or "").strip()
+    accent = str(profile.get("accent") or "").strip()
+    subtitle_language = str(profile.get("subtitle_language") or language).strip()
+    visual_style = str(profile.get("visual_style") or character_bible.get("visual_style") or "").strip()
     if not location or not action:
         raise ValueError(f"Scene {number}: location and action are required.")
     names = scene.get("characters")
@@ -47,7 +53,10 @@ def scene_prompt(scene: dict, character_bible: dict) -> str:
         locks.append(f"{name}: {profile['appearance']}; consistent wardrobe: {profile.get('wardrobe', 'preserve the approved outfit')}")
     continuity = scene.get("continuity_notes") or "Preserve established story continuity; do not change character identity."
     pieces = [
-        "Photorealistic live-action Nigerian drama footage with real human actors, documentary-level realism, natural skin texture, realistic facial proportions, subtle natural body movement, physically plausible motion, cinematic 35mm lens, realistic lighting and authentic locations; never animated.",
+        "Photorealistic live-action drama footage with real human actors, documentary-level realism, natural skin texture, realistic facial proportions, subtle natural body movement, physically plausible motion, cinematic 35mm lens, realistic lighting and authentic locations; never animated.",
+        f"Production country and cultural setting: {country}.",
+        f"Spoken dialogue language: {language}" + (f" ({locale})" if locale else "") + (f"; requested accent: {accent}." if accent else "."),
+        f"Subtitle language: {subtitle_language}.",
         f"Location: {location}.",
         f"Action: {action}.",
         f"Characters and identity locks: {' '.join(locks)}",
@@ -67,7 +76,7 @@ def scene_prompt(scene: dict, character_bible: dict) -> str:
     return prompt
 
 
-def build_plan(script: dict, episode_id: str, workflow: dict, character_bible: dict, target_seconds: float = 600.0, tolerance: float = 1.0) -> list[dict]:
+def build_plan(script: dict, episode_id: str, workflow: dict, character_bible: dict, target_seconds: float = 600.0, tolerance: float = 1.0, production_profile: dict | None = None) -> list[dict]:
     import uuid
     try:
         uuid.UUID(episode_id)
@@ -83,6 +92,20 @@ def build_plan(script: dict, episode_id: str, workflow: dict, character_bible: d
         raise ValueError("Every Movie Studio episode must target exactly 600 seconds (10 minutes).")
     if tolerance < 0:
         raise ValueError("Duration tolerance cannot be negative.")
+    profile = production_profile if production_profile is not None else script.get("production_profile", {})
+    if not isinstance(profile, dict):
+        raise ValueError("production_profile must be a JSON object.")
+    profile = {
+        "country": str(profile.get("country") or "Unspecified country").strip(),
+        "language": str(profile.get("language") or "English").strip(),
+        "locale": str(profile.get("locale") or "").strip(),
+        "accent": str(profile.get("accent") or "").strip(),
+        "subtitle_language": str(profile.get("subtitle_language") or profile.get("language") or "English").strip(),
+        "visual_style": str(profile.get("visual_style") or "").strip(),
+    }
+    for key, value in profile.items():
+        if len(value) > 120:
+            raise ValueError(f"production_profile.{key} must be 120 characters or fewer.")
     seen = set()
     jobs = []
     total_duration = 0.0
@@ -112,7 +135,7 @@ def build_plan(script: dict, episode_id: str, workflow: dict, character_bible: d
                 f"Scene {number}: each queued shot must contain one speaking character. "
                 "Split conversations into alternating single-speaker shots for reliable lip-sync."
             )
-        prompt = scene_prompt(scene, character_bible)
+        prompt = scene_prompt(scene, character_bible, profile)
         speaker = next(iter(speakers))
         if speaker not in scene.get("characters", []):
             raise ValueError(f"Scene {number}: the speaking character must be listed in characters.")
@@ -138,6 +161,7 @@ def build_plan(script: dict, episode_id: str, workflow: dict, character_bible: d
             str(scene.get("negative_prompt") or QUEUE.DEFAULT_NEGATIVE_PROMPT),
             workflow, normalized_dialogue, float(duration),
         )
+        payload["production_profile"] = profile.copy()
         jobs.append(payload)
     expected = list(range(1, len(jobs) + 1))
     actual = sorted(seen)
