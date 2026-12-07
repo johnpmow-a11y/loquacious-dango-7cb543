@@ -9,6 +9,10 @@ This worker is the production bridge for a video-generation engine that runs on 
 - Render is only the lightweight queue/converter host. It is not a video-generation GPU and cannot create the footage itself.
 - No generation is possible until a compatible GPU host, ComfyUI, model weights, and an API-format workflow are actually running.
 
+## Multiple movie projects
+
+The Admin Movie Studio stores each film or series as its own `aam_movie_studio_projects` record. The episode library filters by the selected project, and episode numbering starts at 001 independently within each project. Existing legacy episodes without a project remain in the legacy library and are not silently assigned to a new project.
+
 ## International screenplay and voice profiles
 
 The episode planner accepts a top-level `production_profile` in the screenplay JSON. Supported fields are `country`, `language`, `locale`, `accent`, `subtitle_language`, and `visual_style`. These settings are carried into every scene prompt and job record, so the visual setting is not hardcoded to Nigeria. Each character's approved appearance and wardrobe remain locked by the character bible.
