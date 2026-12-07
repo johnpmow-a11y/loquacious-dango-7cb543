@@ -609,7 +609,8 @@ def main() -> None:
 
                 now_monotonic = time.monotonic()
                 if now_monotonic - last_finalize_check >= 120:
-                    finalize_completed_episodes(str(job.get("episode_id") or "") or None)
+                    # Scan safely before the first job is claimed; no prior job variable exists yet.
+                    finalize_completed_episodes()
                     last_finalize_check = time.monotonic()
 
                 job = claim_job()
