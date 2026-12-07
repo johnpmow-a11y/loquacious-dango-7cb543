@@ -142,6 +142,20 @@ def assemble(manifest_path: Path, output: Path, target_seconds: float = 600.0, t
             "ffmpeg", "-nostdin", "-y", "-f", "concat", "-safe", "0",
             "-i", str(concat_list), "-c", "copy", "-movflags", "+faststart", str(output),
         ], timeout=1800)
+        # Normalize the assembled episode to exactly 600.000 seconds. If the
+        # approved scene total is fractionally short, extend only the final
+        # frame and pad the audio with silence; if fractionally long, trim the
+        # excess. This does not loop a scene or invent additional story footage.
+        exact = temp / "episode-exact-runtime.mp4"
+        run([
+            "ffmpeg", "-nostdin", "-y", "-i", str(output),
+            "-vf", f"tpad=stop_mode=clone:stop_duration=1,trim=duration={target_seconds:.3f},setpts=PTS-STARTPTS",
+            "-af", f"apad=pad_dur=1,atrim=duration={target_seconds:.3f},asetpts=PTS-STARTPTS",
+            "-c:v", "libx264", "-pix_fmt", "yuv420p", "-preset", "veryfast",
+            "-crf", "20", "-c:a", "aac", "-b:a", "192k", "-ar", "48000", "-ac", "2",
+            "-movflags", "+faststart", str(exact),
+        ], timeout=1800)
+        os.replace(exact, output)
         # Embed durable episode identity into the MP4 container metadata.
         tagged = temp / "episode-tagged.mp4"
         run([
@@ -161,10 +175,10 @@ def assemble(manifest_path: Path, output: Path, target_seconds: float = 600.0, t
     if int(video.get("width", 0)) != 1080 or int(video.get("height", 0)) != 1920:
         raise RuntimeError("Final episode is not 1080x1920 portrait.")
     full_decode(output)
-    if abs(duration - target_seconds) > tolerance:
+    if abs(duration - target_seconds) > 0.05:
         raise RuntimeError(
-            f"Final encoded episode is {duration:.2f}s; expected {target_seconds:.2f}s "
-            f"within ±{tolerance:.2f}s."
+            f"Final encoded episode is {duration:.3f}s; it must be exactly "
+            f"{target_seconds:.3f}s (±0.05s encoding tolerance)."
         )
     print(f"EPISODE_READY episode={episode_number:03d} title={episode_title!r} release_date={release_date} file={output} scenes={len(inputs)} duration_seconds={duration:.2f}")
     return output
