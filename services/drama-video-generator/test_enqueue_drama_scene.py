@@ -26,6 +26,15 @@ class SceneQueuePayloadTests(unittest.TestCase):
         self.assertIn("{{DRAMA_PROMPT}}", payload["workflow"]["1"]["inputs"]["text"])
 
 
+    def test_preserves_optional_translated_subtitle_text(self):
+        dialogue = [{"speaker": "Stanley", "text": "Good morning.", "voice": "am_michael", "subtitle_text": "Bonjour."}]
+        payload = module.build_payload(
+            "00000000-0000-4000-8000-000000000001", 1,
+            "Stanley enters the small market and looks around.", "",
+            VALID_WORKFLOW, dialogue,
+        )
+        self.assertEqual(payload["dialogue"][0]["subtitle_text"], "Bonjour.")
+
     def test_carries_approved_shot_duration(self):
         payload = module.build_payload(
             "00000000-0000-4000-8000-000000000001", 1,
