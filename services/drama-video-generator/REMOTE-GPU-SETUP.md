@@ -16,7 +16,7 @@ A free CPU Studio is not a GPU. Confirm the selected Studio actually has an NVID
 
 ## Hardware gate
 
-The current Wan 2.1 1.3B starter target is at least 8 GiB VRAM and 100 GiB free disk. T4 16 GB or L4 24 GB meet the VRAM target on paper, but the complete install still needs adequate free disk, compatible drivers, Python/CUDA dependencies, and a successful test render. Do not assume a notebook's GPU label guarantees that every dependency will work.
+The current Wan 2.1 1.3B production preflight target is at least 12 GiB VRAM and 100 GiB free disk. The 12 GiB threshold is a conservative project gate, not a guarantee that a particular GPU/runtime will render successfully. T4 16 GB or L4 24 GB meet the VRAM target on paper, but the complete install still needs adequate free disk, compatible drivers, Python/CUDA dependencies, and a successful test render. Do not assume a notebook's GPU label guarantees that every dependency will work.
 
 ## Private environment variables
 
@@ -32,12 +32,12 @@ The project uses its existing private Supabase storage bucket. Do not create a s
 
 1. Create a Lightning AI account and complete its required verification. This step cannot be performed by this repository or by the assistant without account access.
 2. In a Studio, select a GPU only if the interface explicitly shows that the GPU time is covered by free credits. Check the balance and estimated cost first.
-3. Confirm the machine is a Linux environment with NVIDIA drivers, `nvidia-smi`, at least 8 GiB VRAM, and at least 100 GiB free disk.
+3. Confirm the machine is a Linux environment with NVIDIA drivers, `nvidia-smi`, at least 12 GiB VRAM, and at least 100 GiB free disk.
 4. Clone this repository's `add-drama-video-converter` branch into the Studio.
 5. Add the three private environment variables above through the Studio's secret/environment settings.
 6. Run the existing installer from the repository root:
    `bash services/drama-video-generator/install-self-hosted.sh`
-7. The installer first verifies that the host's existing PyTorch can access CUDA. It preserves that driver-matched PyTorch/CUDA stack rather than replacing it with a guessed wheel, then installs ComfyUI dependencies under version constraints, downloads the public Wan 2.1 1.3B model files, starts ComfyUI locally, and starts the queue worker when Supabase secrets are present. It does not publish ComfyUI to the public internet.
+7. The installer first verifies that the host's existing PyTorch can access CUDA. It preserves that driver-matched PyTorch/CUDA stack rather than replacing it with a guessed wheel, then installs ComfyUI dependencies under version constraints and downloads the public Wan 2.1 1.3B model files. When Supabase secrets are present, it also installs and verifies the separate offline Kokoro dialogue/audio environment, starts ComfyUI locally, and starts the queue worker with `DRAMA_TTS_PYTHON` pointed at that environment. It does not publish ComfyUI to the public internet.
 8. Export a valid ComfyUI **API-format** workflow containing the `{{DRAMA_PROMPT}}` placeholder. A workflow is not ready until an actual video+audio test render succeeds.
 9. Stop the Studio when the free allocation is exhausted or before any paid usage could begin. Save output files to the project's private Supabase bucket, not only temporary Studio disk.
 
