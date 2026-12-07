@@ -106,6 +106,18 @@ def build_plan(script: dict, episode_id: str, workflow: dict, character_bible: d
     for key, value in profile.items():
         if len(value) > 120:
             raise ValueError(f"production_profile.{key} must be 120 characters or fewer.")
+    language_key = profile["language"].lower()
+    voice_families = {
+        "english": {"a", "b"}, "spanish": {"e"}, "french": {"f"},
+        "hindi": {"h"}, "italian": {"i"}, "japanese": {"j"},
+        "mandarin": {"z"}, "chinese": {"z"}, "portuguese": {"p"},
+    }
+    language_family = next((prefixes for name, prefixes in voice_families.items() if name in language_key), None)
+    if language_family is None:
+        raise ValueError(
+            f"No installed Kokoro voice family for {profile['language']!r}. "
+            "Available offline languages: English, Spanish, French, Hindi, Italian, Japanese, Mandarin Chinese, and Brazilian Portuguese."
+        )
     seen = set()
     jobs = []
     total_duration = 0.0
@@ -145,6 +157,11 @@ def build_plan(script: dict, episode_id: str, workflow: dict, character_bible: d
         stable_voice = str(speaker_profile.get("voice") or "").strip()
         if not QUEUE.VOICE_RE.fullmatch(stable_voice):
             raise ValueError(f"Character {speaker!r} needs a stable valid Kokoro voice ID in the character bible.")
+        if stable_voice[0] not in language_family:
+            raise ValueError(
+                f"Character {speaker!r} voice {stable_voice!r} does not match the selected "
+                f"{profile['language']} dialogue language."
+            )
         normalized_dialogue = []
         for line in dialogue:
             item = dict(line)
