@@ -903,7 +903,7 @@ async function adminDramaImportScreenplay(){
    'Spoken dialogue language: '+profile.language+'. Accent: '+(profile.accent||'natural local accent')+'. Subtitle language: '+(profile.subtitle_language||profile.language)+'.',
    'Location: '+scene.location+'.','Action: '+scene.action+'.',
    'Characters and locked appearance: '+locks.join(' ')+'.',
-   'Continuity: '+(scene.continuity_notes||'Keep recurring identities, ages, faces, hair, body proportions and wardrobes consistent.'),
+   'Continuity: '+(scene.continuity_notes||script.continuity_notes||savedProjectData.continuity_notes||'Keep recurring identities, ages, faces, hair, body proportions and wardrobes consistent.'),
    scene.time_of_day?'Time and lighting: '+scene.time_of_day+'.':'',
    profile.visual_style||script.visual_style||''
   ].filter(Boolean).join(' ');
