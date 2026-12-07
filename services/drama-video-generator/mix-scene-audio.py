@@ -81,7 +81,7 @@ def load_layers(path: Path | None, video_duration: float) -> list[dict[str, Any]
     return validated
 
 
-def mix(video: Path, dialogue: Path, output: Path, layers_manifest: Path | None = None) -> Path:
+def mix(video: Path, dialogue: Path, output: Path, layers_manifest: Path | None = None, subtitles_path: Path | None = None) -> Path:
     video_duration, video_streams = probe(video)
     dialogue_duration, dialogue_streams = probe(dialogue)
     if "video" not in video_streams:
@@ -104,6 +104,11 @@ def mix(video: Path, dialogue: Path, output: Path, layers_manifest: Path | None 
         if layer["loop"]:
             command.extend(["-stream_loop", "-1"])
         command.extend(["-i", str(layer["file"])])
+    subtitle_input_index = 2 + len(layers)
+    if subtitles_path is not None:
+        if not subtitles_path.is_file():
+            raise FileNotFoundError(f"Subtitle file does not exist: {subtitles_path}")
+        command.extend(["-i", str(subtitles_path)])
 
     filters = [
         f"[1:a]volume=1.0,apad,atrim=duration={video_duration:.3f},asetpts=PTS-STARTPTS[dialogue]"
@@ -135,6 +140,7 @@ def mix(video: Path, dialogue: Path, output: Path, layers_manifest: Path | None 
     command.extend([
         "-filter_complex", ";".join(filters),
         "-map", "0:v:0", "-map", "[aout]",
+        *(["-map", f"{subtitle_input_index}:0", "-c:s", "mov_text", "-metadata:s:s:0", "title=Subtitles"] if subtitles_path is not None else []),
         "-c:v", "libx264", "-pix_fmt", "yuv420p", "-preset", "veryfast", "-crf", "20",
         "-c:a", "aac", "-b:a", "192k", "-t", f"{video_duration:.3f}",
         "-movflags", "+faststart", str(output),
@@ -160,9 +166,10 @@ def main() -> None:
     parser.add_argument("--video", required=True, type=Path)
     parser.add_argument("--dialogue", required=True, type=Path)
     parser.add_argument("--layers", type=Path, help="Optional JSON manifest for ambience, music and timed SFX.")
+    parser.add_argument("--subtitles", type=Path, help="Optional timed SRT subtitle track.")
     parser.add_argument("--output", required=True, type=Path)
     args = parser.parse_args()
-    mix(args.video, args.dialogue, args.output, args.layers)
+    mix(args.video, args.dialogue, args.output, args.layers, args.subtitles)
 
 
 if __name__ == "__main__":
