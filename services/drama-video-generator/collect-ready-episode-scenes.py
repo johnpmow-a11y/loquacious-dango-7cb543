@@ -70,7 +70,7 @@ def validate_jobs(jobs: list[dict]) -> list[dict]:
         if job.get("status") != "ready":
             raise RuntimeError(f"Scene {expected:03d} is {job.get('status')!r}, not ready.")
         path = job.get("output_media_path")
-        if not isinstance(path, str) or not path.startswith(f"admin/drama-generated/"):
+        if not isinstance(path, str) or not (path.startswith(f"admin/drama-generated/") or path.startswith("r2://")):
             raise RuntimeError(f"Scene {expected:03d} has no valid private output media path.")
         duration = job.get("output_duration_seconds")
         if isinstance(duration, bool) or not isinstance(duration, (int, float)) or duration <= 0:
