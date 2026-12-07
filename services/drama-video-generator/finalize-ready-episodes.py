@@ -123,7 +123,7 @@ def finalize_one(url: str, key: str, episode: dict, work_root: Path) -> bool:
         return False
 
 
-def run(max_episodes: int = 1) -> int:
+def run(max_episodes: int = 1, episode_id: str | None = None) -> int:
     url, key = config()
     work_root = Path(os.environ.get("DRAMA_FINALIZE_WORK_DIR", "/tmp/aam-drama-finalize")).resolve()
     work_root.mkdir(parents=True, exist_ok=True)
@@ -138,11 +138,18 @@ def run(max_episodes: int = 1) -> int:
          "updated_at": datetime.now(timezone.utc).isoformat()},
     )
 
-    candidates = fetch_rows(
-        url, key,
-        "aam_drama_episodes?select=id,episode_number,title,status,production_status"
-        "&status=eq.draft&production_status=eq.queued&order=created_at.asc&limit=50",
-    )
+    if episode_id:
+        candidates = fetch_rows(
+            url, key,
+            f"aam_drama_episodes?select=id,episode_number,title,status,production_status"
+            f"&id=eq.{quote(episode_id)}&status=eq.draft&production_status=eq.queued&limit=1",
+        )
+    else:
+        candidates = fetch_rows(
+            url, key,
+            "aam_drama_episodes?select=id,episode_number,title,status,production_status"
+            "&status=eq.draft&production_status=eq.queued&order=created_at.asc&limit=50",
+        )
     completed = 0
     for episode in candidates:
         episode_id = str(episode.get("id") or "")
@@ -165,10 +172,11 @@ def run(max_episodes: int = 1) -> int:
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--max-episodes", type=int, default=1)
+    parser.add_argument("--episode-id", default=None, help="Check only this episode instead of scanning the queue.")
     args = parser.parse_args()
     if args.max_episodes < 1:
         raise SystemExit("--max-episodes must be at least 1.")
-    run(args.max_episodes)
+    run(args.max_episodes, args.episode_id)
 
 
 if __name__ == "__main__":
