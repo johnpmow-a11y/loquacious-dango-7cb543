@@ -519,11 +519,40 @@ def main() -> None:
     WORKER_HEARTBEAT.unlink(missing_ok=True)
     stop_heartbeat = Event()
 
+    def publish_remote_heartbeat(state: str) -> None:
+        """Publish Kaggle/remote-host liveness to Supabase, not the converter's local disk."""
+        from datetime import datetime, timezone
+        comfy_reachable = False
+        try:
+            probe = requests.get(f"{COMFYUI_URL}/system_stats", timeout=5)
+            comfy_reachable = probe.ok
+        except requests.RequestException:
+            pass
+        payload = {
+            "worker_id": WORKER_ID,
+            "status": state,
+            "last_seen_at": datetime.now(timezone.utc).isoformat(),
+            "comfyui_reachable": comfy_reachable,
+            "host_name": socket.gethostname()[:120],
+        }
+        response = SESSION.post(
+            f"{SUPABASE_URL}/rest/v1/aam_drama_worker_heartbeats",
+            params={"on_conflict": "worker_id"},
+            headers={"Prefer": "resolution=merge-duplicates,return=minimal", "Content-Type": "application/json"},
+            json=payload,
+            timeout=15,
+        )
+        response.raise_for_status()
+
     def write_heartbeat() -> None:
         while not stop_heartbeat.is_set():
             temporary = WORKER_HEARTBEAT.with_suffix(".tmp")
             temporary.write_text(str(time.time()), encoding="utf-8")
             temporary.replace(WORKER_HEARTBEAT)
+            try:
+                publish_remote_heartbeat("active")
+            except Exception as exc:
+                print(f"Remote worker heartbeat failed: {exc}")
             stop_heartbeat.wait(10)
 
     heartbeat_thread = Thread(target=write_heartbeat, daemon=True)
@@ -564,6 +593,10 @@ def main() -> None:
     finally:
         stop_heartbeat.set()
         heartbeat_thread.join(timeout=2)
+        try:
+            publish_remote_heartbeat("stopped")
+        except Exception as exc:
+            print(f"Could not publish stopped worker status: {exc}")
         WORKER_HEARTBEAT.unlink(missing_ok=True)
 
 
