@@ -57,6 +57,11 @@ test('returns authenticated studio engine and queue diagnostics without implying
         status: 200, headers: { 'content-type': 'application/json' }
       });
     }
+    if (target.includes('/rest/v1/aam_drama_worker_heartbeats')) {
+      return new Response(JSON.stringify([]), {
+        status: 200, headers: { 'content-type': 'application/json' }
+      });
+    }
     throw new Error('Unexpected fetch: ' + target);
   };
   try {
@@ -66,9 +71,10 @@ test('returns authenticated studio engine and queue diagnostics without implying
     });
     const result = JSON.parse(response.body);
     assert.equal(response.statusCode, 200);
-    assert.equal(result.engine.reachable, true);
+    assert.equal(result.engine.reachable, false);
+    assert.equal(result.engine.converter_reachable, true);
     assert.equal(result.engine.generation_worker, 'not_responding');
-    assert.equal(result.engine.comfyui_engine, 'unreachable');
+    assert.equal(result.engine.comfyui_engine, 'not_running');
     assert.equal(result.counts.queued, 1);
     assert.equal(result.jobs.length, 1);
     assert.equal(result.engine_control.is_paused, true);
