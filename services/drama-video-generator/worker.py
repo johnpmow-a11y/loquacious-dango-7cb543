@@ -254,7 +254,7 @@ def download_comfy_output(item: dict, destination: Path) -> None:
         raise RuntimeError("Generated output is empty.")
 
 
-def validate_media(path: Path, *, require_audio: bool = True) -> tuple[float, str]:
+def validate_media(path: Path, *, require_audio: bool = True, require_subtitles: bool = False) -> tuple[float, str]:
     import subprocess
     result = subprocess.run(
         ["ffprobe", "-v", "error", "-show_entries",
@@ -266,9 +266,12 @@ def validate_media(path: Path, *, require_audio: bool = True) -> tuple[float, st
     streams = data.get("streams", [])
     video = next((s for s in streams if s.get("codec_type") == "video"), None)
     audio = next((s for s in streams if s.get("codec_type") == "audio"), None)
+    subtitles = next((s for s in streams if s.get("codec_type") == "subtitle"), None)
     duration = float(data.get("format", {}).get("duration") or 0)
     if not video or (require_audio and not audio):
         raise RuntimeError("Generated scene must contain video and, when required, an audio stream.")
+    if require_subtitles and not subtitles:
+        raise RuntimeError("Generated scene lost its required subtitle track during final normalization.")
     if duration <= 0 or duration > 600:
         raise RuntimeError("Generated scene duration is invalid or exceeds ten minutes.")
     if video.get("codec_name") not in ("h264", "hevc", "vp9", "av1"):
@@ -490,7 +493,7 @@ def process(job: dict) -> None:
             build_final_normalize_command(video_source, final, subtitle_track),
             check=True, capture_output=True, text=True, timeout=600,
         )
-        duration, audio_codec = validate_media(final)
+        duration, audio_codec = validate_media(final, require_subtitles=subtitle_track.is_file())
         validate_expected_duration(duration, job.get("expected_duration_seconds"))
         verify_full_decode(final)
         if final.stat().st_size > 100 * 1024 * 1024:
