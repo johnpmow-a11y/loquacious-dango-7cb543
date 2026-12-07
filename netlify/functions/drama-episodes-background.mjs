@@ -68,12 +68,18 @@ export async function handler(event) {
         signal: AbortSignal.timeout(660000)
       });
       const result = await response.json().catch(() => ({}));
-      if (!response.ok || !result.ok || !/^admin\/episodes\/[0-9a-f-]{36}\.mp4$/i.test(String(result.media_path || '')) || result.video_codec !== 'h264' || result.audio_codec !== 'aac' || !Number.isFinite(Number(result.size_bytes)) || Number(result.size_bytes) <= 0 || Number(result.size_bytes) > 100 * 1024 * 1024 || !Number(result.width) || !Number(result.height)) {
+      const mediaPath = String(result.media_path || '');
+      const r2Bucket = String(process.env.R2_BUCKET_NAME || '').trim();
+      const validSupabasePath = /^admin\\/episodes\\/[0-9a-f-]{36}\\.mp4$/i.test(mediaPath);
+      const r2Prefix = r2Bucket ? `r2://${r2Bucket}/` : '';
+      const validR2Path = Boolean(r2Prefix && mediaPath.startsWith(r2Prefix) &&
+        /^admin\\/episodes\\/[0-9a-f-]{36}\\.mp4$/i.test(mediaPath.slice(r2Prefix.length)));
+      if (!response.ok || !result.ok || !(validSupabasePath || validR2Path) || result.video_codec !== 'h264' || result.audio_codec !== 'aac' || !Number.isFinite(Number(result.size_bytes)) || Number(result.size_bytes) <= 0 || Number(result.size_bytes) > 100 * 1024 * 1024 || !Number(result.width) || !Number(result.height)) {
         throw new Error(result.error || 'Video conversion failed.');
       }
       await db(`aam_drama_episodes?id=eq.${episodeId}`, {
         method: 'PATCH',
-        body: JSON.stringify({ status: 'ready', production_status: 'quality_check', media_path: result.media_path, source_media_path: sourcePath, last_error: null, updated_at: new Date().toISOString() })
+        body: JSON.stringify({ status: 'ready', production_status: 'quality_check', media_path: mediaPath, source_media_path: sourcePath, last_error: null, updated_at: new Date().toISOString() })
       });
     } catch (error) {
       // Preserve the original staged upload so a failed conversion can be retried or recovered.
