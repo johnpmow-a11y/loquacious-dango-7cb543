@@ -702,7 +702,8 @@ async function adminDramaPanel(){
    });
    video.addEventListener('error',()=>fail('The video could not play. Do not publish it until playback works.'));
   });
-  adminDramaR2Usage();\n  adminDramaLoadSceneDraft();
+  adminDramaR2Usage();
+  adminDramaLoadSceneDraft();
   adminDramaListSceneJobs();
   await adminDramaEngineStatus();
  }catch(e){toast(e.message||'Could not load Episode Library.');}
