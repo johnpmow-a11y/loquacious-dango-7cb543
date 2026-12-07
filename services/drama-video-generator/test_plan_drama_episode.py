@@ -11,6 +11,8 @@ EPISODE_ID = "00000000-0000-4000-8000-000000000001"
 WORKFLOW = {
     "1": {"class_type": "CLIPTextEncode", "inputs": {"text": "{{DRAMA_PROMPT}}"}},
     "2": {"class_type": "SaveVideo", "inputs": {"video": ["1", 0]}},
+    "3": {"class_type": "EmptyHunyuanLatentVideo", "inputs": {"width": 480, "height": 832, "length": 81, "batch_size": 1}},
+    "4": {"class_type": "CreateVideo", "inputs": {"images": ["3", 0], "fps": 15}},
 }
 BIBLE = {
     "visual_style": "Grounded Nigerian family drama, natural cinematic lighting.",
@@ -114,14 +116,14 @@ class EpisodePlannerTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "character bible locks"):
             planner.build_plan(script, EPISODE_ID, WORKFLOW, BIBLE)
 
-    def test_rejects_multi_speaker_shot_for_lipsync_safety(self):
+    def test_supports_multi_speaker_conversation_with_stable_character_voices(self):
         script = valid_script()
         script["scenes"][0]["dialogue"] = [
             {"speaker": "Stanley", "text": "I am listening."},
             {"speaker": "Amara", "text": "Then listen carefully."},
         ]
-        with self.assertRaisesRegex(ValueError, "one speaking character"):
-            planner.build_plan(script, EPISODE_ID, WORKFLOW, BIBLE)
+        jobs = planner.build_plan(script, EPISODE_ID, WORKFLOW, BIBLE)
+        self.assertEqual([line["voice"] for line in jobs[0]["dialogue"]], ["am_michael", "af_heart"])
 
     def test_rejects_episode_shorter_than_ten_minute_target(self):
         script = valid_script()
