@@ -1,0 +1,49 @@
+import { S3Client, PutObjectCommand, GetObjectCommand, DeleteObjectCommand } from '@aws-sdk/client-s3';
+import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
+
+const account = String(process.env.R2_ACCOUNT_ID || process.env.CLOUDFLARE_ACCOUNT_ID || '').trim();
+const bucket = String(process.env.R2_BUCKET_NAME || '').trim();
+const accessKeyId = String(process.env.R2_ACCESS_KEY_ID || '').trim();
+const secretAccessKey = String(process.env.R2_SECRET_ACCESS_KEY || '').trim();
+const endpoint = String(process.env.R2_ENDPOINT || (account ? `https://${account}.r2.cloudflarestorage.com` : '')).replace(/\/$/, '');
+const configured = Boolean(account && bucket && accessKeyId && secretAccessKey && endpoint);
+
+let client;
+function s3() {
+  if (!configured) throw new Error('Cloudflare R2 is not configured. Add the R2 server-side settings before using R2 media.');
+  if (!client) client = new S3Client({
+    region: 'auto',
+    endpoint,
+    credentials: { accessKeyId, secretAccessKey },
+    forcePathStyle: true
+  });
+  return client;
+}
+export function r2Configured() { return configured; }
+export function r2Bucket() { return bucket; }
+export function isR2Path(value) { return typeof value === 'string' && value.startsWith('r2://'); }
+export function encodeR2Path(key) { return `r2://${bucket}/${String(key).replace(/^\/+/, '')}`; }
+export function decodeR2Path(uri) {
+  if (!isR2Path(uri)) throw new Error('Not an R2 media reference.');
+  const rest = uri.slice(5), slash = rest.indexOf('/');
+  if (slash < 1) throw new Error('Malformed R2 media reference.');
+  const uriBucket = rest.slice(0, slash), key = rest.slice(slash + 1);
+  if (uriBucket !== bucket || !key || key.split('/').some(part => part === '..')) throw new Error('Invalid R2 media reference.');
+  return { Bucket: bucket, Key: key };
+}
+export async function signR2Get(uri, expiresIn = 3600) {
+  return getSignedUrl(s3(), new GetObjectCommand(decodeR2Path(uri)), { expiresIn });
+}
+export async function signR2Put(key, contentType, expiresIn = 900) {
+  return getSignedUrl(s3(), new PutObjectCommand({ Bucket: bucket, Key: key, ContentType: contentType }), { expiresIn });
+}
+export async function putR2Object(key, body, contentType = 'application/octet-stream', contentLength) {
+  await s3().send(new PutObjectCommand({ Bucket: bucket, Key: key, Body: body, ContentType: contentType, ...(contentLength ? { ContentLength: contentLength } : {}) }));
+  return encodeR2Path(key);
+}
+export async function getR2Object(uri) {
+  return s3().send(new GetObjectCommand(decodeR2Path(uri)));
+}
+export async function deleteR2Object(uri) {
+  await s3().send(new DeleteObjectCommand(decodeR2Path(uri)));
+}
