@@ -497,3 +497,7 @@ Supabase Storage, and publishing an R2-backed episode into the general social
 feed requires the feed's media resolver to understand `r2://` references. Do not
 publish R2-backed episodes to the feed until that resolver is updated and tested.
 No R2 connection is active until the private S3 credentials are supplied.
+
+### R2 playback in the social feed
+
+The Netlify `social-feed` function now recognizes `r2://<bucket>/<object-key>` media references and creates a short-lived private R2 playback URL. The Episode Library uses the same R2 signer for its preview URLs. Existing relative `aam-social-media` Supabase paths continue to use Supabase signed URLs. This keeps old posts playable while allowing approved R2-backed episodes to be published to the social feed. R2 credentials remain server-side; the feed returns only temporary signed URLs.
