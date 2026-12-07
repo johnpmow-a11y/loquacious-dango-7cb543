@@ -106,8 +106,33 @@ export async function handler(event) {
       await deleteR2Object(mediaPath);
       return json(200, { ok: true, deleted: true, media_path: mediaPath });
     }
+    if (action === 'projects_list') {
+      const projects = await db('aam_movie_studio_projects?select=id,title,genre,logline,project_data,created_at,updated_at&order=created_at.desc');
+      return json(200, { ok: true, projects });
+    }
+
+    if (action === 'project_create') {
+      const title = String(body.title || '').trim();
+      const genre = String(body.genre || '').trim();
+      const logline = String(body.logline || '').trim();
+      if (!title || title.length > 160 || genre.length > 80 || logline.length > 2000) {
+        return json(400, { error: 'Enter a project title, optional genre and a logline within the allowed lengths.' });
+      }
+      const rows = await db('aam_movie_studio_projects', {
+        method: 'POST',
+        headers: { Prefer: 'return=representation' },
+        body: JSON.stringify([{ title, genre, logline, project_data: body.project_data && typeof body.project_data === 'object' ? body.project_data : {} }])
+      });
+      return json(200, { ok: true, project: rows[0] });
+    }
+
     if (action === 'list') {
-      const rows = await db('aam_drama_episodes?select=*&order=episode_number.asc');
+      const movieProjectId = String(body.movie_project_id || '');
+      if (movieProjectId && !UUID.test(movieProjectId)) return json(400, { error: 'Choose a valid movie project.' });
+      const query = movieProjectId
+        ? `aam_drama_episodes?select=*&movie_project_id=eq.${movieProjectId}&order=episode_number.asc`
+        : 'aam_drama_episodes?select=*&order=episode_number.asc';
+      const rows = await db(query);
       const episodes = await Promise.all(rows.map(async row => ({
         ...row,
         playback_url: row.media_path ? await signedMedia(row.media_path).catch(() => null) : null
@@ -124,11 +149,20 @@ export async function handler(event) {
           !title || title.length > 160 || synopsis.length > 3000 || !Number.isFinite(Date.parse(releaseAt))) {
         return json(400, { error: 'Enter a valid episode number, title, synopsis and release date.' });
       }
-      const latest = await db('aam_drama_episodes?select=episode_number&order=episode_number.desc&limit=1');
+      const movieProjectId = String(body.movie_project_id || '');
+      if (movieProjectId && !UUID.test(movieProjectId)) return json(400, { error: 'Choose a valid movie project.' });
+      if (movieProjectId) {
+        const project = await db(`aam_movie_studio_projects?select=id&id=eq.${movieProjectId}&limit=1`);
+        if (!project.length) return json(404, { error: 'Movie project was not found.' });
+      }
+      const latestQuery = movieProjectId
+        ? `aam_drama_episodes?select=episode_number&movie_project_id=eq.${movieProjectId}&order=episode_number.desc&limit=1`
+        : 'aam_drama_episodes?select=episode_number&movie_project_id=is.null&order=episode_number.desc&limit=1';
+      const latest = await db(latestQuery);
       const expectedNumber = latest.length ? Number(latest[0].episode_number) + 1 : 1;
       if (episodeNumber !== expectedNumber) {
         return json(409, {
-          error: `Episodes must be created in order. The next available number is Episode ${String(expectedNumber).padStart(3, '0')}.`
+          error: `Episodes must be created in order for this movie. The next available number is Episode ${String(expectedNumber).padStart(3, '0')}.`
         });
       }
       const rows = await db('aam_drama_episodes', {
@@ -136,6 +170,7 @@ export async function handler(event) {
         headers: { Prefer: 'return=representation' },
         body: JSON.stringify([{
           episode_number: episodeNumber,
+          ...(movieProjectId ? { movie_project_id: movieProjectId } : {}),
           title,
           synopsis,
           release_at: new Date(releaseAt).toISOString(),
