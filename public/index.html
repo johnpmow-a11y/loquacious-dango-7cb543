@@ -757,7 +757,7 @@ function adminDramaLoadSceneDraft(){
  const prompt=document.getElementById('dramaGenPrompt'),negative=document.getElementById('dramaGenNegative'),duration=document.getElementById('dramaGenDuration'),dialogue=document.getElementById('dramaGenDialogue');
  if(prompt)prompt.value=draft.prompt||'';
  if(negative)negative.value=draft.negative||'';
- if(duration)duration.value=draft.duration||'5.06';
+ if(duration)duration.value=draft.duration||'5.4';
  if(dialogue)dialogue.value=draft.dialogue||'';
 }
 
@@ -879,8 +879,8 @@ async function adminDramaImportScreenplay(){
    if(status)status.textContent='Scene '+n+' is incomplete. Each scene needs a location, action, characters, dialogue and a duration from 1–30 seconds. Nothing was queued.';return;
   }
   const speakerSet=new Set(scene.dialogue.map(x=>String(x?.speaker||'').trim()));
-  if(speakerSet.size!==1||speakerSet.has('')){
-   if(status)status.textContent='Scene '+n+' must contain dialogue from one speaking character per shot. Split conversations into separate shots. Nothing was queued.';return;
+  if(speakerSet.has('')){
+   if(status)status.textContent='Scene '+n+' has a dialogue line without a speaker. Nothing was queued.';return;
   }
   const locks=[];
   for(const name of scene.characters){
@@ -890,14 +890,18 @@ async function adminDramaImportScreenplay(){
    }
    locks.push(name+': '+c.appearance+'; wardrobe: '+(c.wardrobe||'preserve approved wardrobe'));
   }
-  const speaker=[...speakerSet][0],speakerProfile=characters[speaker];
-  if(!scene.characters.includes(speaker)||!speakerProfile||!voicePattern.test(String(speakerProfile.voice||''))||!allowedVoicePrefixes.includes(String(speakerProfile.voice||'')[0])){
-   if(status)status.textContent='Speaking character "'+speaker+'" in scene '+n+' needs to be listed in characters and assigned a supported Kokoro voice ID for the selected dialogue language in the character bible. Nothing was queued.';return;
+  for(const speaker of speakerSet){
+   const speakerProfile=characters[speaker];
+   if(!scene.characters.includes(speaker)||!speakerProfile||!voicePattern.test(String(speakerProfile.voice||''))||!allowedVoicePrefixes.includes(String(speakerProfile.voice||'')[0])){
+    if(status)status.textContent='Speaking character "'+speaker+'" in scene '+n+' needs to be listed in characters and assigned a supported Kokoro voice ID for the selected dialogue language in the character bible. Nothing was queued.';return;
+   }
   }
   let dialogue;
   try{dialogue=scene.dialogue.map(line=>{
-   const voice=String(line.voice||speakerProfile.voice||'');
-   if(!voicePattern.test(voice))throw new Error('Scene '+n+' has an unsupported voice ID.');
+   const speaker=String(line.speaker||'').trim(),speakerProfile=characters[speaker];
+   const voice=String(line.voice||speakerProfile?.voice||'');
+   if(!speakerProfile||!scene.characters.includes(speaker))throw new Error('Scene '+n+' dialogue speaker "'+speaker+'" is not listed in this scene and character bible.');
+   if(!voicePattern.test(voice)||!allowedVoicePrefixes.includes(voice[0]))throw new Error('Scene '+n+' has an unsupported voice ID for '+speaker+'.');
    if(voice!==speakerProfile.voice)throw new Error('Scene '+n+' changes '+speaker+' voice from the character-bible assignment.');
    return {speaker,text:String(line.text||'').trim(),voice,speed:Number(line.speed||1)};
   });}catch(error){if(status)status.textContent=error.message||'Invalid voice assignment. Nothing was queued.';return;}
