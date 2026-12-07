@@ -18,7 +18,7 @@ import requests
 
 VOICE_RE = re.compile(r"^[ab][fm]_[a-z]+$")
 VIDEO_SAVERS = {"SaveVideo", "VHS_VideoCombine", "LTXVSaveVideo"}
-
+DEFAULT_NEGATIVE_PROMPT = (\n    "cartoon, anime, illustration, 2D animation, 3D animation, CGI, plastic skin, "\n    "doll, toy, chibi, childlike proportions, distorted face, duplicate people, "\n    "extra limbs, malformed hands, face morphing, flicker, text, watermark, low resolution"\n)\n
 
 def build_payload(
     episode_id: str, scene_number: int, prompt: str,
@@ -83,7 +83,7 @@ def build_payload(
         "episode_id": episode_id,
         "scene_number": scene_number,
         "prompt": prompt.strip(),
-        "negative_prompt": negative_prompt.strip(),
+        "negative_prompt": negative_prompt.strip() or DEFAULT_NEGATIVE_PROMPT,
         "workflow": workflow,
         "dialogue": normalized,
         **({"expected_duration_seconds": round(float(expected_duration_seconds), 3)} if expected_duration_seconds is not None else {}),
