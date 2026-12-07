@@ -25,6 +25,8 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: "22"
+      - name: Install server-side Node dependencies
+        run: npm install --ignore-scripts --no-audit --no-fund
       - name: Install worker test dependency
         run: python -m pip install -r services/drama-video-generator/requirements.txt
       - name: Compile generator and local media tools
