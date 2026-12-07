@@ -58,6 +58,16 @@ function converterTicket(sourcePath) {
   return `${payload}.${signature}`;
 }
 async function signedMedia(path, expiresIn = 3600) {
+  if (isR2Path(path)) return signR2Get(path, expiresIn);
+  const safe = path.split('/').map(encodeURIComponent).join('/');
+  const result = await storage(`object/sign/${BUCKET}/${safe}`, {
+    method: 'POST',
+    body: JSON.stringify({ expiresIn })
+  });
+  const { url } = config();
+  const signed = result.signedURL || result.signedUrl;
+  return signed?.startsWith('http') ? signed : signed ? `${url}/storage/v1${signed}` : null;
+}
   const safe = path.split('/').map(encodeURIComponent).join('/');
   const result = await storage(`object/sign/${BUCKET}/${safe}`, {
     method: 'POST',
