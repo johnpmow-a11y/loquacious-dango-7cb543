@@ -38,3 +38,15 @@ test('R2 signed PUT URLs are generated for private staging uploads', async () =>
   assert.match(url.hostname, /r2\.cloudflarestorage\.com$/);
   assert.ok(url.searchParams.has('X-Amz-Signature'));
 });
+
+test('R2 configuration rejects insecure HTTP endpoints', async () => {
+  const previous = process.env.R2_ENDPOINT;
+  process.env.R2_ENDPOINT = 'http://example.invalid';
+  try {
+    const insecure = await import('./r2-storage.mjs?test=insecure-endpoint');
+    assert.equal(insecure.r2Configured(), false);
+  } finally {
+    if (previous === undefined) delete process.env.R2_ENDPOINT;
+    else process.env.R2_ENDPOINT = previous;
+  }
+});
