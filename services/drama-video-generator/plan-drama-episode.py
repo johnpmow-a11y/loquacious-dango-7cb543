@@ -48,9 +48,18 @@ def scene_prompt(scene: dict, character_bible: dict, production_profile: dict | 
         if not isinstance(name, str) or name not in profiles:
             raise ValueError(f"Scene {number}: character {name!r} has no approved character-bible entry.")
         profile = profiles[name]
-        if not isinstance(profile, dict) or not profile.get("appearance"):
+        if not isinstance(profile, dict) or not str(profile.get("appearance") or "").strip():
             raise ValueError(f"Character {name!r} needs an approved appearance description.")
-        locks.append(f"{name}: {profile['appearance']}; consistent wardrobe: {profile.get('wardrobe', 'preserve the approved outfit')}")
+        # Treat all stable visual traits as a reusable identity anchor. These
+        # are prompt-conditioning constraints, not a claim of image-reference
+        # or face-embedding consistency (the bundled T2V graph has no image input).
+        traits = [f"appearance: {str(profile['appearance']).strip()}"]
+        for key in ("age", "hair", "skin_tone", "build", "distinctive_features"):
+            value = str(profile.get(key) or "").strip()
+            if value:
+                traits.append(f"{key.replace('_', ' ')}: {value}")
+        wardrobe = str(profile.get("wardrobe") or "preserve the approved outfit").strip()
+        locks.append(f"{name} [FIXED CHARACTER IDENTITY: {'; '.join(traits)}; wardrobe: {wardrobe}]")
     continuity = scene.get("continuity_notes") or "Preserve established story continuity; do not change character identity."
     pieces = [
         "Photorealistic live-action drama footage with real human actors, documentary-level realism, natural skin texture, realistic facial proportions, subtle natural body movement, physically plausible motion, cinematic 35mm lens, realistic lighting and authentic locations; never animated.",
@@ -211,6 +220,16 @@ def build_plan(script: dict, episode_id: str, workflow: dict, character_bible: d
             workflow, normalized_dialogue, float(duration),
         )
         payload["production_profile"] = profile.copy()
+        # Persist the approved identity anchors beside the prompt so reviewers
+        # and future image-conditioned workflows can audit the exact bible data.
+        payload["character_identity_locks"] = {
+            name: {
+                key: str(character_bible["characters"][name].get(key) or "").strip()
+                for key in ("appearance", "age", "hair", "skin_tone", "build", "distinctive_features", "wardrobe")
+                if str(character_bible["characters"][name].get(key) or "").strip()
+            }
+            for name in scene["characters"]
+        }
         jobs.append(payload)
     expected = list(range(1, len(jobs) + 1))
     actual = sorted(seen)
