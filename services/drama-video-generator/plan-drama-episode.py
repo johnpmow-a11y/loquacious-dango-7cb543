@@ -79,8 +79,10 @@ def build_plan(script: dict, episode_id: str, workflow: dict, character_bible: d
         raise ValueError("Character bible must contain a characters object.")
     if not isinstance(workflow, dict):
         raise ValueError("ComfyUI API workflow must be a JSON object.")
-    if target_seconds <= 0 or tolerance < 0:
-        raise ValueError("Episode target duration must be positive and tolerance cannot be negative.")
+    if abs(float(target_seconds) - 600.0) > 0.001:
+        raise ValueError("Every Movie Studio episode must target exactly 600 seconds (10 minutes).")
+    if tolerance < 0:
+        raise ValueError("Duration tolerance cannot be negative.")
     seen = set()
     jobs = []
     total_duration = 0.0
