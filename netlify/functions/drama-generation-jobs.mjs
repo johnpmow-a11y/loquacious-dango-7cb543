@@ -112,26 +112,40 @@ export async function handler(event) {
 
     if (action === 'status') {
       const base = String(process.env.DRAMA_VIDEO_CONVERTER_URL || '').replace(/\/$/, '');
-      let engine = { reachable: false, generation_worker: 'not_configured', worker_heartbeat_age_seconds: null, comfyui_engine: 'not_configured' };
+      let converter = { reachable: false };
       if (base) {
         try {
           const response = await fetch(`${base}/_healthz`, { cache: 'no-store', signal: AbortSignal.timeout(5000) });
           const data = await response.json().catch(() => ({}));
-          engine = {
-            reachable: response.ok && data.ok === true,
-            generation_worker: String(data.generation_worker || 'unknown'),
-            worker_heartbeat_age_seconds: Number.isFinite(Number(data.worker_heartbeat_age_seconds)) ? Number(data.worker_heartbeat_age_seconds) : null,
-            comfyui_engine: String(data.comfyui_engine || 'unknown')
-          };
+          converter = { reachable: response.ok && data.ok === true };
         } catch {
-          engine = { reachable: false, generation_worker: 'unreachable', worker_heartbeat_age_seconds: null, comfyui_engine: 'unknown' };
+          converter = { reachable: false };
         }
       }
-      const [jobs, controls] = await Promise.all([
+      const [jobs, controls, workers] = await Promise.all([
         db('aam_drama_generation_jobs?select=id,episode_id,scene_number,scene_label,status,lip_sync_status,attempt_count,max_attempts,last_error,created_at,updated_at&order=created_at.desc&limit=50'),
-        db('aam_drama_engine_control?select=is_paused,pause_reason,updated_at&id=eq.1&limit=1')
+        db('aam_drama_engine_control?select=is_paused,pause_reason,updated_at&id=eq.1&limit=1'),
+        db('aam_drama_worker_heartbeats?select=worker_id,status,last_seen_at,comfyui_reachable&order=last_seen_at.desc&limit=10')
       ]);
       if (!controls?.length) throw new Error('Drama engine control row is missing. Apply the pause/resume database migration first.');
+      const now = Date.now();
+      const activeWorker = (workers || []).find(worker =>
+        worker.status === 'active' &&
+        Number.isFinite(Date.parse(worker.last_seen_at)) &&
+        now - Date.parse(worker.last_seen_at) <= 35000
+      );
+      const engine = {
+        reachable: Boolean(activeWorker),
+        generation_worker: activeWorker ? 'alive' : 'not_responding',
+        worker_heartbeat_age_seconds: activeWorker
+          ? Math.max(0, (now - Date.parse(activeWorker.last_seen_at)) / 1000)
+          : null,
+        comfyui_engine: activeWorker
+          ? (activeWorker.comfyui_reachable ? 'reachable' : 'unreachable')
+          : 'not_running',
+        worker_id: activeWorker?.worker_id || null,
+        converter_reachable: converter.reachable
+      };
       const counts = { queued: 0, running: 0, ready: 0, failed: 0, cancelled: 0 };
       for (const job of jobs || []) if (Object.hasOwn(counts, job.status)) counts[job.status]++;
       return json(200, {
