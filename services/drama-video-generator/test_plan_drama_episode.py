@@ -75,6 +75,19 @@ class EpisodePlannerTests(unittest.TestCase):
         self.assertEqual(jobs[0]["dialogue"][0]["voice"], "jf_alpha")
         self.assertEqual(jobs[0]["production_profile"]["country"], "Japan")
 
+
+    def test_rejects_voice_family_that_does_not_match_dialogue_language(self):
+        script = valid_script()
+        script["production_profile"] = {"country": "Japan", "language": "Japanese"}
+        with self.assertRaisesRegex(ValueError, "does not match the selected Japanese dialogue language"):
+            planner.build_plan(script, EPISODE_ID, WORKFLOW, BIBLE)
+
+    def test_rejects_language_without_an_installed_local_voice_family(self):
+        script = valid_script()
+        script["production_profile"] = {"country": "South Korea", "language": "Korean"}
+        with self.assertRaisesRegex(ValueError, "No installed Kokoro voice family"):
+            planner.build_plan(script, EPISODE_ID, WORKFLOW, BIBLE)
+
     def test_rejects_scene_number_gaps(self):
         script = valid_script()
         script["scenes"].pop(0)
