@@ -355,3 +355,50 @@ test('approved episode publishes only after full playback verification', async (
   }
 });
 
+test('episode approval requires full playback verification even when quality review flags are set', async () => {
+  const originalFetch = globalThis.fetch;
+  const originalUrl = process.env.SUPABASE_URL;
+  const originalKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
+  process.env.SUPABASE_URL = 'https://example.supabase.co';
+  process.env.SUPABASE_SERVICE_ROLE_KEY = 'test-service-role-key';
+  let patched = false;
+  globalThis.fetch = async (url, options = {}) => {
+    const target = String(url);
+    if (target.includes('/rest/v1/admin_sessions')) {
+      return new Response(JSON.stringify([{ token: TOKEN }]), { status: 200 });
+    }
+    if (target.includes('/rest/v1/aam_drama_episodes?select=*&id=eq.')) {
+      return new Response(JSON.stringify([{
+        id: '11111111-1111-4111-8111-111111111111',
+        status: 'ready',
+        production_status: 'quality_check',
+        media_path: 'admin/drama-generated/episode-001.mp4'
+      }]), { status: 200 });
+    }
+    if (options.method === 'PATCH') patched = true;
+    throw new Error('Unexpected fetch: ' + target);
+  };
+  try {
+    const response = await handler({
+      httpMethod: 'POST',
+      body: JSON.stringify({
+        token: TOKEN,
+        action: 'approve',
+        episode_id: '11111111-1111-4111-8111-111111111111',
+        playback_verified: false,
+        quality_check_passed: true,
+        visual_reviewed: true
+      })
+    });
+    assert.equal(response.statusCode, 409);
+    assert.match(JSON.parse(response.body).error, /complete episode with sound/i);
+    assert.equal(patched, false);
+  } finally {
+    globalThis.fetch = originalFetch;
+    if (originalUrl === undefined) delete process.env.SUPABASE_URL;
+    else process.env.SUPABASE_URL = originalUrl;
+    if (originalKey === undefined) delete process.env.SUPABASE_SERVICE_ROLE_KEY;
+    else process.env.SUPABASE_SERVICE_ROLE_KEY = originalKey;
+  }
+});
+
