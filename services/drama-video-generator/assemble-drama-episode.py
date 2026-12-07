@@ -125,11 +125,11 @@ def assemble(manifest_path: Path, output: Path, target_seconds: float = 600.0, t
             # faces or silently discard source content with a centre crop.
             run([
                 "ffmpeg", "-nostdin", "-y", "-i", str(source),
-                "-map", "0:v:0", "-map", "0:a:0",
+                "-map", "0:v:0", "-map", "0:a:0", "-map", "0:s?",
                 "-vf", "scale=1080:1920:force_original_aspect_ratio=decrease,"
                        "pad=1080:1920:(ow-iw)/2:(oh-ih)/2,setsar=1,fps=25",
                 "-c:v", "libx264", "-pix_fmt", "yuv420p", "-preset", "veryfast",
-                "-crf", "20", "-c:a", "aac", "-b:a", "192k",
+                "-crf", "20", "-c:a", "aac", "-b:a", "192k", "-c:s", "mov_text",
                 "-ar", "48000", "-ac", "2", "-movflags", "+faststart", str(target),
             ], timeout=1200)
             probe(target)
@@ -151,11 +151,11 @@ def assemble(manifest_path: Path, output: Path, target_seconds: float = 600.0, t
         # excess. This does not loop a scene or invent additional story footage.
         exact = temp / "episode-exact-runtime.mp4"
         run([
-            "ffmpeg", "-nostdin", "-y", "-i", str(output),
+            "ffmpeg", "-nostdin", "-y", "-i", str(output), "-map", "0:v:0", "-map", "0:a:0", "-map", "0:s?",
             "-vf", f"tpad=stop_mode=clone:stop_duration=1,trim=duration={target_seconds:.3f},setpts=PTS-STARTPTS",
             "-af", f"apad=pad_dur=1,atrim=duration={target_seconds:.3f},asetpts=PTS-STARTPTS",
             "-c:v", "libx264", "-pix_fmt", "yuv420p", "-preset", "veryfast",
-            "-b:v", "1050k", "-maxrate", "1100k", "-bufsize", "2200k", "-c:a", "aac", "-b:a", "128k", "-ar", "48000", "-ac", "2",
+            "-b:v", "1050k", "-maxrate", "1100k", "-bufsize", "2200k", "-c:a", "aac", "-b:a", "128k", "-c:s", "mov_text", "-ar", "48000", "-ac", "2",
             "-movflags", "+faststart", str(exact),
         ], timeout=1800)
         os.replace(exact, output)
