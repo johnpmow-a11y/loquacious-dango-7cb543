@@ -48,6 +48,30 @@ class EpisodePlannerTests(unittest.TestCase):
         self.assertEqual(jobs[0]["dialogue"][0]["voice"], "am_michael")
         self.assertAlmostEqual(jobs[0]["expected_duration_seconds"], 600.0 / 111, places=3)
 
+
+    def test_supports_international_country_language_and_character_voice(self):
+        script = valid_script()
+        script["production_profile"] = {
+            "country": "Japan",
+            "language": "Japanese",
+            "locale": "ja-JP",
+            "accent": "Tokyo standard Japanese",
+            "subtitle_language": "English",
+        }
+        script["scenes"][0]["location"] = "A small family home in Kyoto"
+        script["scenes"][0]["action"] = "Hana speaks quietly with her grandfather."
+        script["scenes"][0]["characters"] = ["Hana"]
+        script["scenes"][0]["dialogue"] = [{"speaker": "Hana", "text": "おはようございます。"}]
+        bible = {"characters": {
+            "Hana": {"appearance": "A young Japanese woman with a short dark bob, wearing a navy cardigan.", "voice": "jf_alpha"}
+        }}
+        jobs = planner.build_plan(script, EPISODE_ID, WORKFLOW, bible)
+        self.assertIn("Production country and cultural setting: Japan", jobs[0]["prompt"])
+        self.assertIn("Spoken dialogue language: Japanese (ja-JP)", jobs[0]["prompt"])
+        self.assertIn("Subtitle language: English", jobs[0]["prompt"])
+        self.assertEqual(jobs[0]["dialogue"][0]["voice"], "jf_alpha")
+        self.assertEqual(jobs[0]["production_profile"]["country"], "Japan")
+
     def test_rejects_scene_number_gaps(self):
         script = valid_script()
         script["scenes"].pop(0)
