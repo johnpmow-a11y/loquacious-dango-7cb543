@@ -414,6 +414,22 @@ def upload_media(path: Path, object_path: str) -> str:
     return object_path
 
 
+def build_final_normalize_command(video_source: Path, output: Path, subtitles_path: Path | None = None) -> list[str]:
+    """Normalize scene video/audio without silently dropping its subtitle track."""
+    command = ["ffmpeg", "-nostdin", "-y", "-i", str(video_source)]
+    if subtitles_path is not None and subtitles_path.is_file():
+        command.extend(["-i", str(subtitles_path)])
+        subtitle_map = ["-map", "1:0", "-c:s", "mov_text", "-metadata:s:s:0", "title=Subtitles"]
+    else:
+        subtitle_map = ["-map", "0:s?", "-c:s", "mov_text"]
+    command.extend([
+        "-map", "0:v:0", "-map", "0:a:0", *subtitle_map,
+        "-c:v", "libx264", "-pix_fmt", "yuv420p", "-preset", "veryfast", "-crf", "22",
+        "-c:a", "aac", "-b:a", "160k", "-movflags", "+faststart", str(output),
+    ])
+    return command
+
+
 def process(job: dict) -> None:
     job_id = job["id"]
     episode_id = job["episode_id"]
@@ -468,10 +484,10 @@ def process(job: dict) -> None:
         print(f"LIP_SYNC_STATUS={lip_sync_status} episode={episode_id} scene={scene_no}")
 
         import subprocess
+        scene_id = str(job.get("scene_id") or f"scene-{scene_no}")
+        subtitle_track = audio_work_dir / f"{scene_id}.srt"
         subprocess.run(
-            ["ffmpeg", "-nostdin", "-y", "-i", str(video_source), "-map", "0:v:0", "-map", "0:a:0",
-             "-c:v", "libx264", "-pix_fmt", "yuv420p", "-preset", "veryfast", "-crf", "22",
-             "-c:a", "aac", "-b:a", "160k", "-movflags", "+faststart", str(final)],
+            build_final_normalize_command(video_source, final, subtitle_track),
             check=True, capture_output=True, text=True, timeout=600,
         )
         duration, audio_codec = validate_media(final)
