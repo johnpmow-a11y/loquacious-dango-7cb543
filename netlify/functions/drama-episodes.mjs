@@ -1,5 +1,5 @@
 import { createHmac, randomUUID } from 'node:crypto';
-import { isR2Path, signR2Get, r2Configured } from './_lib/r2-storage.mjs';
+import { isR2Path, signR2Get, r2Configured, listR2Objects, decodeR2Path, deleteR2Object } from './_lib/r2-storage.mjs';
 
 const BUCKET = 'aam-social-media';
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -78,6 +78,32 @@ export async function handler(event) {
     if (!await requireAdmin(token)) return json(401, { error: 'Administrator login required.' });
 
     const action = String(body.action || '');
+
+    if (action === 'r2_usage') {
+      if (!r2Configured()) return json(409, { error: 'R2 is not configured yet. Supabase remains the active storage.' });
+      const usage = await listR2Objects({ prefix: 'admin/', maxItems: 250 });
+      return json(200, { ok: true, usage });
+    }
+
+    if (action === 'r2_delete') {
+      if (!r2Configured()) return json(409, { error: 'R2 is not configured.' });
+      const mediaPath = String(body.media_path || '');
+      if (!isR2Path(mediaPath)) return json(400, { error: 'Choose an R2 video object.' });
+      const ref = decodeR2Path(mediaPath);
+      if (!(ref.Key.startsWith('admin/episodes/') || ref.Key.startsWith('admin/drama-generated/'))) {
+        return json(403, { error: 'Only generated episode media can be deleted from this panel.' });
+      }
+      const encoded = encodeURIComponent(mediaPath);
+      const [episodeRefs, postRefs] = await Promise.all([
+        db(`aam_drama_episodes?select=id&media_path=eq.${encoded}&limit=1`),
+        db(`aam_social_posts?select=id&media_path=eq.${encoded}&limit=1`)
+      ]);
+      if (episodeRefs.length || postRefs.length) {
+        return json(409, { error: 'This video is still referenced by an episode or social post. Unlink it through the approved content workflow before deleting.' });
+      }
+      await deleteR2Object(mediaPath);
+      return json(200, { ok: true, deleted: true, media_path: mediaPath });
+    }
     if (action === 'list') {
       const rows = await db('aam_drama_episodes?select=*&order=episode_number.asc');
       const episodes = await Promise.all(rows.map(async row => ({
