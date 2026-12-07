@@ -51,35 +51,31 @@ function run(program, args, timeoutMs, capture = false) {
 }
 
 async function convert(req, res) {
-  const cors = {
-    'Access-Control-Allow-Origin': '*',
-    'Access-Control-Allow-Methods': 'POST, OPTIONS',
-    'Access-Control-Allow-Headers': 'Authorization, Content-Type',
-    'Access-Control-Max-Age': '600'
-  };
-  if (req.method === 'OPTIONS') return reply(res, 204, '', cors);
-  if (req.method !== 'POST') return reply(res, 405, 'Method not allowed.', { ...cors, Allow: 'POST, OPTIONS' });
+  // This endpoint is called only by the authenticated Netlify server function.
+  // It is not a browser API, so deliberately send no permissive CORS headers.
+  if (req.method === 'OPTIONS') return reply(res, 204, '');
+  if (req.method !== 'POST') return reply(res, 405, 'Method not allowed.', { Allow: 'POST' });
 
   const secret = process.env.DRAMA_VIDEO_CONVERTER_SECRET || '';
   if (Buffer.byteLength(secret, 'utf8') < 32)
-    return json(res, 503, { error: 'Video converter secret is not configured securely.' }, cors);
-  if (busy) return json(res, 429, { error: 'The video converter is busy. Please retry shortly.' }, { ...cors, 'Retry-After': '20' });
+    return json(res, 503, { error: 'Video converter secret is not configured securely.' });
+  if (busy) return json(res, 429, { error: 'The video converter is busy. Please retry shortly.' }, { 'Retry-After': '20' });
 
   const auth = String(req.headers.authorization || '');
   const ticket = auth.replace(/^Bearer\s+/i, '');
   const parts = ticket.split('.');
   if (parts.length !== 2 || !parts[0] || !parts[1])
-    return json(res, 401, { error: 'Invalid or expired conversion ticket.' }, cors);
+    return json(res, 401, { error: 'Invalid or expired conversion ticket.' });
   const [payload, signature] = parts;
   const expected = createHmac('sha256', secret).update(payload).digest();
   let supplied;
   try { supplied = Buffer.from(signature, 'base64url'); } catch { supplied = Buffer.alloc(0); }
   if (supplied.length !== expected.length || !timingSafeEqual(supplied, expected))
-    return json(res, 401, { error: 'Invalid or expired conversion ticket.' }, cors);
+    return json(res, 401, { error: 'Invalid or expired conversion ticket.' });
 
   let ticketData;
   try { ticketData = JSON.parse(Buffer.from(payload, 'base64url').toString('utf8')); }
-  catch { return json(res, 401, { error: 'Invalid conversion ticket.' }, cors); }
+  catch { return json(res, 401, { error: 'Invalid conversion ticket.' }); }
   const source = String(ticketData.source_path || '');
   const now = Math.floor(Date.now() / 1000);
   const stagingKeyValid = value => { const prefix = 'admin/episode-staging/'; if (!value.startsWith(prefix) || value.includes('..')) return false; const name = value.slice(prefix.length); const dot = name.lastIndexOf('.'); return dot > 0 && /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(name.slice(0, dot)) && ['webm', 'mp4', 'mov', 'm4v'].includes(name.slice(dot + 1).toLowerCase()); };
@@ -87,20 +83,20 @@ async function convert(req, res) {
   const sourceKey = sourceIsR2 ? source.slice(`r2://${r2Bucket}/`.length) : source;
   if (!Number.isInteger(ticketData.exp) || ticketData.exp < now || ticketData.exp > now + 360 ||
       !stagingKeyValid(sourceKey) || (source.startsWith('r2://') && !sourceIsR2) || (sourceIsR2 && !r2Ready))
-    return json(res, 401, { error: 'Invalid or expired conversion ticket.' }, cors);
+    return json(res, 401, { error: 'Invalid or expired conversion ticket.' });
 
   const base = String(process.env.SUPABASE_URL || '').replace(/\/$/, '');
   const key = process.env.SUPABASE_SERVICE_ROLE_KEY || '';
   let baseUrl;
   try { baseUrl = new URL(base); } catch {}
   if (!baseUrl || baseUrl.protocol !== 'https:' || !key)
-    return json(res, 503, { error: 'Video converter storage is not configured securely.' }, cors);
+    return json(res, 503, { error: 'Video converter storage is not configured securely.' });
 
   const headers = { apikey: key, ...(key.startsWith('sb_secret_') ? {} : { Authorization: `Bearer ${key}` }) };
   let bodyBytes = 0;
   for await (const chunk of req) {
     bodyBytes += chunk.length;
-    if (bodyBytes > 1024) return json(res, 413, { error: 'Request body is too large.' }, cors);
+    if (bodyBytes > 1024) return json(res, 413, { error: 'Request body is too large.' });
   }
 
   busy = true;
@@ -187,10 +183,10 @@ async function convert(req, res) {
       ok: true, media_path: outputPath, size_bytes: stat.size,
       video_codec: video.codec_name, audio_codec: audio?.codec_name || null,
       width: video.width, height: video.height
-    }, cors);
+    });
   } catch (error) {
     console.error('Drama conversion failed:', error?.message || 'unknown error');
-    return json(res, 422, { error: error.message || 'Video conversion failed.' }, cors);
+    return json(res, 422, { error: error.message || 'Video conversion failed.' });
   } finally {
     await fs.rm(work, { recursive: true, force: true }).catch(() => {});
     busy = false;
