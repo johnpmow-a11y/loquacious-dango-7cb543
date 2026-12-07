@@ -806,8 +806,14 @@ async function adminDramaCreateConvert(){
   say('Preparing secure upload…');
   const signed=await adminDramaApi({action:'sign_upload',episode_id:episode.id,mime_type:mime});
   say('Uploading video…');
-  const up=await uploadStorageFile('aam-social-media',signed.source_path,signed.upload_token,file,pct=>say('Uploading video… '+pct+'%'),mime);
-  if(up.error)throw up.error;
+  if(signed.storage_provider==='r2'){
+   const response=await fetch(signed.signed_url,{method:'PUT',headers:{'Content-Type':mime},body:file});
+   if(!response.ok)throw new Error('Could not upload the source video to private R2 storage.');
+   say('Uploading video… 100%');
+  }else{
+   const up=await uploadStorageFile('aam-social-media',signed.source_path,signed.upload_token,file,pct=>say('Uploading video… '+pct+'%'),mime);
+   if(up.error)throw up.error;
+  }
   say('Converting video and checking audio… This can take a few minutes.');
   const started=await fetch('/.netlify/functions/drama-episodes-background',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({token:sessionStorage.getItem('btAdminToken'),episode_id:episode.id,source_path:signed.source_path})});
   if(!started.ok)throw new Error('Could not start the background conversion task.');
