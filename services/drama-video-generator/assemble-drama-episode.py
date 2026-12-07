@@ -105,6 +105,7 @@ def validate_episode_metadata(manifest: dict) -> tuple[int, str, str]:
 def assemble(manifest_path: Path, output: Path, target_seconds: float = 600.0, tolerance: float = 1.0) -> Path:
     manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
     episode_number, episode_title, release_date = validate_episode_metadata(manifest)
+    series_title = str(manifest.get("series") or "All Ads Manager Movie").strip()[:160]
     scenes = manifest.get("scenes")
     base = manifest_path.resolve().parent
     inputs, planned_duration = validate_scene_manifest(
@@ -164,7 +165,7 @@ def assemble(manifest_path: Path, output: Path, target_seconds: float = 600.0, t
             "-metadata", f"title=Episode {episode_number:03d} — {episode_title}",
             "-metadata", f"episode_number={episode_number}",
             "-metadata", f"date={release_date}",
-            "-metadata", "description=The Last Bus Home",
+            "-metadata", f"description={series_title}",
             "-movflags", "+faststart", str(tagged),
         ], timeout=600)
         os.replace(tagged, output)
@@ -180,7 +181,7 @@ def assemble(manifest_path: Path, output: Path, target_seconds: float = 600.0, t
             f"Final encoded episode is {duration:.3f}s; it must be exactly "
             f"{target_seconds:.3f}s (±0.05s encoding tolerance)."
         )
-    print(f"EPISODE_READY episode={episode_number:03d} title={episode_title!r} release_date={release_date} file={output} scenes={len(inputs)} duration_seconds={duration:.2f}")
+    print(f"EPISODE_READY series={series_title!r} episode={episode_number:03d} title={episode_title!r} release_date={release_date} file={output} scenes={len(inputs)} duration_seconds={duration:.3f}")
     return output
 
 
