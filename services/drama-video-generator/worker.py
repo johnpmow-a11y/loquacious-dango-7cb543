@@ -555,6 +555,15 @@ def main() -> None:
                 print(f"Remote worker heartbeat failed: {exc}")
             stop_heartbeat.wait(10)
 
+    # Send one synchronous liveness record before the first queue poll. This
+    # avoids a startup race where the worker begins checking jobs before the
+    # dashboard has ever seen its first heartbeat. The background loop retries
+    # every ten seconds if this first network attempt fails.
+    try:
+        publish_remote_heartbeat("active")
+    except Exception as exc:
+        print(f"Initial remote worker heartbeat failed; background retry remains enabled: {exc}")
+
     heartbeat_thread = Thread(target=write_heartbeat, daemon=True)
     heartbeat_thread.start()
     print(f"AAM Drama generation worker {WORKER_ID}")
