@@ -113,11 +113,6 @@ def build_plan(script: dict, episode_id: str, workflow: dict, character_bible: d
         raise ValueError("Character bible must contain a characters object.")
     if not isinstance(workflow, dict):
         raise ValueError("ComfyUI API workflow must be a JSON object.")
-    if len(script["scenes"]) != 111:
-        raise ValueError(
-            f"An episode must contain exactly 111 generated scenes for the current "
-            f"production pipeline; received {len(script['scenes'])}."
-        )
     clip_seconds = workflow_clip_duration(workflow)
     if abs(float(target_seconds) - 600.0) > 0.001:
         raise ValueError("Every Movie Studio episode must target exactly 600 seconds (10 minutes).")
@@ -221,6 +216,12 @@ def build_plan(script: dict, episode_id: str, workflow: dict, character_bible: d
     actual = sorted(seen)
     if actual != expected:
         raise ValueError(f"Scene numbers must be contiguous from 1; received {actual}.")
+    if len(script["scenes"]) != 111:
+        raise ValueError(
+            f"An episode must contain exactly 111 generated scenes for the current "
+            f"production pipeline; received {len(script['scenes'])}. "
+            "Refusing to queue an incomplete episode."
+        )
     if abs(total_duration - target_seconds) > tolerance:
         raise ValueError(
             f"Episode plan totals {total_duration:.2f}s; expected {target_seconds:.2f}s "
