@@ -39,6 +39,18 @@ test('R2 signed PUT URLs are generated for private staging uploads', async () =>
   assert.ok(url.searchParams.has('X-Amz-Signature'));
 });
 
+test('R2 configuration rejects secure endpoints outside the configured account', async () => {
+  const previous = process.env.R2_ENDPOINT;
+  process.env.R2_ENDPOINT = 'https://attacker.example';
+  try {
+    const untrusted = await import('./r2-storage.mjs?test=untrusted-endpoint');
+    assert.equal(untrusted.r2Configured(), false);
+  } finally {
+    if (previous === undefined) delete process.env.R2_ENDPOINT;
+    else process.env.R2_ENDPOINT = previous;
+  }
+});
+
 test('R2 configuration rejects insecure HTTP endpoints', async () => {
   const previous = process.env.R2_ENDPOINT;
   process.env.R2_ENDPOINT = 'http://example.invalid';
