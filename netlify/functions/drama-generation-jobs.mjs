@@ -149,11 +149,30 @@ export async function handler(event) {
       const prompt = String(body.prompt || '').trim();
       const negativePrompt = String(body.negative_prompt || '').trim();
       const workflow = body.workflow || null;
+      const dialogue = body.dialogue;
+      const expectedDuration = Number(body.expected_duration_seconds);
       if (!UUID.test(episodeId) || !Number.isInteger(sceneNumber) || sceneNumber < 1 || sceneNumber > 500 ||
           prompt.length < 10 || prompt.length > 12000 || negativePrompt.length > 4000 ||
+          !Number.isFinite(expectedDuration) || expectedDuration < 1 || expectedDuration > 30 ||
+          !Array.isArray(dialogue) || dialogue.length < 1 || dialogue.length > 80 ||
           !workflow || typeof workflow !== 'object' || Array.isArray(workflow) ||
           JSON.stringify(workflow).length > 1_000_000) {
-        return json(400, { error: 'Provide a valid episode, scene number, detailed prompt and ComfyUI API workflow (maximum 1 MB).' });
+        return json(400, { error: 'Provide a valid episode, scene, detailed prompt, 1–80 dialogue lines, a 1–30 second target and a ComfyUI API workflow (maximum 1 MB).' });
+      }
+      const normalizedDialogue = [];
+      for (const [index, line] of dialogue.entries()) {
+        if (!line || typeof line !== 'object' || Array.isArray(line)) {
+          return json(400, { error: `Dialogue line ${index + 1} must contain a speaker and spoken text.` });
+        }
+        const speaker = String(line.speaker || '').trim().slice(0, 80);
+        const spokenText = String(line.text || '').trim().slice(0, 2500);
+        const voice = line.voice == null ? '' : String(line.voice).trim();
+        const speed = line.speed == null ? 1 : Number(line.speed);
+        if (!speaker || !spokenText || (voice && !/^[a-z]{2}_[a-z0-9]+$/i.test(voice)) ||
+            !Number.isFinite(speed) || speed < 0.5 || speed > 1.5) {
+          return json(400, { error: `Dialogue line ${index + 1} has an invalid speaker, text, voice ID or speaking speed.` });
+        }
+        normalizedDialogue.push({ speaker, text: spokenText, ...(voice ? { voice } : {}), speed });
       }
       const workflowError = validateWorkflow(workflow);
       if (workflowError) return json(400, { error: workflowError });
@@ -171,6 +190,8 @@ export async function handler(event) {
           prompt,
           negative_prompt: negativePrompt,
           workflow,
+          dialogue: normalizedDialogue,
+          expected_duration_seconds: expectedDuration,
           status: 'queued'
         }])
       });
@@ -181,7 +202,7 @@ export async function handler(event) {
     if (action === 'list') {
       const episodeId = String(body.episode_id || '');
       if (!UUID.test(episodeId)) return json(400, { error: 'Choose a valid episode.' });
-      const jobs = await db(`aam_drama_generation_jobs?select=id,episode_id,scene_number,status,output_media_path,output_duration_seconds,attempt_count,max_attempts,last_error,created_at,finished_at&episode_id=eq.${episodeId}&order=scene_number.asc`);
+      const jobs = await db(`aam_drama_generation_jobs?select=id,episode_id,scene_number,scene_label,status,expected_duration_seconds,output_media_path,output_duration_seconds,lip_sync_status,attempt_count,max_attempts,last_error,created_at,finished_at&episode_id=eq.${episodeId}&order=scene_number.asc`);
       return json(200, { ok: true, jobs });
     }
 
