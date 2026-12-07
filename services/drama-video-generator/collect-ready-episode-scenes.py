@@ -16,6 +16,7 @@ from pathlib import Path
 from urllib.parse import quote
 
 import requests
+from r2_storage import download_file as download_r2_file
 
 
 UUID_RE = re.compile(r"^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$", re.I)
@@ -79,21 +80,24 @@ def validate_jobs(jobs: list[dict]) -> list[dict]:
 
 
 def download_scene(url: str, key: str, object_path: str, destination: Path) -> None:
-    safe_path = quote(object_path, safe="/")
-    response = requests.get(
-        f"{url}/storage/v1/object/{BUCKET}/{safe_path}",
-        headers=headers(key), stream=True, timeout=(30, 300),
-    )
-    response.raise_for_status()
-    total = 0
-    with destination.open("xb") as target:
-        for chunk in response.iter_content(1024 * 1024):
-            if not chunk:
-                continue
-            total += len(chunk)
-            if total > 100 * 1024 * 1024:
-                raise RuntimeError(f"{object_path}: scene exceeds the 100 MB storage limit.")
-            target.write(chunk)
+    if object_path.startswith("r2://"):
+        total = download_r2_file(object_path, destination, max_bytes=100 * 1024 * 1024)
+    else:
+        safe_path = quote(object_path, safe="/")
+        response = requests.get(
+            f"{url}/storage/v1/object/{BUCKET}/{safe_path}",
+            headers=headers(key), stream=True, timeout=(30, 300),
+        )
+        response.raise_for_status()
+        total = 0
+        with destination.open("xb") as target:
+            for chunk in response.iter_content(1024 * 1024):
+                if not chunk:
+                    continue
+                total += len(chunk)
+                if total > 100 * 1024 * 1024:
+                    raise RuntimeError(f"{object_path}: scene exceeds the 100 MB storage limit.")
+                target.write(chunk)
     if total < 1024:
         destination.unlink(missing_ok=True)
         raise RuntimeError(f"{object_path}: downloaded scene is empty or incomplete.")
