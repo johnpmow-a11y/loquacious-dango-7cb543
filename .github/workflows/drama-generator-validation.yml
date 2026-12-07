@@ -57,8 +57,11 @@ jobs:
           print(f"Extracted {index} inline JavaScript blocks.")
           PY
           for file in /tmp/aam-inline-*.js; do node --check "$file"; done
-      - name: Check episode API syntax
-        run: node --check netlify/functions/drama-episodes.mjs
+      - name: Check episode and social feed R2 playback syntax
+        run: |
+          node --check netlify/functions/drama-episodes.mjs
+          node --check netlify/functions/social-feed.mjs
+          node --check netlify/functions/_lib/r2-storage.mjs
       - name: Check background conversion syntax
         run: node --check netlify/functions/drama-episodes-background.mjs
       - name: Test sequential episode numbering and lifecycle initialization
