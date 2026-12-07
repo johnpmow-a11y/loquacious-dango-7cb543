@@ -451,9 +451,20 @@ def process(job: dict) -> None:
         if all(os.environ.get(key) for key in (
             "DRAMA_MUSETALK_ROOT", "DRAMA_MUSETALK_UNET_MODEL", "DRAMA_MUSETALK_UNET_CONFIG"
         )):
-            video_source, lip_sync_status = apply_musetalk_if_configured(
-                job, video_source, audio_work_dir
-            )
+            speakers = {
+                str(line.get("speaker") or "").strip()
+                for line in job.get("dialogue", [])
+                if isinstance(line, dict) and str(line.get("speaker") or "").strip()
+            }
+            if len(speakers) == 1:
+                video_source, lip_sync_status = apply_musetalk_if_configured(
+                    job, video_source, audio_work_dir
+                )
+            else:
+                # MuseTalk's current adapter accepts one visible speaker/audio
+                # track per shot. Keep the validated dialogue mix and do not
+                # fail an otherwise playable multi-character conversation.
+                lip_sync_status = "skipped_multi_speaker_shot"
         print(f"LIP_SYNC_STATUS={lip_sync_status} episode={episode_id} scene={scene_no}")
 
         import subprocess
