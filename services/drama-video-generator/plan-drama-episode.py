@@ -44,10 +44,10 @@ def scene_prompt(scene: dict, character_bible: dict) -> str:
         profile = profiles[name]
         if not isinstance(profile, dict) or not profile.get("appearance"):
             raise ValueError(f"Character {name!r} needs an approved appearance description.")
-        locks.append(f"{name}: {profile['appearance']}")
+        locks.append(f"{name}: {profile['appearance']}; consistent wardrobe: {profile.get('wardrobe', 'preserve the approved outfit')}")
     continuity = scene.get("continuity_notes") or "Preserve established story continuity; do not change character identity."
     pieces = [
-        "Cinematic live-action drama shot; natural human movement and believable physical acting.",
+        "Photorealistic live-action Nigerian drama footage with real human actors, documentary-level realism, natural skin texture, realistic facial proportions, subtle natural body movement, physically plausible motion, cinematic 35mm lens, realistic lighting and authentic locations; never animated.",
         f"Location: {location}.",
         f"Action: {action}.",
         f"Characters and identity locks: {' '.join(locks)}",
@@ -133,7 +133,7 @@ def build_plan(script: dict, episode_id: str, workflow: dict, character_bible: d
             normalized_dialogue.append(item)
         payload = QUEUE.build_payload(
             episode_id, number, prompt,
-            str(scene.get("negative_prompt") or ""),
+            str(scene.get("negative_prompt") or QUEUE.DEFAULT_NEGATIVE_PROMPT),
             workflow, normalized_dialogue, float(duration),
         )
         jobs.append(payload)
