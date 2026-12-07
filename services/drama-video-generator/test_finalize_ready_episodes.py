@@ -68,6 +68,19 @@ class AutomaticFinalizationTests(unittest.TestCase):
         self.assertIn(f"id=eq.{EPISODE_ID}", fetch_db.call_args_list[0].args[2])
         finalize.assert_called_once()
 
+    def test_failed_episode_does_not_trigger_many_assemblies_in_one_pass(self):
+        episodes = [
+            {"id": EPISODE_ID, "episode_number": 1, "title": "First Steps"},
+            {"id": "00000000-0000-4000-8000-000000000002", "episode_number": 2, "title": "Next Day"},
+        ]
+        with patch.object(finalizer, "config", return_value=("https://example.supabase.co", "test-key")), \
+             patch.object(finalizer, "patch_rows", return_value=[]), \
+             patch.object(finalizer, "fetch_rows", side_effect=[episodes, ready_jobs()]) as fetch_db, \
+             patch.object(finalizer, "finalize_one", return_value=False) as finalize:
+            self.assertEqual(finalizer.run(1), 0)
+        self.assertEqual(fetch_db.call_count, 2)
+        finalize.assert_called_once()
+
     def test_failed_assembly_releases_claim_for_retry(self):
         episode = {"id": EPISODE_ID, "episode_number": 1, "title": "First Steps"}
         claim = [episode]
