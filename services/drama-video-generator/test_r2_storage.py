@@ -48,7 +48,7 @@ class R2StorageTests(unittest.TestCase):
             "R2_ENDPOINT": "http://1234567890abcdef1234567890abcdef.r2.cloudflarestorage.com",
         }
         with patch.dict(os.environ, values, clear=True):
-            with self.assertRaisesRegex(RuntimeError, "HTTPS"):
+            with self.assertRaisesRegex(RuntimeError, "configured Cloudflare R2 account"):
                 r2_storage.enabled()
 
     def test_selected_r2_rejects_secure_but_untrusted_endpoint(self):
