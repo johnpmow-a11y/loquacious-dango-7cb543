@@ -15,9 +15,9 @@ SPEC.loader.exec_module(MODULE)
 class EpisodeManifestTests(unittest.TestCase):
     def test_final_runtime_encode_respects_100_mib_storage_budget(self):
         source = MODULE_PATH.read_text(encoding="utf-8")
-        self.assertIn('"b:v", "1050k"', source)
-        self.assertIn('"maxrate", "1100k"', source)
-        self.assertIn('"b:a", "128k"', source)
+        self.assertIn('"-b:v", "1050k"', source)
+        self.assertIn('"-maxrate", "1100k"', source)
+        self.assertIn('"-b:a", "128k"', source)
 
     def test_episode_metadata_is_validated_and_normalized(self):
         result = MODULE.validate_episode_metadata({
