@@ -45,6 +45,41 @@ class EpisodeCollectionTests(unittest.TestCase):
         result = collector.validate_jobs(jobs)
         self.assertEqual([row["scene_number"] for row in result], [1, 2])
 
+    def test_download_scene_uses_r2_for_r2_media_refs(self):
+        import tempfile
+        from unittest.mock import patch
+
+        with tempfile.TemporaryDirectory() as directory:
+            destination = Path(directory) / "scene.mp4"
+
+            def fake_download(media_ref, target, max_bytes):
+                self.assertEqual(media_ref, "r2://private-bucket/admin/drama-generated/scene.mp4")
+                self.assertEqual(max_bytes, 100 * 1024 * 1024)
+                target.write_bytes(b"x" * 1024)
+                return 1024
+
+            with patch.object(collector, "download_r2_file", side_effect=fake_download) as mocked:
+                collector.download_scene("", "", "r2://private-bucket/admin/drama-generated/scene.mp4", destination)
+
+            mocked.assert_called_once()
+            self.assertEqual(destination.stat().st_size, 1024)
+
+    def test_download_scene_removes_empty_r2_object(self):
+        import tempfile
+        from unittest.mock import patch
+
+        with tempfile.TemporaryDirectory() as directory:
+            destination = Path(directory) / "empty.mp4"
+
+            def fake_download(media_ref, target, max_bytes):
+                target.write_bytes(b"x" * 10)
+                return 10
+
+            with patch.object(collector, "download_r2_file", side_effect=fake_download):
+                with self.assertRaisesRegex(RuntimeError, "empty or incomplete"):
+                    collector.download_scene("", "", "r2://private-bucket/admin/drama-generated/empty.mp4", destination)
+            self.assertFalse(destination.exists())
+
 
 if __name__ == "__main__":
     unittest.main()
