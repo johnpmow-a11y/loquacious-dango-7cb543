@@ -202,6 +202,7 @@ test('episode approval refuses to skip the quality-check stage', async () => {
         token: TOKEN,
         action: 'approve',
         episode_id: '11111111-1111-4111-8111-111111111111',
+        playback_verified: true,
         quality_check_passed: true,
         visual_reviewed: true
       })
