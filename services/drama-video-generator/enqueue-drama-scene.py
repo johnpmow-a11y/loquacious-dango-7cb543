@@ -16,7 +16,8 @@ from urllib.parse import quote
 
 import requests
 
-VOICE_RE = re.compile(r"^[ab][fm]_[a-z]+$")
+# Kokoro preset families: American/British English, Spanish, French, Hindi, Italian, Japanese, Brazilian Portuguese, Mandarin Chinese.
+VOICE_RE = re.compile(r"^[abefhijpz][fm]_[a-z]+$")
 VIDEO_SAVERS = {"SaveVideo", "VHS_VideoCombine", "LTXVSaveVideo"}
 DEFAULT_NEGATIVE_PROMPT = (
     "cartoon, anime, illustration, 2D animation, 3D animation, CGI, plastic skin, "
