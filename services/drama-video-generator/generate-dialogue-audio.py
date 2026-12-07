@@ -97,9 +97,9 @@ def build_srt(timeline: list[dict[str, Any]]) -> str:
         if end <= start:
             raise ValueError(f"Subtitle cue {index} has an invalid time range.")
         cues.append(
-            f"{index}\\n{srt_timestamp(start)} --> {srt_timestamp(end)}\\n{text}"
+            f"{index}\n{srt_timestamp(start)} --> {srt_timestamp(end)}\n{text}"
         )
-    return "\\n\\n".join(cues) + ("\\n" if cues else "")
+    return "\n\n".join(cues) + ("\n" if cues else "")
 
 
 
