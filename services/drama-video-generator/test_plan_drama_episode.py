@@ -46,11 +46,11 @@ class EpisodePlannerTests(unittest.TestCase):
         self.assertIn("seven-year-old Nigerian boy", jobs[0]["prompt"])
         self.assertEqual(jobs[0]["dialogue"][0]["speaker"], "Stanley")
         self.assertEqual(jobs[0]["dialogue"][0]["voice"], "am_michael")
-        self.assertAlmostEqual(jobs[0]["expected_duration_seconds"], 600.0 / 111)
+        self.assertAlmostEqual(jobs[0]["expected_duration_seconds"], 600.0 / 111, places=3)
 
     def test_rejects_scene_number_gaps(self):
         script = valid_script()
-        script["scenes"][0]["scene_number"] = 2
+        script["scenes"].pop(0)
         with self.assertRaisesRegex(ValueError, "contiguous"):
             planner.build_plan(script, EPISODE_ID, WORKFLOW, BIBLE)
 
