@@ -17,6 +17,7 @@ from pathlib import Path
 from urllib.parse import quote
 
 import requests
+from r2_storage import enabled as r2_enabled, upload_file as upload_r2_file
 
 
 UUID_RE = re.compile(r"^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$", re.I)
@@ -137,22 +138,26 @@ def register(episode_id: str, video: Path, manifest_path: Path) -> dict:
             raise RuntimeError(f"Manifest Scene {expected:03d} duration does not match the completed scene record.")
         planned_total += manifest_duration
         output_path = job.get("output_media_path")
-        if not isinstance(output_path, str) or not output_path.startswith(
+        if not isinstance(output_path, str) or not (output_path.startswith(
             f"admin/drama-generated/{episode_id}/scene-{expected:03d}-"
-        ):
+        ) or output_path.startswith("r2://")):
             raise RuntimeError(f"Scene {expected:03d} output is not linked to this episode's private scene storage.")
 
     if abs(planned_total - 600.0) > 1.0:
         raise RuntimeError(f"Manifest scene runtime {planned_total:.2f}s is not a complete ten-minute episode.")
     duration = inspect_video(video, number, title, release_date)
     object_path = f"admin/episodes/{episode_id}.mp4"
-    with video.open("rb") as source:
-        response = requests.post(
-            f"{url}/storage/v1/object/{BUCKET}/{quote(object_path, safe='/')}",
-            headers={**api_headers(key), "Content-Type": "video/mp4", "x-upsert": "true"},
-            data=source, timeout=(30, 1200),
-        )
-    response.raise_for_status()
+    if r2_enabled():
+        stored_media_path = upload_r2_file(video, object_path, "video/mp4")
+    else:
+        with video.open("rb") as source:
+            response = requests.post(
+                f"{url}/storage/v1/object/{BUCKET}/{quote(object_path, safe='/')}",
+                headers={**api_headers(key), "Content-Type": "video/mp4", "x-upsert": "true"},
+                data=source, timeout=(30, 1200),
+            )
+        response.raise_for_status()
+        stored_media_path = object_path
 
     now = datetime.now(timezone.utc).isoformat()
     patch = requests.patch(
@@ -161,7 +166,7 @@ def register(episode_id: str, video: Path, manifest_path: Path) -> dict:
         json={
             "status": "ready",
             "production_status": "quality_check",
-            "media_path": object_path,
+            "media_path": stored_media_path,
             "last_error": None,
             "updated_at": now,
         },
@@ -171,7 +176,7 @@ def register(episode_id: str, video: Path, manifest_path: Path) -> dict:
     rows = patch.json()
     if not rows:
         raise RuntimeError("Media uploaded, but the episode record update was not confirmed; retry safely.")
-    print(f"EPISODE_REGISTERED episode={number:03d} duration={duration:.2f}s media_path={object_path} production_status=quality_check")
+    print(f"EPISODE_REGISTERED episode={number:03d} duration={duration:.2f}s media_path={stored_media_path} production_status=quality_check")
     return rows[0]
 
 
