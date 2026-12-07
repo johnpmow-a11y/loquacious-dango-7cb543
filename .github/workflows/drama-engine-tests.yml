@@ -50,6 +50,8 @@ jobs:
             services/drama-video-generator/mix-scene-audio.py \
             services/drama-video-generator/finalize-dialogue-scene.py \
             services/drama-video-generator/worker.py
+      - name: Verify exact ten-minute episode timing
+        run: python services/drama-video-generator/test-production-timing.py
       - name: Validate Kaggle and Colab GPU notebooks JSON and Python cells
         run: |
           python - <<'PY'
