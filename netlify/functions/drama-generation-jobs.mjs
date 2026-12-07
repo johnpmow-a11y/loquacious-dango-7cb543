@@ -224,6 +224,12 @@ export async function handler(event) {
         headers: { Prefer: 'return=representation' },
         body: JSON.stringify({ status: 'queued', worker_id: null, lease_expires_at: null, heartbeat_at: null, last_error: null, finished_at: null, updated_at: new Date().toISOString() })
       });
+      // Another administrator or worker may have changed the row after the
+      // read above. Never report a retry as successful unless this request
+      // actually transitioned the failed row back to the queue.
+      if (!Array.isArray(updated) || updated.length !== 1) {
+        return json(409, { error: 'This scene changed before it could be retried. Refresh the queue and check its current status.' });
+      }
       const wake = await wakeGenerationWorker();
       return json(200, { ok: true, job: updated[0] || null, worker_wake_requested: wake.requested, worker_wake_confirmed: wake.confirmed });
     }
