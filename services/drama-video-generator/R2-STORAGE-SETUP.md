@@ -2,7 +2,7 @@
 
 This project keeps Supabase as its database and retains the existing private
 `aam-social-media` bucket for legacy media. R2 can store new generated scenes, uploaded episode source files, and completed
-episodes. Existing Supabase media remains readable and is not migrated automatically. The Python worker also fails closed if `DRAMA_STORAGE_PROVIDER=r2` is selected but required credentials are missing or the endpoint is not HTTPS; it will not silently fall back to writing new output to Supabase.
+episodes. Existing Supabase media remains readable and is not migrated automatically. The Python worker, converter, and Netlify storage functions also fail closed if `DRAMA_STORAGE_PROVIDER=r2` is selected but required credentials are missing or the endpoint is not the HTTPS endpoint belonging to the configured 32-character Cloudflare account ID; they will not silently fall back to writing new output to Supabase.
 
 ## Existing account details
 
