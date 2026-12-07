@@ -74,6 +74,11 @@ def build_payload(
         if voice and not VOICE_RE.fullmatch(voice):
             raise ValueError(f"dialogue line {index} has an invalid Kokoro voice ID.")
         item = {"speaker": speaker, "text": text}
+        if "subtitle_text" in line:
+            subtitle_text = line["subtitle_text"]
+            if not isinstance(subtitle_text, str) or not subtitle_text.strip() or len(subtitle_text.strip()) > 2000:
+                raise ValueError(f"dialogue line {index} subtitle_text must contain 1–2000 characters when supplied.")
+            item["subtitle_text"] = subtitle_text.strip()
         if voice:
             item["voice"] = voice
         if "speed" in line:
