@@ -6,9 +6,11 @@ WORKDIR /app
 COPY services/drama-video-converter/package.json ./package.json
 COPY services/drama-video-converter/server.mjs ./server.mjs
 COPY services/drama-video-generator/worker.py ./worker.py
+COPY services/drama-video-generator/r2_storage.py ./r2_storage.py
 COPY services/drama-video-generator/requirements.txt ./requirements.txt
 RUN python3 -m venv /opt/aam-drama-venv \
- && /opt/aam-drama-venv/bin/pip install --no-cache-dir -r /app/requirements.txt
+ && /opt/aam-drama-venv/bin/pip install --no-cache-dir -r /app/requirements.txt \
+ && /opt/aam-drama-venv/bin/python -c "import r2_storage"
 EXPOSE 8080
 # This container handles queue orchestration and MP4 conversion only.
 # Actual AI inference runs on the owner's separately controlled GPU host.
