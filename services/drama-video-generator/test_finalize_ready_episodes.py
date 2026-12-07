@@ -56,7 +56,7 @@ class AutomaticFinalizationTests(unittest.TestCase):
             self.assertTrue(finalizer.finalize_one("https://example.supabase.co", "test-key", episode, Path(tmp)))
         self.assertEqual(run.call_count, 3)
         self.assertIn("production_status", patch_db.call_args.args[3])
-        self.assertEqual(patch_db.call_args.args[3]["production_status"], "rendering")
+        self.assertEqual(patch_db.call_args.args[3]["production_status"], "assembling")
 
     def test_episode_scoped_scan_only_fetches_the_requested_episode(self):
         episode = {"id": EPISODE_ID, "episode_number": 1, "title": "First Steps"}
@@ -75,7 +75,7 @@ class AutomaticFinalizationTests(unittest.TestCase):
             self.assertFalse(finalizer.finalize_one("https://example.supabase.co", "test-key", episode, Path(tmp)))
         self.assertEqual(patch_db.call_count, 2)
         reset = patch_db.call_args.args[3]
-        self.assertEqual(reset["production_status"], "queued")
+        self.assertEqual(reset["production_status"], "rendering")
         self.assertIn("test assembly failure", reset["last_error"])
 
 
