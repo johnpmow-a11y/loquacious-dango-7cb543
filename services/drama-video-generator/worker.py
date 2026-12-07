@@ -387,6 +387,7 @@ def upload_media(path: Path, object_path: str) -> str:
     with path.open("rb") as source:
         response = requests.post(url, headers=headers, data=source, timeout=(30, 900))
     response.raise_for_status()
+    return object_path
 
 
 def process(job: dict) -> None:
