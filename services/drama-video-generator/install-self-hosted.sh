@@ -87,6 +87,20 @@ if [[ -z "${SUPABASE_URL:-}" || -z "${SUPABASE_SERVICE_ROLE_KEY:-}" ]]; then
   exit 0
 fi
 
+# Every accepted scene needs the offline dialogue/audio finalizer. Install its
+# separate CPU environment automatically so the GPU worker never starts with
+# a missing Kokoro runtime.
+TTS_ROOT="${AAM_TTS_ROOT:-$HOME/aam-drama-tts}"
+if [[ ! -x "$TTS_ROOT/venv/bin/python" ]]; then
+  echo "Installing the offline dialogue/audio engine..."
+  AAM_TTS_ROOT="$TTS_ROOT" bash "$SCRIPT_DIR/install-local-tts.sh"
+fi
+export DRAMA_TTS_PYTHON="$TTS_ROOT/venv/bin/python"
+"$DRAMA_TTS_PYTHON" -c 'import numpy, soundfile; from kokoro import KPipeline' || {
+  echo "Offline dialogue engine failed its import check."
+  exit 1
+}
+
 export COMFYUI_URL="http://127.0.0.1:8188"
 export DRAMA_WORK_DIR="$ROOT/work"
 mkdir -p "$DRAMA_WORK_DIR"
