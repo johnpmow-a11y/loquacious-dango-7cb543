@@ -177,11 +177,11 @@ def build_plan(script: dict, episode_id: str, workflow: dict, character_bible: d
         # A scene may contain a real conversation. Each speaker keeps the
         # stable voice assigned in the character bible; do not force every
         # line to use the first speaker's voice.
+        prompt = scene_prompt(scene, character_bible, profile)
         listed_characters = set(scene.get("characters", []))
         if not speakers.issubset(listed_characters):
             missing = sorted(speakers - listed_characters)
             raise ValueError(f"Scene {number}: speaking characters must be listed in characters: {missing}.")
-        prompt = scene_prompt(scene, character_bible, profile)
         normalized_dialogue = []
         for line in dialogue:
             item = dict(line)
