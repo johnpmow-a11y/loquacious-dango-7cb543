@@ -152,6 +152,7 @@ def collect(episode_id: str, output_dir: Path) -> Path:
             download_scene(url, key, job["output_media_path"], staged_path)
             staged.append((staged_path, final_path))
             scene_entries.append({
+                "scene": scene_no,
                 "scene_number": scene_no,
                 "file": f"scenes/{final_path.name}",
                 "duration_seconds": float(job["output_duration_seconds"]),
