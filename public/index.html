@@ -854,6 +854,11 @@ async function adminDramaImportScreenplay(){
   subtitle_language:document.getElementById('dramaSubtitleLanguage')?.value?.trim()||savedProfile.subtitle_language||'English'
  };
  const profile={...formProfile,...(script.production_profile||{})};
+ const voiceFamilies={english:['a','b'],spanish:['e'],french:['f'],hindi:['h'],italian:['i'],japanese:['j'],mandarin:['z'],chinese:['z'],portuguese:['p']};
+ const languageKey=String(profile.language||'').toLowerCase();
+ const languageEntry=Object.entries(voiceFamilies).find(([name])=>languageKey.includes(name));
+ if(!languageEntry){if(status)status.textContent='The selected language has no installed Kokoro voice family yet. Current offline voice support: English, Spanish, French, Hindi, Italian, Japanese, Mandarin Chinese and Brazilian Portuguese. Other languages need an additional local voice model.';return;}
+ const allowedVoicePrefixes=languageEntry[1];
  const total=scenes.reduce((sum,x)=>sum+Number(x?.duration_seconds||0),0);
  const ordered=[...scenes].sort((a,b)=>Number(a?.scene_number)-Number(b?.scene_number));
  if(scenes.length>500||ordered.some((x,i)=>x.scene_number!==i+1)||Math.abs(total-600)>1){
@@ -879,8 +884,8 @@ async function adminDramaImportScreenplay(){
    locks.push(name+': '+c.appearance+'; wardrobe: '+(c.wardrobe||'preserve approved wardrobe'));
   }
   const speaker=[...speakerSet][0],speakerProfile=characters[speaker];
-  if(!scene.characters.includes(speaker)||!speakerProfile||!voicePattern.test(String(speakerProfile.voice||''))){
-   if(status)status.textContent='Speaking character "'+speaker+'" in scene '+n+' needs to be listed in characters and assigned a supported Kokoro voice ID in the character bible. Nothing was queued.';return;
+  if(!scene.characters.includes(speaker)||!speakerProfile||!voicePattern.test(String(speakerProfile.voice||''))||!allowedVoicePrefixes.includes(String(speakerProfile.voice||'')[0])){
+   if(status)status.textContent='Speaking character "'+speaker+'" in scene '+n+' needs to be listed in characters and assigned a supported Kokoro voice ID for the selected dialogue language in the character bible. Nothing was queued.';return;
   }
   let dialogue;
   try{dialogue=scene.dialogue.map(line=>{
