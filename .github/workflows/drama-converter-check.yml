@@ -27,7 +27,19 @@ jobs:
           node --check netlify/functions/drama-episodes.mjs
           node --check netlify/functions/drama-episodes-background.mjs
           node --check services/drama-video-converter/server.mjs
-      - name: Build Render converter and remote-generation worker image
-        run: docker build -f services/drama-video-converter/Dockerfile .
+      - name: Build the self-contained Render converter image
+        run: docker build -t aam-drama-converter:test -f services/drama-video-converter/Dockerfile .
+      - name: Start converter container and verify its HTTP health endpoint
+        run: |
+          docker run -d --name aam-drama-converter-test -p 127.0.0.1:8080:8080 aam-drama-converter:test
+          trap 'docker rm -f aam-drama-converter-test >/dev/null 2>&1 || true' EXIT
+          for attempt in $(seq 1 20); do
+            if curl --fail --silent http://127.0.0.1:8080/_healthz; then
+              exit 0
+            fi
+            sleep 1
+          done
+          docker logs aam-drama-converter-test
+          exit 1
       - name: Generate, inspect and fully decode a test MP4 with sound
         run: node services/drama-video-converter/test-media-pipeline.mjs
