@@ -24,6 +24,7 @@ from typing import Any
 from urllib.parse import quote
 
 import requests
+from r2_storage import enabled as r2_enabled, upload_file as upload_r2_file
 
 SUPABASE_URL = os.environ["SUPABASE_URL"].rstrip("/")
 SERVICE_KEY = os.environ["SUPABASE_SERVICE_ROLE_KEY"]
@@ -376,7 +377,9 @@ def verify_full_decode(path: Path) -> None:
         raise RuntimeError(f"Generated scene failed full audio/video decoding: {detail}")
 
 
-def upload_media(path: Path, object_path: str) -> None:
+def upload_media(path: Path, object_path: str) -> str:
+    if r2_enabled():
+        return upload_r2_file(path, object_path, "video/mp4")
     url = f"{SUPABASE_URL}/storage/v1/object/{BUCKET}/{quote(object_path, safe='/')}"
     headers = dict(SESSION.headers)
     # Idempotent retry: a prior upload may have succeeded before a worker restart.
@@ -443,14 +446,14 @@ def process(job: dict) -> None:
 
         require_live_lease(lease_lost)
         object_path = f"admin/drama-generated/{episode_id}/scene-{scene_no:03d}-{job_id}.mp4"
-        upload_media(final, object_path)
+        stored_path = upload_media(final, object_path)
         require_live_lease(lease_lost)
 
         from datetime import datetime, timezone
         now = datetime.now(timezone.utc).isoformat()
         update_job(job_id, {
             "status": "ready",
-            "output_media_path": object_path,
+            "output_media_path": stored_path,
             "output_mime_type": "video/mp4",
             "output_duration_seconds": duration,
             "lip_sync_status": lip_sync_status,
