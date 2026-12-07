@@ -102,12 +102,12 @@ def require_live_lease(lost: Event) -> None:
         raise RuntimeError("The scene job lease could not be renewed; refusing to upload or mark this scene ready.")
 
 
-def finalize_completed_episodes() -> None:
+def finalize_completed_episodes(episode_id: str | None = None) -> None:
     """Run the automatic collector/assembler/registrar while worker heartbeats continue."""
     script = Path(__file__).with_name("finalize-ready-episodes.py")
     try:
         result = subprocess.run(
-            [sys.executable, str(script), "--max-episodes", "1"],
+            [sys.executable, str(script), "--max-episodes", "1"] + (["--episode-id", episode_id] if episode_id else []),
             cwd=str(script.parent),
             capture_output=True,
             text=True,
@@ -608,7 +608,7 @@ def main() -> None:
 
                 now_monotonic = time.monotonic()
                 if now_monotonic - last_finalize_check >= 120:
-                    finalize_completed_episodes()
+                    finalize_completed_episodes(str(job.get("episode_id") or "") or None)
                     last_finalize_check = time.monotonic()
 
                 job = claim_job()
