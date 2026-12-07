@@ -601,7 +601,7 @@ async function adminDramaR2Usage(){
  try{
   const d=await adminDramaApi({action:'r2_usage'}),u=d.usage||{};
   const bytes=Number(u.total_bytes||0),size=bytes>=1073741824?(bytes/1073741824).toFixed(2)+' GB':bytes>=1048576?(bytes/1048576).toFixed(1)+' MB':(bytes/1024).toFixed(1)+' KB';
-  const options=(u.objects||[]).map(o=>'<option value="'+esc('r2://'+u.bucket+'/'+o.key)+'">'+esc(o.key)+' · '+(Number(o.size||0)/1048576).toFixed(2)+' MB</option>').join('');
+  const options=(u.objects||[]).filter(o=>o.key.startsWith('admin/episodes/')||o.key.startsWith('admin/drama-generated/')).map(o=>'<option value="'+esc('r2://'+u.bucket+'/'+o.key)+'">'+esc(o.key)+' · '+(Number(o.size||0)/1048576).toFixed(2)+' MB</option>').join('');
   target.innerHTML='<p><strong>Bucket:</strong> '+esc(u.bucket)+'<br><strong>Objects:</strong> '+Number(u.object_count||0)+'<br><strong>Used:</strong> '+size+'</p>'+
    (u.objects_truncated?'<p class="muted">Showing the first 250 objects. Usage totals include all objects.</p>':'')+
    (options?'<label>Generated video to remove</label><select id="dramaR2DeletePath"><option value="">Select a video</option>'+options+'</select><button class="btn secondary" onclick="adminDramaR2DeleteSelected()">Delete Selected Unused Video</button>':'<p class="muted">No generated R2 videos found in the admin media folders.</p>');
