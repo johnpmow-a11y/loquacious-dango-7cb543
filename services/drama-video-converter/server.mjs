@@ -13,8 +13,11 @@ const MAX_BYTES = 100 * 1024 * 1024;
 let busy = false;
 const r2Account = process.env.R2_ACCOUNT_ID || process.env.CLOUDFLARE_ACCOUNT_ID || '';
 const r2Bucket = process.env.R2_BUCKET_NAME || '';
-const r2Ready = Boolean(r2Account && r2Bucket && process.env.R2_ACCESS_KEY_ID && process.env.R2_SECRET_ACCESS_KEY);
-const r2Client = r2Ready ? new S3Client({ region: 'auto', endpoint: process.env.R2_ENDPOINT || `https://${r2Account}.r2.cloudflarestorage.com`, credentials: { accessKeyId: process.env.R2_ACCESS_KEY_ID, secretAccessKey: process.env.R2_SECRET_ACCESS_KEY }, forcePathStyle: true }) : null;
+const r2Endpoint = process.env.R2_ENDPOINT || (r2Account ? `https://${r2Account}.r2.cloudflarestorage.com` : '');
+let r2EndpointIsSecure = false;
+try { r2EndpointIsSecure = new URL(r2Endpoint).protocol === 'https:'; } catch {}
+const r2Ready = Boolean(r2Account && r2Bucket && process.env.R2_ACCESS_KEY_ID && process.env.R2_SECRET_ACCESS_KEY && r2EndpointIsSecure);
+const r2Client = r2Ready ? new S3Client({ region: 'auto', endpoint: r2Endpoint, credentials: { accessKeyId: process.env.R2_ACCESS_KEY_ID, secretAccessKey: process.env.R2_SECRET_ACCESS_KEY }, forcePathStyle: true }) : null;
 
 function reply(res, status, body = '', extra = {}) {
   res.writeHead(status, {
