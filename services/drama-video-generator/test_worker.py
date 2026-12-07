@@ -62,6 +62,29 @@ class MuseTalkWorkerIntegrationTests(unittest.TestCase):
             self.assertEqual(result, source)
             self.assertEqual(status, "not_configured")
 
+class FinalSceneSubtitlePreservationTests(unittest.TestCase):
+    def test_final_normalization_uses_generated_srt_after_lipsync(self):
+        with TemporaryDirectory() as tmp:
+            source = Path(tmp) / "scene-lipsynced.mp4"
+            output = Path(tmp) / "scene-final.mp4"
+            subtitles = Path(tmp) / "scene.srt"
+            subtitles.write_text("1\\n00:00:00,000 --> 00:00:01,000\\nHello\\n", encoding="utf-8")
+            command = worker.build_final_normalize_command(source, output, subtitles)
+            self.assertIn(str(subtitles), command)
+            self.assertIn("1:0", command)
+            self.assertIn("mov_text", command)
+            self.assertIn("0:v:0", command)
+            self.assertIn("0:a:0", command)
+
+    def test_final_normalization_preserves_embedded_subtitles_when_no_srt_file(self):
+        with TemporaryDirectory() as tmp:
+            source = Path(tmp) / "scene.mp4"
+            output = Path(tmp) / "scene-final.mp4"
+            command = worker.build_final_normalize_command(source, output, Path(tmp) / "missing.srt")
+            self.assertIn("0:s?", command)
+            self.assertIn("mov_text", command)
+
+
 class ExpectedShotDurationTests(unittest.TestCase):
     def test_accepts_duration_inside_tolerance(self):
         worker.validate_expected_duration(7.6, 7.0)
