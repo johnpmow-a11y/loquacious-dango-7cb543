@@ -76,6 +76,31 @@ def scene_prompt(scene: dict, character_bible: dict, production_profile: dict | 
     return prompt
 
 
+def workflow_clip_duration(workflow: dict) -> float:
+    """Read the actual clip length configured in the ComfyUI graph."""
+    latent_nodes = [
+        node for node in workflow.values()
+        if isinstance(node, dict) and node.get("class_type") == "EmptyHunyuanLatentVideo"
+    ]
+    video_nodes = [
+        node for node in workflow.values()
+        if isinstance(node, dict) and node.get("class_type") == "CreateVideo"
+    ]
+    if len(latent_nodes) != 1 or len(video_nodes) != 1:
+        raise ValueError(
+            "The current production workflow must contain exactly one "
+            "EmptyHunyuanLatentVideo node and one CreateVideo node."
+        )
+    try:
+        frames = int(latent_nodes[0]["inputs"]["length"])
+        fps = float(video_nodes[0]["inputs"]["fps"])
+    except (KeyError, TypeError, ValueError) as exc:
+        raise ValueError("The video workflow has no valid frame-count/FPS settings.") from exc
+    if frames < 2 or fps <= 0:
+        raise ValueError("The video workflow frame count and FPS must be positive.")
+    return frames / fps
+
+
 def build_plan(script: dict, episode_id: str, workflow: dict, character_bible: dict, target_seconds: float = 600.0, tolerance: float = 1.0, production_profile: dict | None = None) -> list[dict]:
     import uuid
     try:
@@ -88,6 +113,12 @@ def build_plan(script: dict, episode_id: str, workflow: dict, character_bible: d
         raise ValueError("Character bible must contain a characters object.")
     if not isinstance(workflow, dict):
         raise ValueError("ComfyUI API workflow must be a JSON object.")
+    if len(script["scenes"]) != 111:
+        raise ValueError(
+            f"An episode must contain exactly 111 generated scenes for the current "
+            f"production pipeline; received {len(script['scenes'])}."
+        )
+    clip_seconds = workflow_clip_duration(workflow)
     if abs(float(target_seconds) - 600.0) > 0.001:
         raise ValueError("Every Movie Studio episode must target exactly 600 seconds (10 minutes).")
     if tolerance < 0:
@@ -133,6 +164,12 @@ def build_plan(script: dict, episode_id: str, workflow: dict, character_bible: d
         duration = scene.get("duration_seconds")
         if isinstance(duration, bool) or not isinstance(duration, (int, float)) or not 1 <= duration <= 30:
             raise ValueError(f"Scene {number}: duration_seconds must be between 1 and 30.")
+        if abs(float(duration) - clip_seconds) > 0.05:
+            raise ValueError(
+                f"Scene {number}: requested {float(duration):.3f}s but the installed "
+                f"video workflow renders {clip_seconds:.3f}s per shot. Set the scene "
+                f"duration to {clip_seconds:.3f}s or use a separately tested variable-length workflow."
+            )
         total_duration += float(duration)
         dialogue = scene.get("dialogue")
         if not isinstance(dialogue, list) or not dialogue:
