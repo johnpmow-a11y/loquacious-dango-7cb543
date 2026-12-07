@@ -6,7 +6,7 @@ import { spawn } from 'node:child_process';
 import { createHmac, timingSafeEqual, randomUUID } from 'node:crypto';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { S3Client, PutObjectCommand } from '@aws-sdk/client-s3';
+import { S3Client, PutObjectCommand, GetObjectCommand } from '@aws-sdk/client-s3';
 
 const PORT = Number(process.env.PORT || 8080);
 const MAX_BYTES = 100 * 1024 * 1024;
@@ -75,8 +75,11 @@ async function convert(req, res) {
   catch { return json(res, 401, { error: 'Invalid conversion ticket.' }, cors); }
   const source = String(ticketData.source_path || '');
   const now = Math.floor(Date.now() / 1000);
+  const stagingKeyValid = value => /^admin\\/episode-staging\\/[0-9a-f-]{36}\\.(?:webm|mp4|mov|m4v)$/i.test(value) && !value.includes('..');
+  const sourceIsR2 = Boolean(r2Bucket && source.startsWith(`r2://${r2Bucket}/`));
+  const sourceKey = sourceIsR2 ? source.slice(`r2://${r2Bucket}/`.length) : source;
   if (!Number.isInteger(ticketData.exp) || ticketData.exp < now || ticketData.exp > now + 360 ||
-      !/^admin\/episode-staging\/[0-9a-f-]{36}\.(?:webm|mp4|mov|m4v)$/i.test(source) || source.includes('..'))
+      !stagingKeyValid(sourceKey) || (source.startsWith('r2://') && !sourceIsR2) || (sourceIsR2 && !r2Ready))
     return json(res, 401, { error: 'Invalid or expired conversion ticket.' }, cors);
 
   const base = String(process.env.SUPABASE_URL || '').replace(/\/$/, '');
@@ -97,14 +100,21 @@ async function convert(req, res) {
   const work = path.join(tmpdir(), `aam-drama-${randomUUID()}`);
   const input = path.join(work, 'source.webm');
   const output = path.join(work, 'episode.mp4');
-  const sourceUrl = `${base}/storage/v1/object/aam-social-media/${source.split('/').map(encodeURIComponent).join('/')}`;
   try {
     await fs.mkdir(work, { recursive: true });
-    const download = await fetch(sourceUrl, { headers, signal: AbortSignal.timeout(30000) });
-    if (!download.ok || !download.body) throw new Error('Staged source video was not found or could not be downloaded.');
+    let sourceStream;
+    if (sourceIsR2) {
+      const object = await r2Client.send(new GetObjectCommand({ Bucket: r2Bucket, Key: sourceKey }));
+      sourceStream = object.Body;
+    } else {
+      const sourceUrl = `${base}/storage/v1/object/aam-social-media/${source.split('/').map(encodeURIComponent).join('/')}`;
+      const download = await fetch(sourceUrl, { headers, signal: AbortSignal.timeout(30000) });
+      if (!download.ok || !download.body) throw new Error('Staged source video was not found or could not be downloaded.');
+      sourceStream = Readable.fromWeb(download.body);
+    }
     let received = 0;
     await pipeline(
-      Readable.fromWeb(download.body),
+      sourceStream,
       new Transform({ transform(chunk, enc, cb) {
         received += chunk.length;
         cb(received > MAX_BYTES ? new Error('Source video exceeds the 100 MB limit.') : null, chunk);
