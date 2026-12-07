@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# Wan 2.1 1.3B starter target: 8 GiB+ VRAM and 100 GiB+ free disk.
-MIN_VRAM_MIB="${DRAMA_MIN_VRAM_MIB:-8192}"
+# Wan 2.1 1.3B production preflight target: 12 GiB+ VRAM and 100 GiB+ free disk.
+MIN_VRAM_MIB="${DRAMA_MIN_VRAM_MIB:-12288}"
 MIN_FREE_GIB="${DRAMA_MIN_FREE_GIB:-100}"
 COMFYUI_URL="${COMFYUI_URL:-http://127.0.0.1:8188}"
 
