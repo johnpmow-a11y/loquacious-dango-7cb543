@@ -147,3 +147,56 @@ test('admin can resume generation through the database control row', async () =>
     globalThis.fetch = originalFetch;
   }
 });
+
+
+test('admin queues a scene with ordered dialogue and an approved target duration', async () => {
+  const originalFetch = globalThis.fetch;
+  const originalConverterUrl = process.env.DRAMA_VIDEO_CONVERTER_URL;
+  process.env.SUPABASE_URL = 'https://example.supabase.co';
+  process.env.SUPABASE_SERVICE_ROLE_KEY = 'test-service-role-key';
+  delete process.env.DRAMA_VIDEO_CONVERTER_URL;
+  let inserted = null;
+  globalThis.fetch = async (url, options = {}) => {
+    const target = String(url);
+    if (target.includes('/rest/v1/admin_sessions')) {
+      return new Response(JSON.stringify([{ token: '11111111-1111-4111-8111-111111111111' }]), { status: 200 });
+    }
+    if (target.includes('/rest/v1/aam_drama_episodes?')) {
+      return new Response(JSON.stringify([{ id: '22222222-2222-4222-8222-222222222222', status: 'draft' }]), { status: 200 });
+    }
+    if (target.includes('/rest/v1/aam_drama_generation_jobs') && options.method === 'POST') {
+      inserted = JSON.parse(options.body)[0];
+      return new Response(JSON.stringify([inserted]), { status: 201, headers: { 'content-type': 'application/json' } });
+    }
+    throw new Error('Unexpected fetch: ' + target);
+  };
+  try {
+    const response = await handler({
+      httpMethod: 'POST',
+      body: JSON.stringify({
+        token: '11111111-1111-4111-8111-111111111111',
+        action: 'enqueue',
+        episode_id: '22222222-2222-4222-8222-222222222222',
+        scene_number: 1,
+        prompt: 'A cinematic Nigerian family drama scene in a modest Lagos living room.',
+        negative_prompt: 'No cartoon look or distorted faces.',
+        expected_duration_seconds: 5.06,
+        dialogue: [{ speaker: 'Stanley', text: 'We need to find the original register.', voice: 'am_michael', speed: 1 }],
+        workflow: {
+          '1': { class_type: 'CLIPTextEncode', inputs: { text: '{{DRAMA_PROMPT}}' } },
+          '2': { class_type: 'SaveVideo', inputs: { filename_prefix: 'aam-drama/test' } }
+        }
+      })
+    });
+    const result = JSON.parse(response.body);
+    assert.equal(response.statusCode, 200);
+    assert.equal(inserted.expected_duration_seconds, 5.06);
+    assert.deepEqual(inserted.dialogue, [{ speaker: 'Stanley', text: 'We need to find the original register.', voice: 'am_michael', speed: 1 }]);
+    assert.equal(result.job.scene_number, 1);
+    assert.equal(result.worker_wake_confirmed, false);
+  } finally {
+    globalThis.fetch = originalFetch;
+    if (originalConverterUrl === undefined) delete process.env.DRAMA_VIDEO_CONVERTER_URL;
+    else process.env.DRAMA_VIDEO_CONVERTER_URL = originalConverterUrl;
+  }
+});
