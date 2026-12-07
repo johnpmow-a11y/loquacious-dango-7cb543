@@ -1,5 +1,5 @@
 import { createHmac, randomUUID } from 'node:crypto';
-import { isR2Path, signR2Get, r2Configured, listR2Objects, decodeR2Path, deleteR2Object } from './_lib/r2-storage.mjs';
+import { isR2Path, signR2Get, signR2Put, encodeR2Path, r2Configured, listR2Objects, decodeR2Path, deleteR2Object } from './_lib/r2-storage.mjs';
 
 const BUCKET = 'aam-social-media';
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -156,19 +156,17 @@ export async function handler(event) {
       const mime = String(body.mime_type || '');
       const ext = ({ 'video/webm': 'webm', 'video/mp4': 'mp4', 'video/quicktime': 'mov', 'video/x-m4v': 'm4v' })[mime];
       if (!ext) return json(400, { error: 'Choose an MP4, MOV, WebM or M4V video.' });
-      const sourcePath = `admin/episode-staging/${randomUUID()}.${ext}`;
-      await db(`aam_drama_episodes?id=eq.${episodeId}`, { method: 'PATCH', body: JSON.stringify({ source_media_path: sourcePath, updated_at: new Date().toISOString() }) });
-      const signed = await storage(`object/upload/sign/${BUCKET}/${sourcePath}`, {
-        method: 'POST',
-        body: '{}'
-      });
-      return json(200, {
-        ok: true,
-        bucket: BUCKET,
-        source_path: sourcePath,
-        upload_token: signed.token,
-        signed_url: signed.url || signed.signedURL || null
-      });
+      const sourceKey = `admin/episode-staging/${randomUUID()}.${ext}`;
+      if (String(process.env.DRAMA_STORAGE_PROVIDER || 'supabase').toLowerCase() === 'r2') {
+        if (!r2Configured()) return json(409, { error: 'R2 storage is selected but its server-side credentials are incomplete.' });
+        const sourcePath = encodeR2Path(sourceKey);
+        const signedUrl = await signR2Put(sourceKey, mime, 900);
+        await db(`aam_drama_episodes?id=eq.${episodeId}`, { method: 'PATCH', body: JSON.stringify({ source_media_path: sourcePath, updated_at: new Date().toISOString() }) });
+        return json(200, { ok: true, storage_provider: 'r2', source_path: sourcePath, signed_url: signedUrl });
+      }
+      await db(`aam_drama_episodes?id=eq.${episodeId}`, { method: 'PATCH', body: JSON.stringify({ source_media_path: sourceKey, updated_at: new Date().toISOString() }) });
+      const signed = await storage(`object/upload/sign/${BUCKET}/${sourceKey}`, { method: 'POST', body: '{}' });
+      return json(200, { ok: true, storage_provider: 'supabase', bucket: BUCKET, source_path: sourceKey, upload_token: signed.token, signed_url: signed.url || signed.signedURL || null });
     }
 
     if (action === 'convert') return json(409, { error: 'Start conversion through the background episode task.' });
