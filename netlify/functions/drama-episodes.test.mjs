@@ -77,6 +77,51 @@ test('administrator can create a separate movie project', async () => {
   }
 });
 
+
+test('administrator can save project character bible and language settings', async () => {
+  const originalFetch = globalThis.fetch;
+  const originalUrl = process.env.SUPABASE_URL;
+  const originalKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
+  process.env.SUPABASE_URL = 'https://example.supabase.co';
+  process.env.SUPABASE_SERVICE_ROLE_KEY = 'test-service-role-key';
+  let patched = null;
+  globalThis.fetch = async (url, options = {}) => {
+    const target = String(url);
+    if (target.includes('/rest/v1/admin_sessions')) {
+      return new Response(JSON.stringify([{ token: TOKEN }]), { status: 200 });
+    }
+    if (target.includes('/rest/v1/aam_movie_studio_projects?id=eq.') && options.method === 'PATCH') {
+      patched = JSON.parse(options.body);
+      return new Response(JSON.stringify([{ id: 'project-existing', ...patched }]), { status: 200 });
+    }
+    throw new Error('Unexpected fetch: ' + target);
+  };
+  try {
+    const projectData = {
+      production_profile: { country: 'Japan', language: 'Japanese', subtitle_language: 'English' },
+      characters: { Hana: { appearance: 'Young woman with short dark hair.', voice: 'jf_alpha' } }
+    };
+    const response = await handler({
+      httpMethod: 'POST',
+      body: JSON.stringify({
+        token: TOKEN, action: 'project_update',
+        movie_project_id: '22222222-2222-4222-8222-222222222222',
+        project_data: projectData
+      })
+    });
+    const result = JSON.parse(response.body);
+    assert.equal(response.statusCode, 200);
+    assert.deepEqual(patched.project_data, projectData);
+    assert.equal(result.project.project_data.production_profile.language, 'Japanese');
+  } finally {
+    globalThis.fetch = originalFetch;
+    if (originalUrl === undefined) delete process.env.SUPABASE_URL;
+    else process.env.SUPABASE_URL = originalUrl;
+    if (originalKey === undefined) delete process.env.SUPABASE_SERVICE_ROLE_KEY;
+    else process.env.SUPABASE_SERVICE_ROLE_KEY = originalKey;
+  }
+});
+
 test('episode creation refuses skipped numbers', async () => {
   await withMockFetch(2, async inserted => {
     const response = await handler({
