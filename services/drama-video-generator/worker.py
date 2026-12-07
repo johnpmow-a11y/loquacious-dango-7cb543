@@ -281,6 +281,45 @@ def validate_media(path: Path, *, require_audio: bool = True, require_subtitles:
     return duration, str(audio.get("codec_name", "none")) if audio else "none"
 
 
+def build_audio_layers_manifest(job: dict, work_dir: Path) -> Path | None:
+    """Resolve assigned sound-design assets from the worker's trusted asset directory."""
+    layers = job.get("audio_layers")
+    if layers is None:
+        return None
+    if not isinstance(layers, list):
+        raise RuntimeError("Queued audio_layers must be an array.")
+    if not layers:
+        return None
+    asset_root_value = os.environ.get("DRAMA_AUDIO_ASSET_ROOT", "").strip()
+    if not asset_root_value:
+        raise RuntimeError("Audio layers were queued but DRAMA_AUDIO_ASSET_ROOT is not configured.")
+    asset_root = Path(asset_root_value).expanduser().resolve()
+    normalized = []
+    for index, layer in enumerate(layers):
+        if not isinstance(layer, dict):
+            raise RuntimeError(f"Audio layer {index} must be an object.")
+        relative = str(layer.get("asset") or "").strip()
+        if not relative:
+            raise RuntimeError(f"Audio layer {index} is missing its asset path.")
+        candidate = (asset_root / relative).resolve()
+        try:
+            candidate.relative_to(asset_root)
+        except ValueError as exc:
+            raise RuntimeError(f"Audio layer {index} escapes the configured asset directory.") from exc
+        if not candidate.is_file():
+            raise RuntimeError(f"Audio layer {index} asset is missing: {relative}")
+        normalized.append({
+            "file": str(candidate),
+            "kind": layer.get("kind"),
+            "start_seconds": layer.get("start_seconds", 0),
+            "volume": layer.get("volume", 0.15),
+            "loop": layer.get("loop", layer.get("kind") in ("ambience", "music")),
+        })
+    manifest = work_dir / "audio-layers.json"
+    manifest.write_text(json.dumps({"layers": normalized}, ensure_ascii=False, indent=2), encoding="utf-8")
+    return manifest
+
+
 def finalize_silent_video_with_dialogue(job: dict, silent_video: Path, job_id: str) -> Path:
     """Add locally synthesized dialogue to a ComfyUI shot before acceptance.
 
@@ -308,6 +347,7 @@ def finalize_silent_video_with_dialogue(job: dict, silent_video: Path, job_id: s
         json.dumps({"scene_id": scene_id, "dialogue": dialogue}, ensure_ascii=False, indent=2),
         encoding="utf-8",
     )
+    layers_manifest = build_audio_layers_manifest(job, work_dir)
     tts_python = os.environ.get("DRAMA_TTS_PYTHON", sys.executable)
     finalizer = Path(__file__).with_name("finalize-dialogue-scene.py")
     subprocess.run(
@@ -316,6 +356,7 @@ def finalize_silent_video_with_dialogue(job: dict, silent_video: Path, job_id: s
             "--video", str(silent_video),
             "--dialogue-json", str(dialogue_json),
             "--output-dir", str(work_dir),
+            *(["--layers", str(layers_manifest)] if layers_manifest else []),
         ],
         check=True, capture_output=True, text=True, timeout=2400,
     )
