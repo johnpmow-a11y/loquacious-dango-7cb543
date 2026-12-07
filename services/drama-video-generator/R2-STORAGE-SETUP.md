@@ -1,8 +1,8 @@
 # Cloudflare R2 storage configuration
 
 This project keeps Supabase as its database and retains the existing private
-`aam-social-media` bucket for legacy media. R2 is intended for new generated
-scenes and completed episodes after the R2 adapter is implemented and tested.
+`aam-social-media` bucket for legacy media. R2 can store new generated scenes, uploaded episode source files, and completed
+episodes. Existing Supabase media remains readable and is not migrated automatically.
 
 ## Existing account details
 
@@ -38,15 +38,31 @@ environment variable.
 
 ## Browser upload CORS
 
-When R2 is selected, the Admin Episode Library uploads the source video directly to a short-lived signed R2 PUT URL. Configure the bucket CORS policy to allow the exact production Admin Dashboard origin(s), the `PUT` method, and the `Content-Type` request header. Expose the `ETag` response header only if a future client upload workflow needs it. Do not use a wildcard origin for a credentialed browser workflow. Keep the signed URL short-lived; it is a temporary bearer URL.
+When R2 is selected, the Admin Episode Library uploads the source video directly to a short-lived signed R2 PUT URL. Configure the bucket CORS policy to allow the exact production Admin Dashboard origin(s), the `PUT` method, and the `Content-Type` request header. Signed private playback may also need `GET`/`HEAD` allowed for the same origins. Expose `ETag` only if a client workflow needs it. Do not use a wildcard origin. Keep signed URLs short-lived; each is a temporary bearer URL.
+
+Example bucket CORS rule (replace the origin with the exact deployed Admin Dashboard origin):
+
+```json
+[
+  {
+    "AllowedOrigins": ["https://YOUR-ADMIN-DASHBOARD.netlify.app"],
+    "AllowedMethods": ["PUT", "GET", "HEAD"],
+    "AllowedHeaders": ["Content-Type"],
+    "ExposeHeaders": ["ETag"],
+    "MaxAgeSeconds": 3600
+  }
+]
+```
+
+If the browser sends any additional request headers, add only those exact headers to `AllowedHeaders`.
 
 ## Safe migration approach
 
 1. Keep current Supabase object paths readable for existing episodes and posts.
 2. Upload new generated scene/episode objects to R2 using server-side S3
    credentials.
-3. Store an explicit storage-provider marker with each new media reference so
-   playback knows whether to sign a Supabase or R2 URL.
+3. Store R2 references as `r2://<bucket>/<object-key>`; existing Supabase
+   references remain bucket-relative paths. The URI prefix is the provider marker.
 4. Use short-lived signed R2 playback URLs for private media unless an
    intentionally configured custom domain is selected.
 5. Do not move or delete existing Supabase objects automatically.
@@ -55,4 +71,4 @@ When R2 is selected, the Admin Episode Library uploads the source video directly
 
 ## Current status
 
-This file documents the target configuration only. The R2 adapter, private episode staging upload, converter input/output, episode playback, social-feed playback, and admin storage controls now support R2 paths in code. Supabase remains the default unless `DRAMA_STORAGE_PROVIDER=r2` is configured. R2 is not live-tested: the bucket, S3 credentials, runtime secrets, and bucket CORS policy still need to be configured. Keep Supabase selected until those are in place and a disposable-object end-to-end test succeeds.
+The R2 adapter, private episode staging upload, converter input/output, episode playback, social-feed playback, and admin storage controls support R2 paths in code. Supabase remains the default unless `DRAMA_STORAGE_PROVIDER=r2` is configured. R2 is not live-tested: the bucket, S3 credentials, runtime secrets, and bucket CORS policy still need to be configured. Keep Supabase selected until those are in place and a disposable-object end-to-end test succeeds.
