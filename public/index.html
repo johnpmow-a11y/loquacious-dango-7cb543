@@ -1020,7 +1020,7 @@ async function adminDramaCreateConvert(){
 async function adminDramaApprove(id){
  if(!window.aamDramaPlaybackVerified?.has(id))return toast('Play the complete episode with sound before approval.');
  if(!confirm('Confirm that the complete episode passed technical quality checks and you visually reviewed it?'))return;
- try{await adminDramaApi({action:'approve',episode_id:id,quality_check_passed:true,visual_reviewed:true});toast('Episode approved.');await adminDramaPanel();}
+ try{await adminDramaApi({action:'approve',episode_id:id,playback_verified:true,quality_check_passed:true,visual_reviewed:true});toast('Episode approved.');await adminDramaPanel();}
  catch(e){toast(e.message||'Could not approve episode.');}
 }
 async function adminDramaPublish(id){
