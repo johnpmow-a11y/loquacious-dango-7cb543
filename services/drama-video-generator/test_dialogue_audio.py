@@ -26,6 +26,18 @@ class DialogueInputTests(unittest.TestCase):
             self.assertEqual(len(rows), 2)
             self.assertEqual(rows[1]["speed"], 0.95)
 
+    def test_builds_srt_from_actual_dialogue_timings_and_translation(self):
+        cues = module.build_srt([
+            {"text": "Good morning.", "subtitle_text": "Bonjour.", "start_seconds": 0.25, "end_seconds": 1.75},
+            {"text": "How are you?", "start_seconds": 2.0, "end_seconds": 3.5},
+        ])
+        self.assertIn("00:00:00,250 --> 00:00:01,750", cues)
+        self.assertIn("Bonjour.", cues)
+        self.assertIn("How are you?", cues)
+
+    def test_formats_subtitle_timestamp(self):
+        self.assertEqual(module.srt_timestamp(3661.234), "01:01:01,234")
+
     def test_rejects_missing_voice_id(self):
         with tempfile.TemporaryDirectory() as temp:
             path = Path(temp) / "dialogue.json"
