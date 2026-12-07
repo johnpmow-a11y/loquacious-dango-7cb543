@@ -639,7 +639,16 @@ async function adminDramaPanel(){
    '<label>Synopsis</label><textarea id="dramaEpisodeSynopsis" maxlength="3000" placeholder="Short episode description"></textarea>'+
    '<label>Release date and time</label><input id="dramaEpisodeRelease" type="datetime-local">'+
    '<label>Choose episode video</label><input id="dramaEpisodeFile" type="file" accept="video/mp4,video/quicktime,video/webm,video/x-m4v">'+
-   '<button class="btn" id="dramaEpisodeUpload" onclick="adminDramaCreateConvert()">Upload & Convert Episode</button><p id="dramaEpisodeProgress" class="muted" aria-live="polite"></p></section>'+
+   '<button class="btn secondary" onclick="adminDramaCreateDraft()">Save Episode Draft</button><button class="btn" id="dramaEpisodeUpload" onclick="adminDramaCreateConvert()">Upload & Convert Episode</button><p id="dramaEpisodeProgress" class="muted" aria-live="polite"></p></section>'+
+   '<section class="profile-card" style="margin-top:18px"><h2>Drama Scene Writer & Generator</h2><p class="muted">Prepare scenes, character dialogue and visual prompts. Saving a draft keeps it on this device only. Queueing a scene sends it to the private generation queue; if a GPU worker is active, rendering may begin. Nothing is published automatically.</p>'+
+   '<label>Episode to work on</label><select id="dramaGenEpisode" onchange="adminDramaLoadSceneDraft();adminDramaListSceneJobs()">'+(episodes.filter(e=>e.status!=='published').map(e=>'<option value="'+esc(e.id)+'">Episode '+String(e.episode_number).padStart(3,'0')+' · '+esc(e.title)+'</option>').join('')||'<option value="">Create an episode draft first</option>')+'</select>'+
+   '<label>Scene number</label><input id="dramaGenSceneNumber" type="number" min="1" max="500" value="1" onchange="adminDramaLoadSceneDraft();adminDramaListSceneJobs()">'+
+   '<label>Visual scene prompt</label><textarea id="dramaGenPrompt" maxlength="12000" rows="5" placeholder="Describe the location, time of day, characters, clothing, camera framing, movement, facial expression and action. Keep character appearance consistent."></textarea>'+
+   '<label>Things to avoid</label><textarea id="dramaGenNegative" maxlength="4000" rows="2" placeholder="e.g. cartoon, distorted hands, extra people, text, logos, inconsistent clothing"></textarea>'+
+   '<label>Expected shot length (seconds)</label><input id="dramaGenDuration" type="number" min="1" max="30" step="0.01" value="5.06">'+
+   '<label>Dialogue (one line per character)</label><textarea id="dramaGenDialogue" rows="6" placeholder="Stanley: We need to find the original register.&#10;Michael: Then we should return to the archive.&#10;Lillian: You must be careful."></textarea>'+
+   '<p class="muted">Use “Character: spoken words”. Optional voice override: “Stanley [am_michael]: spoken words”. Character defaults include Stanley am_michael, Michael bm_george, Amara af_heart, Emeka am_fenrir, Peter bm_lewis, Mr Adeyemi bm_daniel, Daniel am_puck and Lillian bf_emma.</p>'+
+   '<button class="btn secondary" onclick="adminDramaSaveSceneDraft()">Save Scene Draft on This Device</button><button class="btn" onclick="adminDramaQueueScene()">Queue Scene for Generation</button><button class="btn secondary" onclick="adminDramaListSceneJobs()">Refresh Scene Jobs</button><div id="dramaSceneStatus" class="muted" aria-live="polite" style="margin:10px 0"></div><div id="dramaSceneJobs" class="muted"></div></section>'+
    '<section class="profile-card" style="margin-top:18px"><h2>Episode Library</h2>'+
    (episodes.map(e=>'<article class="history-item"><strong>Episode '+String(e.episode_number).padStart(3,'0')+' · '+esc(e.title)+'</strong><p>Library: '+esc(e.status)+' · Production: <strong>'+esc(e.production_status||'queued')+'</strong> · Planned release: '+esc(e.release_at?new Date(e.release_at).toLocaleString():'No release date')+'</p>'+(e.last_error?'<p class="muted">'+esc(e.last_error)+'</p>':'')+(e.playback_url?'<video controls playsinline preload="metadata" data-drama-episode="'+esc(e.id)+'" style="width:100%;max-height:360px;background:#000;border-radius:12px" src="'+esc(e.playback_url)+'"></video><p class="muted" id="dramaPlaybackState-'+esc(e.id)+'">Play the complete episode with sound. A quality-check episode must be reviewed and approved before publishing.</p>':'')+(e.status==='ready'&&e.production_status==='quality_check'?'<button class="btn" id="dramaApprove-'+esc(e.id)+'" style="display:none" onclick="adminDramaApprove(\''+esc(e.id)+'\')">Approve After Full Review</button>':'')+(e.status==='ready'&&e.production_status==='approved'?'<button class="btn" id="dramaPublish-'+esc(e.id)+'" style="display:none" onclick="adminDramaPublish(\''+esc(e.id)+'\')">Publish Episode</button>':'')+(e.production_status==='published'?'<p class="muted">Published to the social feed.</p>':'')+'</article>').join('')||'<p class="muted">No episodes have been added yet.</p>')+'</section>');
   window.aamDramaPlaybackVerified=new Set();
@@ -668,6 +677,86 @@ async function adminDramaPanel(){
    video.addEventListener('error',()=>fail('The video could not play. Do not publish it until playback works.'));
   });
  }catch(e){toast(e.message||'Could not load Episode Library.');}
+}
+function adminDramaDialogueFromText(raw){
+ const lines=String(raw||'').split(/\\r?\\n/).map(x=>x.trim()).filter(Boolean),dialogue=[];
+ for(const [index,line] of lines.entries()){
+  const match=line.match(/^(.+?)(?:\\s+\\[([a-z]{2}_[a-z0-9]+)\\])?\\s*:\\s*(.+)$/i);
+  if(!match)throw new Error('Dialogue line '+(index+1)+' must use Character: spoken words.');
+  dialogue.push({speaker:match[1].trim(),...(match[2]?{voice:match[2]}:{}),text:match[3].trim(),speed:1});
+ }
+ if(!dialogue.length)throw new Error('Add at least one spoken dialogue line.');
+ return dialogue;
+}
+function adminDramaSceneDraftKey(){
+ const episode=document.getElementById('dramaGenEpisode')?.value||'none';
+ const number=document.getElementById('dramaGenSceneNumber')?.value||'1';
+ return 'aamDramaSceneDraft:'+episode+':'+number;
+}
+function adminDramaSaveSceneDraft(){
+ const value={
+  prompt:document.getElementById('dramaGenPrompt')?.value||'',
+  negative:document.getElementById('dramaGenNegative')?.value||'',
+  duration:document.getElementById('dramaGenDuration')?.value||'5.06',
+  dialogue:document.getElementById('dramaGenDialogue')?.value||''
+ };
+ try{localStorage.setItem(adminDramaSceneDraftKey(),JSON.stringify(value));toast('Scene draft saved on this device.');}
+ catch(e){toast('Could not save this scene draft in this browser.');}
+}
+function adminDramaLoadSceneDraft(){
+ const raw=localStorage.getItem(adminDramaSceneDraftKey());
+ const draft=raw?JSON.parse(raw):{};
+ const prompt=document.getElementById('dramaGenPrompt'),negative=document.getElementById('dramaGenNegative'),duration=document.getElementById('dramaGenDuration'),dialogue=document.getElementById('dramaGenDialogue');
+ if(prompt)prompt.value=draft.prompt||'';
+ if(negative)negative.value=draft.negative||'';
+ if(duration)duration.value=draft.duration||'5.06';
+ if(dialogue)dialogue.value=draft.dialogue||'';
+}
+async function adminDramaCreateDraft(){
+ const number=Number(document.getElementById('dramaEpisodeNumber')?.value),title=document.getElementById('dramaEpisodeTitle')?.value?.trim(),synopsis=document.getElementById('dramaEpisodeSynopsis')?.value||'',release=document.getElementById('dramaEpisodeRelease')?.value;
+ if(!Number.isInteger(number)||number<1||!title||!release)return toast('Enter the next episode number, title and planned release date.');
+ try{
+  await adminDramaApi({action:'create',episode_number:number,title,synopsis,release_at:new Date(release).toISOString()});
+  toast('Episode draft created. You can now prepare its scenes.');
+  await adminDramaPanel();
+ }catch(e){toast(e.message||'Could not create episode draft.');}
+}
+async function adminDramaListSceneJobs(){
+ const episodeId=document.getElementById('dramaGenEpisode')?.value,box=document.getElementById('dramaSceneJobs');
+ if(!box||!episodeId){if(box)box.textContent='Create an episode draft first.';return;}
+ box.textContent='Loading scene jobs…';
+ try{
+  const token=sessionStorage.getItem('btAdminToken');
+  const response=await fetch('/.netlify/functions/drama-generation-jobs',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'list',token,episode_id:episodeId})});
+  const data=await response.json().catch(()=>({}));
+  if(!response.ok)throw new Error(data.error||'Could not load scene jobs.');
+  const rows=data.jobs||[];
+  box.innerHTML=rows.map(j=>'<article class="history-item"><strong>'+esc(j.scene_label||('Scene '+j.scene_number))+'</strong> · '+esc(j.status)+'<p class="muted">Target '+esc(j.expected_duration_seconds||'—')+'s · Output '+esc(j.output_duration_seconds||'—')+'s · Lip sync '+esc(j.lip_sync_status||'pending')+(j.last_error?'<br>'+esc(j.last_error):'')+'</p></article>').join('')||'<p class="muted">No scenes have been queued for this episode.</p>';
+ }catch(e){box.textContent=e.message||'Could not load scene jobs.';}
+}
+async function adminDramaQueueScene(){
+ const status=document.getElementById('dramaSceneStatus'),episodeId=document.getElementById('dramaGenEpisode')?.value,sceneNumber=Number(document.getElementById('dramaGenSceneNumber')?.value),prompt=document.getElementById('dramaGenPrompt')?.value?.trim()||'',negative=document.getElementById('dramaGenNegative')?.value||'',duration=Number(document.getElementById('dramaGenDuration')?.value);
+ if(!episodeId)return toast('Create or select an episode draft first.');
+ if(!Number.isInteger(sceneNumber)||sceneNumber<1||sceneNumber>500||prompt.length<10||!Number.isFinite(duration)||duration<1||duration>30)return toast('Enter a scene number, detailed visual prompt and shot length between 1 and 30 seconds.');
+ let dialogue;
+ try{dialogue=adminDramaDialogueFromText(document.getElementById('dramaGenDialogue')?.value||'');}
+ catch(e){return toast(e.message);}
+ if(!confirm('Queue this scene for generation? If the GPU worker is active, rendering may begin. The episode will not be published.'))return;
+ if(status)status.textContent='Loading the approved video workflow…';
+ try{
+  const workflowResponse=await fetch('/wan21-t2v-1.3b-api.json',{cache:'no-store'});
+  if(!workflowResponse.ok)throw new Error('The bundled video workflow could not be loaded.');
+  const workflow=await workflowResponse.json();
+  if(status)status.textContent='Submitting the scene to the private queue…';
+  const token=sessionStorage.getItem('btAdminToken');
+  const response=await fetch('/.netlify/functions/drama-generation-jobs',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'enqueue',token,episode_id:episodeId,scene_number:sceneNumber,prompt,negative_prompt:negative,expected_duration_seconds:duration,dialogue,workflow})});
+  const data=await response.json().catch(()=>({}));
+  if(!response.ok)throw new Error(data.error||'Could not queue this scene.');
+  if(status)status.textContent='Scene queued. Worker wake '+(data.worker_wake_confirmed?'confirmed':'not confirmed')+'. Check Engine Status before assuming generation has started.';
+  toast('Scene added to the private generation queue.');
+  await adminDramaListSceneJobs();
+  await adminDramaEngineStatus();
+ }catch(e){if(status)status.textContent=e.message||'Could not queue this scene.';toast(e.message||'Could not queue this scene.');}
 }
 async function adminDramaCreateConvert(){
  const button=document.getElementById('dramaEpisodeUpload'),progress=document.getElementById('dramaEpisodeProgress');
