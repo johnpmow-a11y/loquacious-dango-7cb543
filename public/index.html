@@ -660,6 +660,8 @@ async function adminDramaPanel(){
   let selectedProjectId=localStorage.getItem('aamMovieStudioProjectId')||projects[0]?.id||'';
   if(selectedProjectId&&!projects.some(p=>p.id===selectedProjectId))selectedProjectId=projects[0]?.id||'';
   if(selectedProjectId)localStorage.setItem('aamMovieStudioProjectId',selectedProjectId);
+  const activeProject=projects.find(p=>p.id===selectedProjectId)||null;
+  if(activeProject)localStorage.setItem('aamMovieStudioProjectData:'+selectedProjectId,JSON.stringify(activeProject.project_data||{}));
   const d=await adminDramaApi({action:'list',...(selectedProjectId?{movie_project_id:selectedProjectId}:{})});
   const episodes=d.episodes||[];
   shell('<button class="btn secondary back" onclick="admin()">← Back to Admin</button>'+
@@ -708,6 +710,11 @@ async function adminDramaPanel(){
    });
    video.addEventListener('error',()=>fail('The video could not play. Do not publish it until playback works.'));
   });
+  const savedProfile=activeProject?.project_data?.production_profile||{};
+  if(savedProfile.country)document.getElementById('dramaProductionCountry').value=savedProfile.country;
+  if(savedProfile.language)document.getElementById('dramaProductionLanguage').value=savedProfile.language;
+  if(savedProfile.accent)document.getElementById('dramaProductionAccent').value=savedProfile.accent;
+  if(savedProfile.subtitle_language)document.getElementById('dramaSubtitleLanguage').value=savedProfile.subtitle_language;
   adminDramaR2Usage();
   adminDramaLoadSceneDraft();
   adminDramaListSceneJobs();
@@ -832,15 +839,19 @@ async function adminDramaImportScreenplay(){
  let script;
  try{script=JSON.parse(document.getElementById('dramaFullScreenplay')?.value||'');}
  catch(e){if(status)status.textContent='The screenplay must be valid JSON. Ask ChatGPT to return the complete screenplay in the required JSON structure.';return;}
- const scenes=script?.scenes,characters=script?.character_bible?.characters;
+ const projectId=localStorage.getItem('aamMovieStudioProjectId')||'';
+ let savedProjectData={};
+ try{savedProjectData=JSON.parse(localStorage.getItem('aamMovieStudioProjectData:'+projectId)||'{}');}catch{}
+ const scenes=script?.scenes,characters=script?.character_bible?.characters||savedProjectData.characters;
  if(!Array.isArray(scenes)||!scenes.length||!characters||typeof characters!=='object'){
-  if(status)status.textContent='The screenplay needs scenes and character_bible.characters. No scenes were queued.';return;
+  if(status)status.textContent='The screenplay needs scenes and a character bible. Add character_bible.characters in the JSON or save a character bible from an earlier episode in this movie project. No scenes were queued.';return;
  }
+ const savedProfile=savedProjectData.production_profile||{};
  const formProfile={
-  country:document.getElementById('dramaProductionCountry')?.value?.trim()||'Unspecified country',
-  language:document.getElementById('dramaProductionLanguage')?.value||'English',
-  accent:document.getElementById('dramaProductionAccent')?.value?.trim()||'',
-  subtitle_language:document.getElementById('dramaSubtitleLanguage')?.value?.trim()||'English'
+  country:document.getElementById('dramaProductionCountry')?.value?.trim()||savedProfile.country||'Unspecified country',
+  language:document.getElementById('dramaProductionLanguage')?.value||savedProfile.language||'English',
+  accent:document.getElementById('dramaProductionAccent')?.value?.trim()||savedProfile.accent||'',
+  subtitle_language:document.getElementById('dramaSubtitleLanguage')?.value?.trim()||savedProfile.subtitle_language||'English'
  };
  const profile={...formProfile,...(script.production_profile||{})};
  const total=scenes.reduce((sum,x)=>sum+Number(x?.duration_seconds||0),0);
@@ -897,6 +908,9 @@ async function adminDramaImportScreenplay(){
  if(!confirm('Queue '+prepared.length+' screenplay scenes for a complete 10-minute episode in '+profile.country+' ('+profile.language+')? This may use substantial GPU time. The episode will not be published automatically.'))return;
  button.disabled=true;
  try{
+  const updatedProjectData={...savedProjectData,characters,production_profile:profile,continuity_notes:script.continuity_notes||savedProjectData.continuity_notes||''};
+  const projectSave=await adminDramaApi({action:'project_update',movie_project_id:projectId,project_data:updatedProjectData});
+  localStorage.setItem('aamMovieStudioProjectData:'+projectId,JSON.stringify(projectSave.project?.project_data||updatedProjectData));
   const workflowResponse=await fetch('/wan21-t2v-1.3b-api.json',{cache:'no-store'});
   if(!workflowResponse.ok)throw new Error('The bundled video workflow could not be loaded.');
   const workflow=await workflowResponse.json(),token=sessionStorage.getItem('btAdminToken');
