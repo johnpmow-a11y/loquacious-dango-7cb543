@@ -37,6 +37,27 @@ def probe(path: Path) -> tuple[float, dict, dict]:
     return duration, video, audio
 
 
+def subtitle_stream_count(path: Path) -> int:
+    """Return the number of subtitle streams in an MP4, without decoding video."""
+    result = subprocess.run([
+        "ffprobe", "-v", "error", "-select_streams", "s",
+        "-show_entries", "stream=index", "-of", "json", str(path),
+    ], capture_output=True, text=True, timeout=60)
+    if result.returncode:
+        raise RuntimeError(f"{path}: subtitle stream probe failed: {(result.stderr or '')[-1000:]}")
+    try:
+        streams = json.loads(result.stdout).get("streams", [])
+    except (TypeError, ValueError) as exc:
+        raise RuntimeError(f"{path}: subtitle stream probe returned invalid JSON.") from exc
+    return len(streams)
+
+
+def require_subtitle_preservation(source: Path, output: Path) -> None:
+    """Do not silently lose a caption track during scene or episode encoding."""
+    if subtitle_stream_count(source) and not subtitle_stream_count(output):
+        raise RuntimeError(f"{output}: subtitle track was lost during video assembly.")
+
+
 def full_decode(path: Path) -> None:
     result = subprocess.run([
         "ffmpeg", "-nostdin", "-v", "error", "-i", str(path),
@@ -133,6 +154,7 @@ def assemble(manifest_path: Path, output: Path, target_seconds: float = 600.0, t
                 "-ar", "48000", "-ac", "2", "-movflags", "+faststart", str(target),
             ], timeout=1200)
             probe(target)
+            require_subtitle_preservation(source, target)
             full_decode(target)
             normalized.append(target)
 
@@ -158,6 +180,7 @@ def assemble(manifest_path: Path, output: Path, target_seconds: float = 600.0, t
             "-b:v", "1050k", "-maxrate", "1100k", "-bufsize", "2200k", "-c:a", "aac", "-b:a", "128k", "-c:s", "mov_text", "-ar", "48000", "-ac", "2",
             "-movflags", "+faststart", str(exact),
         ], timeout=1800)
+        require_subtitle_preservation(output, exact)
         os.replace(exact, output)
         # Embed durable episode identity into the MP4 container metadata.
         tagged = temp / "episode-tagged.mp4"
@@ -170,6 +193,7 @@ def assemble(manifest_path: Path, output: Path, target_seconds: float = 600.0, t
             "-metadata", f"description={series_title}",
             "-movflags", "+faststart", str(tagged),
         ], timeout=600)
+        require_subtitle_preservation(exact, tagged)
         os.replace(tagged, output)
 
     duration, video, audio = probe(output)
