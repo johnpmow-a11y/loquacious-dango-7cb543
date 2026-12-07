@@ -75,7 +75,7 @@ async function convert(req, res) {
   catch { return json(res, 401, { error: 'Invalid conversion ticket.' }, cors); }
   const source = String(ticketData.source_path || '');
   const now = Math.floor(Date.now() / 1000);
-  const stagingKeyValid = value => /^admin\\/episode-staging\\/[0-9a-f-]{36}\\.(?:webm|mp4|mov|m4v)$/i.test(value) && !value.includes('..');
+  const stagingKeyValid = value => { const prefix = 'admin/episode-staging/'; if (!value.startsWith(prefix) || value.includes('..')) return false; const name = value.slice(prefix.length); const dot = name.lastIndexOf('.'); return dot > 0 && /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(name.slice(0, dot)) && ['webm', 'mp4', 'mov', 'm4v'].includes(name.slice(dot + 1).toLowerCase()); };
   const sourceIsR2 = Boolean(r2Bucket && source.startsWith(`r2://${r2Bucket}/`));
   const sourceKey = sourceIsR2 ? source.slice(`r2://${r2Bucket}/`.length) : source;
   if (!Number.isInteger(ticketData.exp) || ticketData.exp < now || ticketData.exp > now + 360 ||
