@@ -13,7 +13,7 @@ class EpisodeCollectionTests(unittest.TestCase):
         result = collector.validate_episode({
             "episode_number": 6, "title": "A New Beginning", "release_at": "2026-12-07T00:00:00+00:00"
         })
-        self.assertEqual(result, (6, "A New Beginning", "2026-12-07"))
+        self.assertEqual(result, (6, "A New Beginning", "2026-12-07", "The Last Bus Home"))
 
     def test_rejects_missing_episode_title(self):
         with self.assertRaisesRegex(RuntimeError, "valid title"):
