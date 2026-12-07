@@ -6,10 +6,15 @@ import { spawn } from 'node:child_process';
 import { createHmac, timingSafeEqual, randomUUID } from 'node:crypto';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
+import { S3Client, PutObjectCommand } from '@aws-sdk/client-s3';
 
 const PORT = Number(process.env.PORT || 8080);
 const MAX_BYTES = 100 * 1024 * 1024;
 let busy = false;
+const r2Account = process.env.R2_ACCOUNT_ID || process.env.CLOUDFLARE_ACCOUNT_ID || '';
+const r2Bucket = process.env.R2_BUCKET_NAME || '';
+const r2Ready = Boolean(r2Account && r2Bucket && process.env.R2_ACCESS_KEY_ID && process.env.R2_SECRET_ACCESS_KEY);
+const r2Client = r2Ready ? new S3Client({ region: 'auto', endpoint: process.env.R2_ENDPOINT || `https://${r2Account}.r2.cloudflarestorage.com`, credentials: { accessKeyId: process.env.R2_ACCESS_KEY_ID, secretAccessKey: process.env.R2_SECRET_ACCESS_KEY }, forcePathStyle: true }) : null;
 
 function reply(res, status, body = '', extra = {}) {
   res.writeHead(status, {
@@ -139,16 +144,27 @@ async function convert(req, res) {
     await run(process.env.FFMPEG_PATH || 'ffmpeg',
       ['-nostdin', '-v', 'error', '-i', output, '-map', '0:v:0', '-map', '0:a:0', '-f', 'null', '-'], 600000);
 
-    const outputPath = `admin/episodes/${randomUUID()}.mp4`;
-    const uploadUrl = `${base}/storage/v1/object/aam-social-media/${outputPath.split('/').map(encodeURIComponent).join('/')}`;
-    const upload = await fetch(uploadUrl, {
-      method: 'POST',
-      headers: { ...headers, 'Content-Type': 'video/mp4', 'Content-Length': String(stat.size), 'x-upsert': 'false' },
-      body: (await import('node:fs')).createReadStream(output),
-      duplex: 'half',
-      signal: AbortSignal.timeout(60000)
-    });
-    if (!upload.ok) throw new Error('Could not store the converted MP4 in the private Episode Library.');
+    const objectKey = `admin/episodes/${randomUUID()}.mp4`;
+    let outputPath;
+    if (String(process.env.DRAMA_STORAGE_PROVIDER || 'supabase').toLowerCase() === 'r2') {
+      if (!r2Ready) throw new Error('R2 storage is selected but its server-side credentials are incomplete.');
+      await r2Client.send(new PutObjectCommand({
+        Bucket: r2Bucket, Key: objectKey, Body: (await import('node:fs')).createReadStream(output),
+        ContentType: 'video/mp4', ContentLength: stat.size
+      }));
+      outputPath = `r2://${r2Bucket}/${objectKey}`;
+    } else {
+      const uploadUrl = `${base}/storage/v1/object/aam-social-media/${objectKey.split('/').map(encodeURIComponent).join('/')}`;
+      const upload = await fetch(uploadUrl, {
+        method: 'POST',
+        headers: { ...headers, 'Content-Type': 'video/mp4', 'Content-Length': String(stat.size), 'x-upsert': 'false' },
+        body: (await import('node:fs')).createReadStream(output),
+        duplex: 'half',
+        signal: AbortSignal.timeout(60000)
+      });
+      if (!upload.ok) throw new Error('Could not store the converted MP4 in the private Episode Library.');
+      outputPath = objectKey;
+    }
     // Keep the original staged upload as a recoverable source copy. Never delete user media here.
     return json(res, 200, {
       ok: true, media_path: outputPath, size_bytes: stat.size,
