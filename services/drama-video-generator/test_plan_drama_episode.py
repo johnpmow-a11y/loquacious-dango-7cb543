@@ -46,10 +46,44 @@ class EpisodePlannerTests(unittest.TestCase):
         self.assertEqual(len(jobs), 111)
         self.assertEqual([jobs[0]["scene_number"], jobs[-1]["scene_number"]], [1, 111])
         self.assertIn("seven-year-old Nigerian boy", jobs[0]["prompt"])
+        self.assertIn("FIXED CHARACTER IDENTITY", jobs[0]["prompt"])
+        self.assertIn("wardrobe: preserve the approved outfit", jobs[0]["prompt"])
+        self.assertEqual(
+            jobs[0]["character_identity_locks"]["Stanley"]["appearance"],
+            BIBLE["characters"]["Stanley"]["appearance"],
+        )
         self.assertEqual(jobs[0]["dialogue"][0]["speaker"], "Stanley")
         self.assertEqual(jobs[0]["dialogue"][0]["voice"], "am_michael")
         self.assertAlmostEqual(jobs[0]["expected_duration_seconds"], 600.0 / 111, places=3)
 
+
+    def test_includes_optional_fixed_visual_traits_in_identity_anchor(self):
+        script = valid_script()
+        bible = {
+            "characters": {
+                "Stanley": {
+                    "appearance": "A Nigerian boy with short black hair.",
+                    "age": "seven years old",
+                    "hair": "short tightly curled black hair",
+                    "skin_tone": "deep brown",
+                    "build": "slim child",
+                    "distinctive_features": "small scar above the left eyebrow",
+                    "wardrobe": "faded blue shirt and brown shorts",
+                    "voice": "am_michael",
+                },
+                "Amara": BIBLE["characters"]["Amara"],
+            }
+        }
+        jobs = planner.build_plan(script, EPISODE_ID, WORKFLOW, bible)
+        prompt = jobs[0]["prompt"]
+        for detail in ("seven years old", "short tightly curled black hair",
+                       "deep brown", "slim child", "small scar above the left eyebrow",
+                       "faded blue shirt and brown shorts"):
+            self.assertIn(detail, prompt)
+        self.assertEqual(
+            jobs[0]["character_identity_locks"]["Stanley"]["distinctive_features"],
+            "small scar above the left eyebrow",
+        )
 
     def test_supports_international_country_language_and_character_voice(self):
         script = valid_script()
