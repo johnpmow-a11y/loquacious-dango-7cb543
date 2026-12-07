@@ -224,6 +224,9 @@ export async function handler(event) {
     if (action === 'convert') return json(409, { error: 'Start conversion through the background episode task.' });
 
     if (action === 'approve') {
+      if (body.playback_verified !== true) {
+        return json(409, { error: 'Play the complete episode with sound before approving it.' });
+      }
       if (episode.production_status !== 'quality_check') {
         return json(409, { error: 'Only an episode in quality check can be approved. Finish assembly and registration first.' });
       }
