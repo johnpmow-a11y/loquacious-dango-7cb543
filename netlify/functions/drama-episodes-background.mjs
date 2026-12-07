@@ -44,7 +44,11 @@ export async function handler(event) {
     if (!await requireAdmin(token)) throw new Error('Administrator login required.');
     const episodeId = String(body.episode_id || '');
     const sourcePath = String(body.source_path || '');
-    if (!UUID.test(episodeId) || !/^admin\/episode-staging\/[0-9a-f-]{36}\.(?:webm|mp4|mov|m4v)$/i.test(sourcePath) || sourcePath.includes('..')) {
+    const r2Bucket = String(process.env.R2_BUCKET_NAME || '').trim();
+    const sourceIsR2 = Boolean(r2Bucket && sourcePath.startsWith(`r2://${r2Bucket}/`));
+    const sourceKey = sourceIsR2 ? sourcePath.slice(`r2://${r2Bucket}/`.length) : sourcePath;
+    const validStagingKey = /^admin\\/episode-staging\\/[0-9a-f-]{36}\\.(?:webm|mp4|mov|m4v)$/i.test(sourceKey);
+    if (!UUID.test(episodeId) || !validStagingKey || (sourcePath.startsWith('r2://') && !sourceIsR2) || sourcePath.includes('..')) {
       throw new Error('Invalid episode conversion request.');
     }
     const rows = await db(`aam_drama_episodes?select=id,status,conversion_attempts&id=eq.${episodeId}&limit=1`);
