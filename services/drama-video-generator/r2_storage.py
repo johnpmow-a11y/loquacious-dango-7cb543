@@ -37,9 +37,32 @@ def upload_file(path, object_key: str, content_type: str = "video/mp4") -> str:
     _client().upload_file(str(path), bucket(), object_key, ExtraArgs={"ContentType": content_type})
     return f"r2://{bucket()}/{object_key}"
 
-def download_file(media_ref: str, destination) -> None:
+def download_file(media_ref: str, destination, max_bytes: int = 100 * 1024 * 1024) -> int:
+    """Stream a private R2 object to disk with a hard size limit."""
     name, key = parse_ref(media_ref)
-    _client().download_file(name, key, str(destination))
+    response = _client().get_object(Bucket=name, Key=key)
+    body = response["Body"]
+    total = 0
+    try:
+        with open(destination, "xb") as target:
+            for chunk in body.iter_chunks(chunk_size=1024 * 1024):
+                if not chunk:
+                    continue
+                total += len(chunk)
+                if total > max_bytes:
+                    raise RuntimeError(f"{media_ref}: object exceeds the {max_bytes}-byte download limit.")
+                target.write(chunk)
+        if total == 0:
+            raise RuntimeError(f"{media_ref}: downloaded object is empty.")
+        return total
+    except Exception:
+        try:
+            os.remove(destination)
+        except FileNotFoundError:
+            pass
+        raise
+    finally:
+        body.close()
 
 def parse_ref(media_ref: str):
     if not isinstance(media_ref, str) or not media_ref.startswith("r2://"):
