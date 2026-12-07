@@ -17,6 +17,10 @@ This worker is the production bridge for a video-generation engine that runs on 
 4. It downloads the generated video and always requires an ordered `dialogue` array in the queue job. The local Kokoro finalizer creates the dialogue track and mixes it with any source-video audio at reduced volume, plus optional supplied ambience, music and timed effects. It then normalizes the finished scene to H.264/yuv420p MP4 with AAC audio, fully decodes it, and uploads the result to the private project bucket.
 5. The episode is not considered finished merely because individual scene jobs are ready. Editing, stitching, dialogue review, full playback, and publication remain separate steps.
 
+## Private media storage
+
+Supabase Storage remains the default and continues to serve existing episode and social media. The worker and assembly scripts can write new scene and finished-episode media to Cloudflare R2 when `DRAMA_STORAGE_PROVIDER=r2` is selected with the complete server-side R2 S3 credentials. Stored R2 references use `r2://<bucket>/<object-key>`; consumers sign private read URLs and understand both R2 and legacy Supabase paths. Configure the same account, bucket and S3 credentials on every runtime that reads or writes R2. See [`R2-STORAGE-SETUP.md`](R2-STORAGE-SETUP.md) for the bucket CORS and secret configuration. R2 has not been live-tested; keep Supabase selected until a disposable-object upload, download, signed-playback, range-playback and deletion test succeeds.
+
 ## Required owner-controlled compute and model choice
 
 The GPU host must run a compatible NVIDIA/CUDA stack, ComfyUI, the selected open-weight video model and its required custom nodes. The starter Wan 1.3B workflow targets at least 12 GiB VRAM; this is a conservative preflight threshold, not a guarantee that every GPU/runtime will render successfully. It must expose the ComfyUI HTTP API privately to this worker. Set COMFYUI_URL to that host's API address. Do not expose ComfyUI or Supabase service credentials publicly.
