@@ -68,15 +68,6 @@ async function signedMedia(path, expiresIn = 3600) {
   const signed = result.signedURL || result.signedUrl;
   return signed?.startsWith('http') ? signed : signed ? `${url}/storage/v1${signed}` : null;
 }
-  const safe = path.split('/').map(encodeURIComponent).join('/');
-  const result = await storage(`object/sign/${BUCKET}/${safe}`, {
-    method: 'POST',
-    body: JSON.stringify({ expiresIn })
-  });
-  const { url } = config();
-  const signed = result.signedURL || result.signedUrl;
-  return signed?.startsWith('http') ? signed : signed ? `${url}/storage/v1${signed}` : null;
-}
 
 export async function handler(event) {
   if (event.httpMethod === 'OPTIONS') return json(204, {});
