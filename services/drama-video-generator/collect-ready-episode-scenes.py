@@ -58,7 +58,17 @@ def validate_episode(episode: dict, url: str, key: str) -> tuple[int, str, str, 
         release_date = datetime.fromisoformat(release_at.replace("Z", "+00:00")).date().isoformat()
     except ValueError as exc:
         raise RuntimeError("Episode release_at is not a valid timestamp.") from exc
-    project_id = episode.get("movie_project_id")\n    series_title = "The Last Bus Home"\n    if project_id:\n        projects = fetch_json(\n            url, key,\n            f"aam_movie_studio_projects?select=id,title&id=eq.{quote(str(project_id))}&limit=1",\n        )\n        if not projects or not str(projects[0].get("title") or "").strip():\n            raise RuntimeError("The linked Movie Studio project title could not be found.")\n        series_title = str(projects[0]["title"]).strip()\n    return number, title, release_date, series_title\n
+    project_id = episode.get("movie_project_id")
+    series_title = "The Last Bus Home"
+    if project_id:
+        projects = fetch_json(
+            url, key,
+            f"aam_movie_studio_projects?select=id,title&id=eq.{quote(str(project_id))}&limit=1",
+        )
+        if not projects or not str(projects[0].get("title") or "").strip():
+            raise RuntimeError("The linked Movie Studio project title could not be found.")
+        series_title = str(projects[0]["title"]).strip()
+    return number, title, release_date, series_title\n
 
 def validate_jobs(jobs: list[dict]) -> list[dict]:
     if not jobs:
