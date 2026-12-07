@@ -51,9 +51,10 @@ export async function handler(event) {
     if (!UUID.test(episodeId) || !validStagingKey || (sourcePath.startsWith('r2://') && !sourceIsR2) || sourcePath.includes('..')) {
       throw new Error('Invalid episode conversion request.');
     }
-    const rows = await db(`aam_drama_episodes?select=id,status,conversion_attempts&id=eq.${episodeId}&limit=1`);
+    const rows = await db(`aam_drama_episodes?select=id,status,conversion_attempts,source_media_path&id=eq.${episodeId}&limit=1`);
     const episode = rows[0];
     if (!episode) throw new Error('Episode was not found.');
+    if (String(episode.source_media_path || '') !== sourcePath) throw new Error('The uploaded source does not match this episode. Upload the source again from the Episode Library.');
     if (episode.status === 'published') throw new Error('A published episode cannot be converted again.');
     if (episode.status === 'publishing') throw new Error('This episode is already being converted.');
 
