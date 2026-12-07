@@ -71,6 +71,38 @@ def load_dialogue(path: Path) -> tuple[str, list[dict[str, Any]]]:
     return scene_id, rows
 
 
+
+
+def srt_timestamp(seconds: float) -> str:
+    milliseconds = max(0, round(float(seconds) * 1000))
+    hours, remainder = divmod(milliseconds, 3_600_000)
+    minutes, remainder = divmod(remainder, 60_000)
+    whole_seconds, millis = divmod(remainder, 1000)
+    return f"{hours:02d}:{minutes:02d}:{whole_seconds:02d},{millis:03d}"
+
+
+def build_srt(timeline: list[dict[str, Any]]) -> str:
+    """Build timed captions from actual synthesized speech timings.
+
+    subtitle_text may contain an approved translation. Without it, the spoken
+    dialogue is captioned verbatim; this function does not pretend to translate.
+    """
+    cues = []
+    for index, line in enumerate(timeline, start=1):
+        text = str(line.get("subtitle_text") or line.get("text") or "").strip()
+        if not text:
+            continue
+        start = float(line["start_seconds"])
+        end = float(line["end_seconds"])
+        if end <= start:
+            raise ValueError(f"Subtitle cue {index} has an invalid time range.")
+        cues.append(
+            f"{index}\\n{srt_timestamp(start)} --> {srt_timestamp(end)}\\n{text}"
+        )
+    return "\\n\\n".join(cues) + ("\\n" if cues else "")
+
+
+
 def generate(input_path: Path, output_dir: Path, pause_ms: int = 300) -> Path:
     import numpy as np
     import soundfile as sf
@@ -107,6 +139,7 @@ def generate(input_path: Path, output_dir: Path, pause_ms: int = 300) -> Path:
             "speaker": row["speaker"],
             "voice": voice,
             "text": row["text"],
+            "subtitle_text": str(row.get("subtitle_text") or row["text"]),
             "audio_file": filename,
             "start_seconds": round(start, 3),
             "end_seconds": round(end, 3),
@@ -135,7 +168,10 @@ def generate(input_path: Path, output_dir: Path, pause_ms: int = 300) -> Path:
         json.dumps(manifest, ensure_ascii=False, indent=2) + "\n",
         encoding="utf-8",
     )
+    subtitle_path = output_dir / f"{scene_id}.srt"
+    subtitle_path.write_text(build_srt(timeline), encoding="utf-8")
     print(f"Generated dialogue audio: {scene_wav}")
+    print(f"Generated subtitle track: {subtitle_path}")
     print(f"Generated timing manifest: {output_dir / f'{scene_id}.dialogue-timing.json'}")
     return scene_wav
 
