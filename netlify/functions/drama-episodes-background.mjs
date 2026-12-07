@@ -47,7 +47,7 @@ export async function handler(event) {
     const r2Bucket = String(process.env.R2_BUCKET_NAME || '').trim();
     const sourceIsR2 = Boolean(r2Bucket && sourcePath.startsWith(`r2://${r2Bucket}/`));
     const sourceKey = sourceIsR2 ? sourcePath.slice(`r2://${r2Bucket}/`.length) : sourcePath;
-    const validStagingKey = /^admin\\/episode-staging\\/[0-9a-f-]{36}\\.(?:webm|mp4|mov|m4v)$/i.test(sourceKey);
+    const stagingName = sourceKey.startsWith('admin/episode-staging/') ? sourceKey.slice('admin/episode-staging/'.length) : ''; const stagingDot = stagingName.lastIndexOf('.'); const validStagingKey = stagingDot > 0 && UUID.test(stagingName.slice(0, stagingDot)) && ['webm', 'mp4', 'mov', 'm4v'].includes(stagingName.slice(stagingDot + 1).toLowerCase());
     if (!UUID.test(episodeId) || !validStagingKey || (sourcePath.startsWith('r2://') && !sourceIsR2) || sourcePath.includes('..')) {
       throw new Error('Invalid episode conversion request.');
     }
