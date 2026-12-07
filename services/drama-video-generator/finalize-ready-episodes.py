@@ -80,8 +80,8 @@ def finalize_one(url: str, key: str, episode: dict, work_root: Path) -> bool:
     # Atomic compare-and-set prevents two worker processes finalizing the same episode.
     claimed = patch_rows(
         url, key,
-        f"aam_drama_episodes?id=eq.{quote(episode_id)}&status=eq.draft&production_status=eq.queued",
-        {"production_status": "rendering", "last_error": None, "updated_at": datetime.now(timezone.utc).isoformat()},
+        f"aam_drama_episodes?id=eq.{quote(episode_id)}&status=eq.draft&production_status=eq.rendering",
+        {"production_status": "assembling", "last_error": None, "updated_at": datetime.now(timezone.utc).isoformat()},
     )
     if not claimed:
         return False
@@ -115,8 +115,8 @@ def finalize_one(url: str, key: str, episode: dict, work_root: Path) -> bool:
             message = (exc.stderr or exc.stdout or message)[-2500:]
         patch_rows(
             url, key,
-            f"aam_drama_episodes?id=eq.{quote(episode_id)}&production_status=eq.rendering",
-            {"production_status": "queued", "last_error": f"Automatic assembly failed: {message}"[:4000],
+            f"aam_drama_episodes?id=eq.{quote(episode_id)}&production_status=eq.assembling",
+            {"production_status": "rendering", "last_error": f"Automatic assembly failed: {message}"[:4000],
              "updated_at": datetime.now(timezone.utc).isoformat()},
         )
         print(f"FINALIZATION_RETRY episode_id={episode_id}: {message[-1200:]}")
@@ -133,8 +133,8 @@ def run(max_episodes: int = 1, episode_id: str | None = None) -> int:
     stale_before = (datetime.now(timezone.utc) - timedelta(hours=3)).isoformat()
     patch_rows(
         url, key,
-        f"aam_drama_episodes?production_status=eq.rendering&updated_at=lt.{quote(stale_before, safe='')}",
-        {"production_status": "queued", "last_error": "Recovered an expired automatic-rendering claim.",
+        f"aam_drama_episodes?production_status=eq.assembling&updated_at=lt.{quote(stale_before, safe='')}",
+        {"production_status": "rendering", "last_error": "Recovered an expired automatic-assembly claim.",
          "updated_at": datetime.now(timezone.utc).isoformat()},
     )
 
@@ -142,13 +142,13 @@ def run(max_episodes: int = 1, episode_id: str | None = None) -> int:
         candidates = fetch_rows(
             url, key,
             f"aam_drama_episodes?select=id,episode_number,title,status,production_status"
-            f"&id=eq.{quote(episode_id)}&status=eq.draft&production_status=eq.queued&limit=1",
+            f"&id=eq.{quote(episode_id)}&status=eq.draft&production_status=eq.rendering&limit=1",
         )
     else:
         candidates = fetch_rows(
             url, key,
             "aam_drama_episodes?select=id,episode_number,title,status,production_status"
-            "&status=eq.draft&production_status=eq.queued&order=created_at.asc&limit=50",
+            "&status=eq.draft&production_status=eq.rendering&order=created_at.asc&limit=50",
         )
     completed = 0
     for episode in candidates:
