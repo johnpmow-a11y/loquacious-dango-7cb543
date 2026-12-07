@@ -44,7 +44,7 @@ def fetch_json(url: str, key: str, path: str) -> list[dict]:
     return data
 
 
-def validate_episode(episode: dict) -> tuple[int, str, str]:
+def validate_episode(episode: dict, url: str, key: str) -> tuple[int, str, str, str]:
     number = episode.get("episode_number")
     title = str(episode.get("title") or "").strip()
     release_at = episode.get("release_at")
@@ -58,8 +58,7 @@ def validate_episode(episode: dict) -> tuple[int, str, str]:
         release_date = datetime.fromisoformat(release_at.replace("Z", "+00:00")).date().isoformat()
     except ValueError as exc:
         raise RuntimeError("Episode release_at is not a valid timestamp.") from exc
-    return number, title, release_date
-
+    project_id = episode.get("movie_project_id")\n    series_title = "The Last Bus Home"\n    if project_id:\n        projects = fetch_json(\n            url, key,\n            f"aam_movie_studio_projects?select=id,title&id=eq.{quote(str(project_id))}&limit=1",\n        )\n        if not projects or not str(projects[0].get("title") or "").strip():\n            raise RuntimeError("The linked Movie Studio project title could not be found.")\n        series_title = str(projects[0]["title"]).strip()\n    return number, title, release_date, series_title\n
 
 def validate_jobs(jobs: list[dict]) -> list[dict]:
     if not jobs:
@@ -109,11 +108,11 @@ def collect(episode_id: str, output_dir: Path) -> Path:
     url, key = config()
     episodes = fetch_json(
         url, key,
-        f"aam_drama_episodes?select=id,episode_number,title,release_at&id=eq.{episode_id}&limit=1",
+        f"aam_drama_episodes?select=id,episode_number,title,release_at,movie_project_id&id=eq.{episode_id}&limit=1",
     )
     if not episodes:
         raise RuntimeError("Episode record was not found.")
-    number, title, release_date = validate_episode(episodes[0])
+    number, title, release_date, series_title = validate_episode(episodes[0], url, key)
     jobs = fetch_json(
         url, key,
         f"aam_drama_generation_jobs?select=scene_number,status,output_media_path,output_duration_seconds"
@@ -147,7 +146,7 @@ def collect(episode_id: str, output_dir: Path) -> Path:
                 "duration_seconds": float(job["output_duration_seconds"]),
             })
         manifest = {
-            "series": "The Last Bus Home",
+            "series": series_title,
             "episode_number": number,
             "title": title,
             "release_date": release_date,
