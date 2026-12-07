@@ -41,14 +41,27 @@ class R2StorageTests(unittest.TestCase):
     def test_selected_r2_rejects_insecure_endpoint(self):
         values = {
             "DRAMA_STORAGE_PROVIDER": "r2",
-            "R2_ACCOUNT_ID": "account",
+            "R2_ACCOUNT_ID": "1234567890abcdef1234567890abcdef",
             "R2_BUCKET_NAME": "private-bucket",
             "R2_ACCESS_KEY_ID": "access",
             "R2_SECRET_ACCESS_KEY": "secret",
-            "R2_ENDPOINT": "http://account.r2.cloudflarestorage.com",
+            "R2_ENDPOINT": "http://1234567890abcdef1234567890abcdef.r2.cloudflarestorage.com",
         }
         with patch.dict(os.environ, values, clear=True):
             with self.assertRaisesRegex(RuntimeError, "HTTPS"):
+                r2_storage.enabled()
+
+    def test_selected_r2_rejects_secure_but_untrusted_endpoint(self):
+        values = {
+            "DRAMA_STORAGE_PROVIDER": "r2",
+            "R2_ACCOUNT_ID": "1234567890abcdef1234567890abcdef",
+            "R2_BUCKET_NAME": "private-bucket",
+            "R2_ACCESS_KEY_ID": "access",
+            "R2_SECRET_ACCESS_KEY": "secret",
+            "R2_ENDPOINT": "https://attacker.example",
+        }
+        with patch.dict(os.environ, values, clear=True):
+            with self.assertRaisesRegex(RuntimeError, "configured Cloudflare R2 account"):
                 r2_storage.enabled()
 
     def test_selected_r2_accepts_complete_secure_configuration(self):
@@ -58,7 +71,7 @@ class R2StorageTests(unittest.TestCase):
             "R2_BUCKET_NAME": "private-bucket",
             "R2_ACCESS_KEY_ID": "access",
             "R2_SECRET_ACCESS_KEY": "secret",
-            "R2_ENDPOINT": "https://account.r2.cloudflarestorage.com",
+            "R2_ENDPOINT": "https://1234567890abcdef1234567890abcdef.r2.cloudflarestorage.com",
         }
         with patch.dict(os.environ, values, clear=True):
             self.assertTrue(r2_storage.enabled())
