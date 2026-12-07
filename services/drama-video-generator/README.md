@@ -501,3 +501,7 @@ No R2 connection is active until the private S3 credentials are supplied.
 ### R2 playback in the social feed
 
 The Netlify `social-feed` function now recognizes `r2://<bucket>/<object-key>` media references and creates a short-lived private R2 playback URL. The Episode Library uses the same R2 signer for its preview URLs. Existing relative `aam-social-media` Supabase paths continue to use Supabase signed URLs. This keeps old posts playable while allowing approved R2-backed episodes to be published to the social feed. R2 credentials remain server-side; the feed returns only temporary signed URLs.
+
+### Admin storage controls
+
+The Admin Drama Studio includes a private R2 usage panel. It reports total object count and total bytes under the `admin/` prefix, while displaying up to 250 object entries for inspection. The deletion picker is limited to generated episode media under `admin/episodes/` and `admin/drama-generated/`. The server requires an administrator session, verifies the object belongs to the configured bucket, and refuses deletion while an episode or social post still references the exact `r2://` path. No automatic cleanup or migration is performed. Supabase staging uploads remain unchanged.
