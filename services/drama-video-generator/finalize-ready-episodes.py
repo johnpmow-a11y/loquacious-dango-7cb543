@@ -151,6 +151,7 @@ def run(max_episodes: int = 1, episode_id: str | None = None) -> int:
             "&status=eq.draft&production_status=eq.rendering&order=created_at.asc&limit=50",
         )
     completed = 0
+    attempted = 0
     for episode in candidates:
         episode_id = str(episode.get("id") or "")
         jobs = fetch_rows(
@@ -160,11 +161,12 @@ def run(max_episodes: int = 1, episode_id: str | None = None) -> int:
         )
         if not ready_scene_batch(jobs):
             continue
+        attempted += 1
         if finalize_one(url, key, episode, work_root):
             completed += 1
-        if completed >= max_episodes:
+        if attempted >= max_episodes:
             break
-    if completed == 0:
+    if attempted == 0:
         print("NO_COMPLETE_EPISODE_READY_FOR_ASSEMBLY")
     return completed
 
