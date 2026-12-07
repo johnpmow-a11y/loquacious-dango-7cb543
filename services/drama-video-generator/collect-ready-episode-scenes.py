@@ -44,7 +44,7 @@ def fetch_json(url: str, key: str, path: str) -> list[dict]:
     return data
 
 
-def validate_episode(episode: dict, url: str, key: str) -> tuple[int, str, str, str]:
+def validate_episode(episode: dict, url: str = "", key: str = "") -> tuple[int, str, str, str]:
     number = episode.get("episode_number")
     title = str(episode.get("title") or "").strip()
     release_at = episode.get("release_at")
