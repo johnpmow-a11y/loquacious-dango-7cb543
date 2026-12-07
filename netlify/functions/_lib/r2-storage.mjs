@@ -6,7 +6,9 @@ const bucket = String(process.env.R2_BUCKET_NAME || '').trim();
 const accessKeyId = String(process.env.R2_ACCESS_KEY_ID || '').trim();
 const secretAccessKey = String(process.env.R2_SECRET_ACCESS_KEY || '').trim();
 const endpoint = String(process.env.R2_ENDPOINT || (account ? `https://${account}.r2.cloudflarestorage.com` : '')).replace(/\/$/, '');
-const configured = Boolean(account && bucket && accessKeyId && secretAccessKey && endpoint);
+let endpointIsSecure = false;
+try { endpointIsSecure = new URL(endpoint).protocol === 'https:'; } catch {}
+const configured = Boolean(account && bucket && accessKeyId && secretAccessKey && endpointIsSecure);
 
 let client;
 function s3() {
