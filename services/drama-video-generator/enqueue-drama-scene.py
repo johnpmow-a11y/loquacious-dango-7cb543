@@ -20,7 +20,7 @@ VOICE_RE = re.compile(r"^[ab][fm]_[a-z]+$")
 VIDEO_SAVERS = {"SaveVideo", "VHS_VideoCombine", "LTXVSaveVideo"}
 DEFAULT_NEGATIVE_PROMPT = (
     "cartoon, anime, illustration, 2D animation, 3D animation, CGI, plastic skin, "
-    "doll, toy, chibi, childlike proportions, distorted face, duplicate people, "
+    "doll, toy, chibi, exaggerated chibi proportions, distorted face, duplicate people, "
     "extra limbs, malformed hands, face morphing, flicker, text, watermark, low resolution"
 )
 
