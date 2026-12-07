@@ -761,8 +761,22 @@ async function adminDramaListSceneJobs(){
   const data=await response.json().catch(()=>({}));
   if(!response.ok)throw new Error(data.error||'Could not load scene jobs.');
   const rows=data.jobs||[];
-  box.innerHTML=rows.map(j=>'<article class="history-item"><strong>'+esc(j.scene_label||('Scene '+j.scene_number))+'</strong> · '+esc(j.status)+'<p class="muted">Target '+esc(j.expected_duration_seconds||'—')+'s · Output '+esc(j.output_duration_seconds||'—')+'s · Lip sync '+esc(j.lip_sync_status||'pending')+(j.last_error?'<br>'+esc(j.last_error):'')+'</p></article>').join('')||'<p class="muted">No scenes have been queued for this episode.</p>';
+  box.innerHTML=rows.map(j=>'<article class="history-item"><strong>'+esc(j.scene_label||('Scene '+j.scene_number))+'</strong> · '+esc(j.status)+'<p class="muted">Target '+esc(j.expected_duration_seconds||'—')+'s · Output '+esc(j.output_duration_seconds||'—')+'s · Lip sync '+esc(j.lip_sync_status||'pending')+(j.last_error?'<br>'+esc(j.last_error):'')+'</p>'+(j.status==='failed'&&Number(j.attempt_count)<Number(j.max_attempts)?'<button class="btn secondary" onclick="adminDramaRetryScene(\''+esc(j.id)+'\')">Retry Scene</button>':'')+'</article>').join('')||'<p class="muted">No scenes have been queued for this episode.</p>';
  }catch(e){box.textContent=e.message||'Could not load scene jobs.';}
+}
+async function adminDramaRetryScene(jobId){
+ if(!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(String(jobId||'')))return toast('Choose a valid failed scene.');
+ if(!confirm('Retry this failed scene? It will return to the private queue and may use GPU compute if the worker is online.'))return;
+ const box=document.getElementById('dramaSceneStatus');if(box)box.textContent='Re-queueing failed scene…';
+ try{
+  const token=sessionStorage.getItem('btAdminToken');
+  const response=await fetch('/.netlify/functions/drama-generation-jobs',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'retry',token,job_id:jobId})});
+  const data=await response.json().catch(()=>({}));
+  if(!response.ok)throw new Error(data.error||'Could not retry this scene.');
+  if(box)box.textContent='Scene returned to the queue. Worker wake '+(data.worker_wake_confirmed?'confirmed':'not confirmed')+'. Check engine status before assuming rendering has started.';
+  toast('Failed scene returned to the queue.');
+  await adminDramaListSceneJobs();await adminDramaEngineStatus();
+ }catch(error){if(box)box.textContent=error.message||'Could not retry scene.';toast(error.message||'Could not retry scene.');}
 }
 async function adminDramaQueueScene(){
  const status=document.getElementById('dramaSceneStatus'),episodeId=document.getElementById('dramaGenEpisode')?.value,sceneNumber=Number(document.getElementById('dramaGenSceneNumber')?.value),prompt=document.getElementById('dramaGenPrompt')?.value?.trim()||'',negative=document.getElementById('dramaGenNegative')?.value||'',duration=Number(document.getElementById('dramaGenDuration')?.value);
