@@ -102,6 +102,29 @@ def require_live_lease(lost: Event) -> None:
         raise RuntimeError("The scene job lease could not be renewed; refusing to upload or mark this scene ready.")
 
 
+def finalize_completed_episodes() -> None:
+    """Run the automatic collector/assembler/registrar while worker heartbeats continue."""
+    script = Path(__file__).with_name("finalize-ready-episodes.py")
+    try:
+        result = subprocess.run(
+            [sys.executable, str(script), "--max-episodes", "1"],
+            cwd=str(script.parent),
+            capture_output=True,
+            text=True,
+            timeout=7200,
+        )
+        if result.stdout.strip():
+            print(result.stdout.strip())
+        if result.stderr.strip():
+            print(result.stderr.strip()[-2500:])
+        if result.returncode:
+            print(f"Automatic episode finalizer exited with code {result.returncode}.")
+    except subprocess.TimeoutExpired:
+        print("Automatic episode finalizer exceeded its two-hour safety limit; the episode claim will be recovered after expiry.")
+    except Exception as exc:
+        print(f"Automatic episode finalizer could not run: {exc}")
+
+
 def validate_api_workflow(workflow: dict) -> None:
     """Accept only a self-hosted ComfyUI API graph."""
     if not isinstance(workflow, dict) or not workflow:
@@ -515,6 +538,7 @@ def main() -> None:
         if args.stop_after_seconds else None
     )
     claimed_count = 0
+    last_finalize_check = 0.0
 
     WORKER_HEARTBEAT.unlink(missing_ok=True)
     stop_heartbeat = Event()
@@ -582,11 +606,18 @@ def main() -> None:
                     print(f"Session time limit reached: {claimed_count} jobs claimed.")
                     break
 
+                now_monotonic = time.monotonic()
+                if now_monotonic - last_finalize_check >= 120:
+                    finalize_completed_episodes()
+                    last_finalize_check = time.monotonic()
+
                 job = claim_job()
                 if job:
                     claimed_count += 1
                     print(f"Claimed episode={job['episode_id']} scene={job['scene_number']} attempt={job['attempt_count']}")
                     process(job)
+                    finalize_completed_episodes()
+                    last_finalize_check = time.monotonic()
                 else:
                     sleep_for = float(POLL_SECONDS)
                     if deadline is not None:
