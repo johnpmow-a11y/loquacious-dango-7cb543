@@ -29,6 +29,40 @@ class FakeClient:
 
 
 class R2StorageTests(unittest.TestCase):
+    def test_supabase_remains_default_provider(self):
+        with patch.dict(os.environ, {}, clear=True):
+            self.assertFalse(r2_storage.enabled())
+
+    def test_selected_r2_requires_complete_credentials(self):
+        with patch.dict(os.environ, {"DRAMA_STORAGE_PROVIDER": "r2"}, clear=True):
+            with self.assertRaisesRegex(RuntimeError, "credentials are incomplete"):
+                r2_storage.enabled()
+
+    def test_selected_r2_rejects_insecure_endpoint(self):
+        values = {
+            "DRAMA_STORAGE_PROVIDER": "r2",
+            "R2_ACCOUNT_ID": "account",
+            "R2_BUCKET_NAME": "private-bucket",
+            "R2_ACCESS_KEY_ID": "access",
+            "R2_SECRET_ACCESS_KEY": "secret",
+            "R2_ENDPOINT": "http://account.r2.cloudflarestorage.com",
+        }
+        with patch.dict(os.environ, values, clear=True):
+            with self.assertRaisesRegex(RuntimeError, "HTTPS"):
+                r2_storage.enabled()
+
+    def test_selected_r2_accepts_complete_secure_configuration(self):
+        values = {
+            "DRAMA_STORAGE_PROVIDER": "r2",
+            "R2_ACCOUNT_ID": "account",
+            "R2_BUCKET_NAME": "private-bucket",
+            "R2_ACCESS_KEY_ID": "access",
+            "R2_SECRET_ACCESS_KEY": "secret",
+            "R2_ENDPOINT": "https://account.r2.cloudflarestorage.com",
+        }
+        with patch.dict(os.environ, values, clear=True):
+            self.assertTrue(r2_storage.enabled())
+
     def test_parse_ref_requires_configured_bucket_and_valid_key(self):
         with patch.dict(os.environ, {"R2_BUCKET_NAME": "private-bucket"}):
             self.assertEqual(
