@@ -469,3 +469,31 @@ The repository includes [`kaggle-drama-gpu-runner.ipynb`](./kaggle-drama-gpu-run
 A second notebook, [`colab-drama-gpu-runner.ipynb`](./colab-drama-gpu-runner.ipynb), runs the same isolated audiovisual smoke test on Google Colab. It does not connect to Supabase or claim queue jobs. Colab's free GPU access is dynamic and not guaranteed; download its temporary MP4 before the runtime ends.
 
 This notebook is not an active GPU session: Kaggle must allocate the accelerator when the notebook is run, and Kaggle controls availability and quota. The smoke-test clip is not a story episode. The first full story scene still needs an approved episode scene payload, and the queue worker must only be enabled after the notebook's render and audio setup cells complete successfully.
+
+## Cloudflare R2 storage (optional, server-side)
+
+The worker can now write newly generated scene files to the existing Cloudflare
+R2 account when `DRAMA_STORAGE_PROVIDER=r2` and the R2 S3 credentials are
+configured. It stores an explicit `r2://<bucket>/<object-key>` reference in the
+scene job record. The scene collector understands both R2 references and the
+legacy relative Supabase Storage paths, so older jobs remain readable. The
+assembled-episode registration script can also upload the completed MP4 to R2.
+
+Configure these variables only in the private runtime environment of the GPU
+worker: `DRAMA_STORAGE_PROVIDER=r2`, `R2_ACCOUNT_ID` (or
+`CLOUDFLARE_ACCOUNT_ID`), `R2_BUCKET_NAME`, `R2_ACCESS_KEY_ID`, and
+`R2_SECRET_ACCESS_KEY`. `R2_ENDPOINT` is optional and defaults to the account's
+S3 endpoint. The Cloudflare account API token is not an S3 credential and is not
+used for object uploads. Install dependencies from `requirements.txt`.
+
+The converter can likewise write its completed MP4 to R2 when the same provider
+and credentials are configured in its private host environment. Netlify's
+Episode Library can generate short-lived signed R2 playback URLs when the R2
+settings are configured in Netlify Functions. Supabase remains the default
+storage provider; existing Supabase objects are not migrated or deleted.
+
+Important remaining integration boundary: episode staging uploads still use
+Supabase Storage, and publishing an R2-backed episode into the general social
+feed requires the feed's media resolver to understand `r2://` references. Do not
+publish R2-backed episodes to the feed until that resolver is updated and tested.
+No R2 connection is active until the private S3 credentials are supplied.
