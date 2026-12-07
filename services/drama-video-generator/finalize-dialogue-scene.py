@@ -57,7 +57,8 @@ def main() -> None:
 
     dialogue_wav = tts.generate(args.dialogue_json, args.output_dir, args.pause_ms)
     output = args.output_dir / f"{scene_id}-final.mp4"
-    mixer.mix(args.video, dialogue_wav, output, args.layers)
+    subtitle_file = args.output_dir / f"{scene_id}.srt"
+    mixer.mix(args.video, dialogue_wav, output, args.layers, subtitle_file if subtitle_file.is_file() else None)
     print(json.dumps({
         "status": "scene_audio_video_validated",
         "scene_id": scene_id,
