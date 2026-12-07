@@ -12,6 +12,22 @@ assert SPEC and SPEC.loader
 SPEC.loader.exec_module(MODULE)
 
 
+class SubtitlePreservationTests(unittest.TestCase):
+    def test_detects_subtitle_streams(self):
+        completed = type("Completed", (), {"returncode": 0, "stdout": '{"streams":[{"index":2},{"index":3}]}', "stderr": ""})()
+        with patch.object(MODULE.subprocess, "run", return_value=completed):
+            self.assertEqual(MODULE.subtitle_stream_count(Path("captioned.mp4")), 2)
+
+    def test_rejects_lost_subtitles_during_assembly(self):
+        with patch.object(MODULE, "subtitle_stream_count", side_effect=[1, 0]):
+            with self.assertRaisesRegex(RuntimeError, "subtitle track was lost"):
+                MODULE.require_subtitle_preservation(Path("source.mp4"), Path("normalized.mp4"))
+
+    def test_allows_sources_without_subtitles(self):
+        with patch.object(MODULE, "subtitle_stream_count", return_value=0):
+            MODULE.require_subtitle_preservation(Path("source.mp4"), Path("normalized.mp4"))
+
+
 class EpisodeManifestTests(unittest.TestCase):
     def test_final_runtime_encode_respects_100_mib_storage_budget(self):
         source = MODULE_PATH.read_text(encoding="utf-8")
