@@ -85,6 +85,32 @@ class FinalSceneSubtitlePreservationTests(unittest.TestCase):
             self.assertIn("mov_text", command)
 
 
+class SubtitleStreamValidationTests(unittest.TestCase):
+    def test_rejects_final_scene_when_required_subtitle_stream_is_missing(self):
+        import json
+        from types import SimpleNamespace
+        payload = {"format": {"duration": "5.4"}, "streams": [
+            {"codec_type": "video", "codec_name": "h264", "width": 480, "height": 832},
+            {"codec_type": "audio", "codec_name": "aac"},
+        ]}
+        with patch.object(worker.subprocess, "run", return_value=SimpleNamespace(stdout=json.dumps(payload))):
+            with self.assertRaisesRegex(RuntimeError, "lost its required subtitle track"):
+                worker.validate_media(Path("scene.mp4"), require_subtitles=True)
+
+    def test_accepts_final_scene_with_required_subtitle_stream(self):
+        import json
+        from types import SimpleNamespace
+        payload = {"format": {"duration": "5.4"}, "streams": [
+            {"codec_type": "video", "codec_name": "h264", "width": 480, "height": 832},
+            {"codec_type": "audio", "codec_name": "aac"},
+            {"codec_type": "subtitle", "codec_name": "mov_text"},
+        ]}
+        with patch.object(worker.subprocess, "run", return_value=SimpleNamespace(stdout=json.dumps(payload))):
+            duration, codec = worker.validate_media(Path("scene.mp4"), require_subtitles=True)
+        self.assertEqual(duration, 5.4)
+        self.assertEqual(codec, "aac")
+
+
 class ExpectedShotDurationTests(unittest.TestCase):
     def test_accepts_duration_inside_tolerance(self):
         worker.validate_expected_duration(7.6, 7.0)
