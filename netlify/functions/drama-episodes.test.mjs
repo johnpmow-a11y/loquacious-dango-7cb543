@@ -37,6 +37,46 @@ async function withMockFetch(latestNumber, callback) {
   }
 }
 
+
+test('administrator can create a separate movie project', async () => {
+  const originalFetch = globalThis.fetch;
+  const originalUrl = process.env.SUPABASE_URL;
+  const originalKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
+  process.env.SUPABASE_URL = 'https://example.supabase.co';
+  process.env.SUPABASE_SERVICE_ROLE_KEY = 'test-service-role-key';
+  let inserted = null;
+  globalThis.fetch = async (url, options = {}) => {
+    const target = String(url);
+    if (target.includes('/rest/v1/admin_sessions')) {
+      return new Response(JSON.stringify([{ token: TOKEN }]), { status: 200 });
+    }
+    if (target.endsWith('/rest/v1/aam_movie_studio_projects') && options.method === 'POST') {
+      inserted = JSON.parse(options.body)[0];
+      return new Response(JSON.stringify([{ id: 'project-new', ...inserted }]), { status: 201 });
+    }
+    throw new Error('Unexpected fetch: ' + target);
+  };
+  try {
+    const response = await handler({
+      httpMethod: 'POST',
+      body: JSON.stringify({
+        token: TOKEN, action: 'project_create',
+        title: 'Seoul Nights', genre: 'Romance', logline: 'Two people meet in Seoul.'
+      })
+    });
+    const result = JSON.parse(response.body);
+    assert.equal(response.statusCode, 200);
+    assert.equal(result.project.title, 'Seoul Nights');
+    assert.equal(inserted.genre, 'Romance');
+  } finally {
+    globalThis.fetch = originalFetch;
+    if (originalUrl === undefined) delete process.env.SUPABASE_URL;
+    else process.env.SUPABASE_URL = originalUrl;
+    if (originalKey === undefined) delete process.env.SUPABASE_SERVICE_ROLE_KEY;
+    else process.env.SUPABASE_SERVICE_ROLE_KEY = originalKey;
+  }
+});
+
 test('episode creation refuses skipped numbers', async () => {
   await withMockFetch(2, async inserted => {
     const response = await handler({
