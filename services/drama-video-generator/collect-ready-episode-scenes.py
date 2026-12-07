@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Collect a complete, ready episode from private Supabase storage for assembly.
+"""Collect a complete, ready episode from private Supabase or R2 storage for assembly.
 
 This is a read-only collector: it never changes job/episode statuses and never
 publishes. It refuses partial, failed, duplicate, or non-contiguous scene sets.
