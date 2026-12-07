@@ -62,6 +62,7 @@ jobs:
           node --check netlify/functions/drama-episodes.mjs
           node --check netlify/functions/social-feed.mjs
           node --check netlify/functions/_lib/r2-storage.mjs
+          node --test netlify/functions/_lib/r2-storage.test.mjs
       - name: Check background conversion syntax
         run: node --check netlify/functions/drama-episodes-background.mjs
       - name: Test sequential episode numbering and lifecycle initialization
