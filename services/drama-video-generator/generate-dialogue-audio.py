@@ -23,7 +23,8 @@ from pathlib import Path
 from typing import Any
 
 SAMPLE_RATE = 24000
-VOICE_PATTERN = re.compile(r"^[ab][fm]_[a-z]+$")
+# Kokoro preset families: American/British English, Spanish, French, Hindi, Italian, Japanese, Brazilian Portuguese, Mandarin Chinese.
+VOICE_PATTERN = re.compile(r"^[abefhijpz][fm]_[a-z]+$")
 # Stable preset casting for recurring characters. These are preset voices, not clones.
 DEFAULT_VOICES = {
     "stanley": "am_michael",
