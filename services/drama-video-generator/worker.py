@@ -17,6 +17,7 @@ import socket
 import time
 import uuid
 import shutil
+import subprocess
 import sys
 from threading import Event, Thread
 from pathlib import Path
