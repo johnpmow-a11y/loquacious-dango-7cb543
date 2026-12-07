@@ -7,13 +7,24 @@ import os
 from urllib.parse import urlparse
 
 def enabled() -> bool:
-    return (
-        os.environ.get("DRAMA_STORAGE_PROVIDER", "supabase").lower() == "r2"
-        and bool(os.environ.get("R2_ACCOUNT_ID") or os.environ.get("CLOUDFLARE_ACCOUNT_ID"))
-        and bool(os.environ.get("R2_BUCKET_NAME"))
-        and bool(os.environ.get("R2_ACCESS_KEY_ID"))
-        and bool(os.environ.get("R2_SECRET_ACCESS_KEY"))
+    provider = os.environ.get("DRAMA_STORAGE_PROVIDER", "supabase").strip().lower()
+    if provider != "r2":
+        return False
+
+    account = os.environ.get("R2_ACCOUNT_ID") or os.environ.get("CLOUDFLARE_ACCOUNT_ID")
+    bucket_name = os.environ.get("R2_BUCKET_NAME")
+    access_key = os.environ.get("R2_ACCESS_KEY_ID")
+    secret_key = os.environ.get("R2_SECRET_ACCESS_KEY")
+    endpoint = os.environ.get(
+        "R2_ENDPOINT",
+        f"https://{account}.r2.cloudflarestorage.com" if account else "",
     )
+    parsed = urlparse(endpoint)
+    if not all((account, bucket_name, access_key, secret_key)):
+        raise RuntimeError("DRAMA_STORAGE_PROVIDER=r2, but required server-side R2 credentials are incomplete.")
+    if parsed.scheme != "https" or not parsed.netloc:
+        raise RuntimeError("R2_ENDPOINT must be a valid HTTPS endpoint.")
+    return True
 
 def _client():
     if not enabled():
