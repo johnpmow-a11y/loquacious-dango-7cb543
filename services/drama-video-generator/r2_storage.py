@@ -22,8 +22,11 @@ def enabled() -> bool:
     parsed = urlparse(endpoint)
     if not all((account, bucket_name, access_key, secret_key)):
         raise RuntimeError("DRAMA_STORAGE_PROVIDER=r2, but required server-side R2 credentials are incomplete.")
-    if parsed.scheme != "https" or not parsed.netloc:
-        raise RuntimeError("R2_ENDPOINT must be a valid HTTPS endpoint.")
+    expected_host = f"{account}.r2.cloudflarestorage.com"
+    if (not __import__("re").fullmatch(r"[a-fA-F0-9]{32}", account) or parsed.scheme != "https"
+            or parsed.hostname != expected_host or parsed.username or parsed.password
+            or parsed.path not in ("", "/") or parsed.query or parsed.fragment):
+        raise RuntimeError("R2_ENDPOINT must be the HTTPS endpoint for the configured Cloudflare R2 account.")
     return True
 
 def _client():
@@ -33,8 +36,10 @@ def _client():
     account = os.environ.get("R2_ACCOUNT_ID") or os.environ["CLOUDFLARE_ACCOUNT_ID"]
     endpoint = os.environ.get("R2_ENDPOINT", f"https://{account}.r2.cloudflarestorage.com")
     parsed = urlparse(endpoint)
-    if parsed.scheme != "https" or not parsed.netloc:
-        raise RuntimeError("R2_ENDPOINT must be a valid HTTPS endpoint.")
+    if (parsed.scheme != "https" or parsed.hostname != f"{account}.r2.cloudflarestorage.com"
+            or parsed.username or parsed.password or parsed.path not in ("", "/")
+            or parsed.query or parsed.fragment):
+        raise RuntimeError("R2_ENDPOINT must be the HTTPS endpoint for the configured Cloudflare R2 account.")
     return boto3.client(
         "s3", endpoint_url=endpoint, region_name="auto",
         aws_access_key_id=os.environ["R2_ACCESS_KEY_ID"],
