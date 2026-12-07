@@ -148,7 +148,7 @@ Optional:
 - DRAMA_MUSETALK_ROOT, DRAMA_MUSETALK_UNET_MODEL, DRAMA_MUSETALK_UNET_CONFIG: set all three to enable the worker's local MuseTalk lip-sync stage. If any is absent, the scene remains explicitly logged as `LIP_SYNC_STATUS=not_configured`; it is not represented as lip-synced. Apply `202612060006_drama_scene_lipsync_status.sql` so the worker can persist `applied` or `not_configured` on the job row.
 - DRAMA_MUSETALK_PYTHON: optional Python executable for the separate MuseTalk environment; defaults to the worker Python.
 - DRAMA_MUSETALK_TIMEOUT_SECONDS: MuseTalk inference timeout, defaults to 3600 seconds.
-- DRAMA_MIN_VRAM_MIB: override the default 32 GiB VRAM preflight threshold only when deliberately testing a smaller compatible model.
+- DRAMA_MIN_VRAM_MIB: defaults to 12288 MiB (12 GiB) for the Wan 2.1 1.3B starter preflight. Override only when deliberately testing a smaller compatible model.
 - DRAMA_MIN_FREE_GIB: override the default 100 GiB scratch-disk threshold when deliberately testing a smaller workflow.
 
 ## Workflow contract
@@ -165,13 +165,13 @@ Each job must contain a ComfyUI API-format workflow object (node IDs mapped to c
 
 ## GPU host preflight
 
-Run `bash services/drama-video-generator/host-preflight.sh` on the machine that will host ComfyUI. By default it checks for at least 8 GiB of NVIDIA VRAM for the Wan 2.1 1.3B starter model, 100 GiB of free scratch disk, FFmpeg tools, and a reachable ComfyUI API. The thresholds can be overridden only for a deliberately selected smaller model. Passing preflight does not prove model/workflow compatibility; a real test render is still required. Do not queue production scenes until that test render has video and audio and passes full decoding.
+Run `bash services/drama-video-generator/host-preflight.sh` on the machine that will host ComfyUI. By default it checks for at least 12 GiB of NVIDIA VRAM for the Wan 2.1 1.3B starter model, 100 GiB of free scratch disk, FFmpeg tools, and a reachable ComfyUI API. The thresholds can be overridden only for a deliberately selected smaller model. Passing preflight does not prove model/workflow compatibility; a real test render is still required. Do not queue production scenes until that test render has video and audio and passes full decoding.
 
 ## Install on an owner-controlled Ubuntu/NVIDIA machine
 
 Run `bash services/drama-video-generator/install-self-hosted.sh` from this repository checkout. The script checks for NVIDIA GPU memory and free disk, installs the official ComfyUI source plus the worker's Python dependencies, and can start both services locally. ComfyUI binds to loopback only; it is not exposed to the public internet.
 
-The script deliberately does not download model weights or accept third-party API credentials. Add compatible model weights and custom nodes under the local ComfyUI installation, and prepare a ComfyUI API workflow with the prompt placeholders described above. A model-specific workflow test is required before real scenes can be generated.
+The installer downloads the public Wan 2.1 1.3B starter model files and installs the worker dependencies. It does not accept third-party API credentials or automatically install optional custom nodes. The bundled `wan21-t2v-1.3b-api.json` workflow still requires an actual ComfyUI test render on the target GPU before real scenes can be generated.
 
 If the Supabase environment variables are absent, the script installs the software and exits without starting the queue worker. Keep the Supabase service-role key private; never commit it to GitHub or paste it into public chat.
 
