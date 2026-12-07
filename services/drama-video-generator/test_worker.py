@@ -62,6 +62,52 @@ class MuseTalkWorkerIntegrationTests(unittest.TestCase):
             self.assertEqual(result, source)
             self.assertEqual(status, "not_configured")
 
+class AudioLayerWorkerManifestTests(unittest.TestCase):
+    def test_resolves_only_assets_inside_configured_root(self):
+        import json
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp) / "assets"
+            root.mkdir()
+            (root / "market.wav").write_bytes(b"audio")
+            work = Path(tmp) / "work"
+            work.mkdir()
+            job = {"audio_layers": [
+                {"asset": "market.wav", "kind": "ambience", "volume": 0.12, "loop": True}
+            ]}
+            with patch.dict(os.environ, {"DRAMA_AUDIO_ASSET_ROOT": str(root)}):
+                manifest = worker.build_audio_layers_manifest(job, work)
+            data = json.loads(manifest.read_text(encoding="utf-8"))
+            self.assertEqual(len(data["layers"]), 1)
+            self.assertEqual(data["layers"][0]["kind"], "ambience")
+            self.assertEqual(data["layers"][0]["file"], str((root / "market.wav").resolve()))
+
+    def test_rejects_path_traversal_outside_asset_root(self):
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp) / "assets"
+            root.mkdir()
+            work = Path(tmp) / "work"
+            work.mkdir()
+            outside = Path(tmp) / "private.wav"
+            outside.write_bytes(b"audio")
+            with patch.dict(os.environ, {"DRAMA_AUDIO_ASSET_ROOT": str(root)}):
+                with self.assertRaisesRegex(RuntimeError, "escapes the configured asset directory"):
+                    worker.build_audio_layers_manifest(
+                        {"audio_layers": [{"asset": "../private.wav", "kind": "music"}]}, work
+                    )
+
+    def test_requires_asset_root_when_layers_are_queued(self):
+        with TemporaryDirectory() as tmp, patch.dict(os.environ, {"DRAMA_AUDIO_ASSET_ROOT": ""}):
+            with self.assertRaisesRegex(RuntimeError, "DRAMA_AUDIO_ASSET_ROOT is not configured"):
+                worker.build_audio_layers_manifest(
+                    {"audio_layers": [{"asset": "music.wav", "kind": "music"}]}, Path(tmp)
+                )
+
+    def test_no_layers_keeps_existing_audio_flow(self):
+        with TemporaryDirectory() as tmp:
+            self.assertIsNone(worker.build_audio_layers_manifest({}, Path(tmp)))
+            self.assertIsNone(worker.build_audio_layers_manifest({"audio_layers": []}, Path(tmp)))
+
+
 class FinalSceneSubtitlePreservationTests(unittest.TestCase):
     def test_final_normalization_uses_generated_srt_after_lipsync(self):
         with TemporaryDirectory() as tmp:
