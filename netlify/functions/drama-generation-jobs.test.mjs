@@ -200,3 +200,104 @@ test('admin queues a scene with ordered dialogue and an approved target duration
     else process.env.DRAMA_VIDEO_CONVERTER_URL = originalConverterUrl;
   }
 });
+
+
+test('retry returns conflict when the failed scene was changed concurrently', async () => {
+  const originalFetch = globalThis.fetch;
+  const originalConverterUrl = process.env.DRAMA_VIDEO_CONVERTER_URL;
+  process.env.SUPABASE_URL = 'https://example.supabase.co';
+  process.env.SUPABASE_SERVICE_ROLE_KEY = 'test-service-role-key';
+  delete process.env.DRAMA_VIDEO_CONVERTER_URL;
+  const calls = [];
+  globalThis.fetch = async (url, options = {}) => {
+    const target = String(url);
+    calls.push({ target, method: options.method || 'GET' });
+    if (target.includes('/rest/v1/admin_sessions')) {
+      return new Response(JSON.stringify([{ token: '11111111-1111-4111-8111-111111111111' }]), { status: 200 });
+    }
+    if (target.includes('/rest/v1/aam_drama_generation_jobs?') && !options.method) {
+      return new Response(JSON.stringify([{
+        id: '33333333-3333-4333-8333-333333333333',
+        episode_id: '22222222-2222-4222-8222-222222222222',
+        status: 'failed',
+        attempt_count: 1,
+        max_attempts: 3
+      }]), { status: 200 });
+    }
+    if (target.includes('/rest/v1/aam_drama_episodes?')) {
+      return new Response(JSON.stringify([{ id: '22222222-2222-4222-8222-222222222222', status: 'draft' }]), { status: 200 });
+    }
+    if (target.includes('/rest/v1/aam_drama_generation_jobs?') && options.method === 'PATCH') {
+      return new Response(JSON.stringify([]), { status: 200 });
+    }
+    throw new Error('Unexpected fetch: ' + target);
+  };
+  try {
+    const response = await handler({
+      httpMethod: 'POST',
+      body: JSON.stringify({
+        token: '11111111-1111-4111-8111-111111111111',
+        action: 'retry',
+        job_id: '33333333-3333-4333-8333-333333333333'
+      })
+    });
+    assert.equal(response.statusCode, 409);
+    assert.match(JSON.parse(response.body).error, /changed before it could be retried/i);
+    assert.equal(calls.some(call => call.target.includes('/_healthz')), false);
+  } finally {
+    globalThis.fetch = originalFetch;
+    if (originalConverterUrl === undefined) delete process.env.DRAMA_VIDEO_CONVERTER_URL;
+    else process.env.DRAMA_VIDEO_CONVERTER_URL = originalConverterUrl;
+  }
+});
+
+test('retry queues a failed scene only after the conditional database update succeeds', async () => {
+  const originalFetch = globalThis.fetch;
+  const originalConverterUrl = process.env.DRAMA_VIDEO_CONVERTER_URL;
+  process.env.SUPABASE_URL = 'https://example.supabase.co';
+  process.env.SUPABASE_SERVICE_ROLE_KEY = 'test-service-role-key';
+  delete process.env.DRAMA_VIDEO_CONVERTER_URL;
+  let patched = null;
+  globalThis.fetch = async (url, options = {}) => {
+    const target = String(url);
+    if (target.includes('/rest/v1/admin_sessions')) {
+      return new Response(JSON.stringify([{ token: '11111111-1111-4111-8111-111111111111' }]), { status: 200 });
+    }
+    if (target.includes('/rest/v1/aam_drama_generation_jobs?') && !options.method) {
+      return new Response(JSON.stringify([{
+        id: '33333333-3333-4333-8333-333333333333',
+        episode_id: '22222222-2222-4222-8222-222222222222',
+        status: 'failed',
+        attempt_count: 1,
+        max_attempts: 3
+      }]), { status: 200 });
+    }
+    if (target.includes('/rest/v1/aam_drama_episodes?')) {
+      return new Response(JSON.stringify([{ id: '22222222-2222-4222-8222-222222222222', status: 'draft' }]), { status: 200 });
+    }
+    if (target.includes('/rest/v1/aam_drama_generation_jobs?') && options.method === 'PATCH') {
+      patched = JSON.parse(options.body);
+      return new Response(JSON.stringify([{ id: '33333333-3333-4333-8333-333333333333', status: 'queued', ...patched }]), { status: 200 });
+    }
+    throw new Error('Unexpected fetch: ' + target);
+  };
+  try {
+    const response = await handler({
+      httpMethod: 'POST',
+      body: JSON.stringify({
+        token: '11111111-1111-4111-8111-111111111111',
+        action: 'retry',
+        job_id: '33333333-3333-4333-8333-333333333333'
+      })
+    });
+    const result = JSON.parse(response.body);
+    assert.equal(response.statusCode, 200);
+    assert.equal(patched.status, 'queued');
+    assert.equal(result.job.status, 'queued');
+    assert.equal(result.worker_wake_requested, false);
+  } finally {
+    globalThis.fetch = originalFetch;
+    if (originalConverterUrl === undefined) delete process.env.DRAMA_VIDEO_CONVERTER_URL;
+    else process.env.DRAMA_VIDEO_CONVERTER_URL = originalConverterUrl;
+  }
+});
