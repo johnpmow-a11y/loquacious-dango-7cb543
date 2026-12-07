@@ -111,6 +111,22 @@ export async function handler(event) {
       return json(200, { ok: true, projects });
     }
 
+    if (action === 'project_update') {
+      const movieProjectId = String(body.movie_project_id || '');
+      const projectData = body.project_data;
+      if (!UUID.test(movieProjectId) || !projectData || typeof projectData !== 'object' || Array.isArray(projectData) ||
+          Buffer.byteLength(JSON.stringify(projectData), 'utf8') > 1_000_000) {
+        return json(400, { error: 'Provide a valid movie project and project data smaller than 1 MB.' });
+      }
+      const rows = await db(`aam_movie_studio_projects?id=eq.${movieProjectId}`, {
+        method: 'PATCH',
+        headers: { Prefer: 'return=representation' },
+        body: JSON.stringify({ project_data: projectData, updated_at: new Date().toISOString() })
+      });
+      if (!rows?.length) return json(404, { error: 'Movie project was not found.' });
+      return json(200, { ok: true, project: rows[0] });
+    }
+
     if (action === 'project_create') {
       const title = String(body.title || '').trim();
       const genre = String(body.genre || '').trim();
