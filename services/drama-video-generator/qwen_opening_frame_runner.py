@@ -105,6 +105,8 @@ def run(args: argparse.Namespace) -> dict[str, Any]:
         raise ValueError("Scene number must be between 1 and 111.")
     if not 1 <= len(args.characters) <= 3:
         raise ValueError("Qwen opening frames support one to three named characters.")
+    if isinstance(args.seed, bool) or not 0 <= args.seed <= 9007199254740991:
+        raise ValueError("The generation seed must be between zero and JavaScript's maximum safe integer.")
     if not args.prompt.strip() or len(args.prompt) > 8000 or len(args.negative_prompt) > 2000:
         raise ValueError("Scene prompt is required (maximum 8,000 characters); negative prompt maximum is 2,000.")
 
