@@ -127,11 +127,20 @@ export async function handler(event) {
     const normalizeCountry = value => String(value || "").normalize("NFKD")
       .replace(/[\\u0300-\\u036f]/g, "").toLocaleLowerCase("en-US")
       .replace(/[^a-z0-9]+/g, " ").trim();
-    const requestedCountryKey = normalizeCountry(requestedCountry);
-    const screenplayCountryKey = normalizeCountry(productionBible.setting_country);
-    if (!automaticCountryChoice && requestedCountryKey !== screenplayCountryKey
-        && !screenplayCountryKey.includes(requestedCountryKey)
-        && !requestedCountryKey.includes(screenplayCountryKey)) {
+    const countryAliases = {
+      us: "united states", usa: "united states", america: "united states",
+      "united states of america": "united states",
+      uk: "united kingdom", britain: "united kingdom", "great britain": "united kingdom",
+      uae: "united arab emirates", "south korea": "republic of korea",
+      "republic of korea": "republic of korea"
+    };
+    const canonicalCountry = value => {
+      const normalized = normalizeCountry(value);
+      return countryAliases[normalized] || normalized;
+    };
+    const requestedCountryKey = canonicalCountry(requestedCountry);
+    const screenplayCountryKey = canonicalCountry(productionBible.setting_country);
+    if (!automaticCountryChoice && requestedCountryKey !== screenplayCountryKey) {
       return json(502, { error: `Studio AI changed the selected production country from "${requestedCountry}" to "${String(productionBible.setting_country).slice(0, 120)}". Nothing was queued; retry with the selected country preserved.` });
     }
     const charactersForValidation = screenplay?.character_bible?.characters;
