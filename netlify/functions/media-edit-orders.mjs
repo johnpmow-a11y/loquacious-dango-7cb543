@@ -24,7 +24,8 @@ function decryptStudioSecret(row){
 async function verifyGenfloKeyForGeneration(key){
  try{
   const response=await fetch('https://api.genflo.io/api/saas?task_id=0',{headers:{'x-apikey':key},signal:AbortSignal.timeout(10000)});
-  return response.status===404||response.ok;
+  const payload=await response.json().catch(()=>({}));
+  return response.ok||(response.status===404&&payload.error?.code==='task_not_found');
  }catch{return false;}
 }
 async function genfloKey(){
