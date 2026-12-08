@@ -44,8 +44,11 @@ class WanWorkflowTimingTests(unittest.TestCase):
                 adjusted = worker.apply_scene_duration(source, requested)
                 latent = next(node for node in adjusted.values() if node.get("class_type") == latent_type)
                 create_video = next(node for node in adjusted.values() if node.get("class_type") == "CreateVideo")
-                actual = int(latent["inputs"]["length"]) / float(create_video["inputs"]["fps"])
+                frames = int(latent["inputs"]["length"])
+                actual = frames / float(create_video["inputs"]["fps"])
                 self.assertAlmostEqual(actual, requested, delta=1e-9, msg=f"{filename} target={requested}")
+                if filename == "wan22-ti2v-5b-i2v-api.json" and abs(requested - target) < 1e-9:
+                    self.assertEqual(frames, 121, "Keep the tested Wan 2.2 5B template length for the standard scene.")
 
 
 if __name__ == "__main__":
