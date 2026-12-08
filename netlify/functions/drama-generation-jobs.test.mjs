@@ -467,3 +467,115 @@ test('retry queues a failed scene only after the conditional database update suc
     else process.env.DRAMA_VIDEO_CONVERTER_URL = originalConverterUrl;
   }
 });
+
+
+test('admin can enqueue a scene with an approved group opening frame', async () => {
+  const originalFetch = globalThis.fetch;
+  process.env.SUPABASE_URL = 'https://example.supabase.co';
+  process.env.SUPABASE_SERVICE_ROLE_KEY = 'test-service-role-key';
+  delete process.env.DRAMA_VIDEO_CONVERTER_URL;
+  const episodeId = '22222222-2222-4222-8222-222222222222';
+  const projectId = '33333333-3333-4333-8333-333333333333';
+  const frameId = '44444444-4444-4444-8444-444444444444';
+  let inserted = null;
+  globalThis.fetch = async (url, options = {}) => {
+    const target = String(url);
+    if (target.includes('/rest/v1/admin_sessions')) {
+      return new Response(JSON.stringify([{ token: '11111111-1111-4111-8111-111111111111' }]), { status: 200 });
+    }
+    if (target.includes('/rest/v1/aam_drama_episodes?')) {
+      return new Response(JSON.stringify([{ id: episodeId, status: 'draft', movie_project_id: projectId }]), { status: 200 });
+    }
+    if (target.includes('/rest/v1/aam_drama_opening_frames?')) {
+      return new Response(JSON.stringify([{
+        id: frameId, movie_project_id: projectId, episode_id: episodeId,
+        scene_number: 3, status: 'approved',
+        reference_manifest: [{ character_name: 'Stanley' }, { character_name: 'Amara' }]
+      }]), { status: 200 });
+    }
+    if (target.includes('/rest/v1/aam_drama_generation_jobs') && options.method === 'POST') {
+      inserted = JSON.parse(options.body)[0];
+      return new Response(JSON.stringify([inserted]), { status: 201, headers: { 'content-type': 'application/json' } });
+    }
+    throw new Error('Unexpected fetch: ' + target);
+  };
+  try {
+    const response = await handler({
+      httpMethod: 'POST',
+      body: JSON.stringify({
+        token: '11111111-1111-4111-8111-111111111111',
+        action: 'enqueue', episode_id: episodeId, scene_number: 3,
+        prompt: 'Stanley and Amara meet beside the family house at dawn.',
+        negative_prompt: 'No frozen poses.',
+        expected_duration_seconds: 5,
+        dialogue: [{ speaker: 'Stanley', text: 'We should go now.' }],
+        workflow: {
+          '1': { class_type: 'CLIPTextEncode', inputs: { text: '{{DRAMA_PROMPT}}' } },
+          '2': { class_type: 'LoadImage', inputs: { image: '{{DRAMA_APPROVED_OPENING_FRAME}}' } },
+          '3': { class_type: 'SaveVideo', inputs: { filename_prefix: 'aam-drama/test' } },
+          __drama_approved_opening_frame: { frame_id: frameId, scene_characters: ['Stanley', 'Amara'] }
+        }
+      })
+    });
+    assert.equal(response.statusCode, 200);
+    assert.equal(inserted.workflow.__drama_approved_opening_frame.frame_id, frameId);
+    assert.deepEqual(inserted.workflow.__drama_approved_opening_frame.scene_characters, ['Stanley', 'Amara']);
+  } finally {
+    globalThis.fetch = originalFetch;
+    delete process.env.DRAMA_VIDEO_CONVERTER_URL;
+  }
+});
+
+test('admin cannot enqueue a group opening frame approved for another scene', async () => {
+  const originalFetch = globalThis.fetch;
+  process.env.SUPABASE_URL = 'https://example.supabase.co';
+  process.env.SUPABASE_SERVICE_ROLE_KEY = 'test-service-role-key';
+  const episodeId = '22222222-2222-4222-8222-222222222222';
+  const projectId = '33333333-3333-4333-8333-333333333333';
+  const frameId = '44444444-4444-4444-8444-444444444444';
+  let inserted = false;
+  globalThis.fetch = async (url, options = {}) => {
+    const target = String(url);
+    if (target.includes('/rest/v1/admin_sessions')) {
+      return new Response(JSON.stringify([{ token: '11111111-1111-4111-8111-111111111111' }]), { status: 200 });
+    }
+    if (target.includes('/rest/v1/aam_drama_episodes?')) {
+      return new Response(JSON.stringify([{ id: episodeId, status: 'draft', movie_project_id: projectId }]), { status: 200 });
+    }
+    if (target.includes('/rest/v1/aam_drama_opening_frames?')) {
+      return new Response(JSON.stringify([{
+        id: frameId, movie_project_id: projectId, episode_id: episodeId,
+        scene_number: 4, status: 'approved',
+        reference_manifest: [{ character_name: 'Stanley' }, { character_name: 'Amara' }]
+      }]), { status: 200 });
+    }
+    if (target.includes('/rest/v1/aam_drama_generation_jobs') && options.method === 'POST') {
+      inserted = true;
+      return new Response(JSON.stringify([]), { status: 201 });
+    }
+    throw new Error('Unexpected fetch: ' + target);
+  };
+  try {
+    const response = await handler({
+      httpMethod: 'POST',
+      body: JSON.stringify({
+        token: '11111111-1111-4111-8111-111111111111',
+        action: 'enqueue', episode_id: episodeId, scene_number: 3,
+        prompt: 'Stanley and Amara meet beside the family house at dawn.',
+        expected_duration_seconds: 5,
+        dialogue: [{ speaker: 'Stanley', text: 'We should go now.' }],
+        workflow: {
+          '1': { class_type: 'CLIPTextEncode', inputs: { text: '{{DRAMA_PROMPT}}' } },
+          '2': { class_type: 'LoadImage', inputs: { image: '{{DRAMA_APPROVED_OPENING_FRAME}}' } },
+          '3': { class_type: 'SaveVideo', inputs: { filename_prefix: 'aam-drama/test' } },
+          __drama_approved_opening_frame: { frame_id: frameId, scene_characters: ['Stanley', 'Amara'] }
+        }
+      })
+    });
+    assert.equal(response.statusCode, 409);
+    assert.equal(inserted, false);
+    assert.match(JSON.parse(response.body).error, /exact project, episode, scene and character order/);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
