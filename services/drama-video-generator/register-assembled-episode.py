@@ -22,7 +22,10 @@ from r2_storage import enabled as r2_enabled, upload_file as upload_r2_file
 
 UUID_RE = re.compile(r"^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$", re.I)
 BUCKET = os.environ.get("DRAMA_MEDIA_BUCKET", "aam-social-media")
-MAX_BYTES = int(os.environ.get("DRAMA_MAX_EPISODE_BYTES", str(100 * 1024 * 1024)))
+MAX_BYTES = int(os.environ.get(
+    "DRAMA_MAX_EPISODE_BYTES",
+    str(2 * 1024 * 1024 * 1024 if os.environ.get("DRAMA_STORAGE_PROVIDER", "supabase").strip().lower() == "r2" else 100 * 1024 * 1024),
+))
 
 
 def run(args: list[str], timeout: int = 900) -> subprocess.CompletedProcess:
