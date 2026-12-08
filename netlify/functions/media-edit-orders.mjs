@@ -41,7 +41,7 @@ function genfloPlan(row,details,imageUrls){
   return {model:'qwen-0925-image',input:{prompt,negative_prompt:'nudity, explicit sexual content, identity distortion, face distortion, body distortion, extra limbs, transparent clothing, blur, artifacts, unwanted text',enhance_prompt:true,images:imageUrls,resolution:'2K'}};
  }
  if(row.service==='Adjust Clothes'){
-  if(imageUrls.length!==1||details.safe_outfit_change_only!==true)throw new Error('This photo edit requires one source image and the fully-clothed editing confirmation.');
+  if(imageUrls.length!==1||!(details.safe_outfit_change_only===true||String(details.edit_instruction||'').trim()==='Safe clothing adjustment only'))throw new Error('This legacy clothing edit requires one source image and the fully-clothed editing confirmation.');
   const safety='Keep the person fully clothed. Change only the clothing as instructed. Preserve the person identity, face, skin tone, hairstyle, body proportions, pose and background. Do not expose nudity or intimate body parts.';
   return {model:'qwen-0925-image',input:{prompt:[safety,instruction||'Make a tasteful, natural clothing adjustment.'].join(' '),negative_prompt:'nudity, exposed intimate body parts, transparent clothing, body distortion, extra limbs, face distortion, blur, artifacts',enhance_prompt:true,images:imageUrls,resolution:'2K'}};
  }
