@@ -572,7 +572,7 @@ async function adminMediaEditOrders(){
    const x=o.details||{},isVideo=o.service==='Picture to Video Editing';
    const resultUrl=o.genflo_result_url||o.result_media_url||x.result_url||'';
    const resultType=o.genflo_result_type||x.result_mime_type||(isVideo?'video/mp4':'image/png');
-   const preview=resultUrl?(String(resultType).startsWith('video/')?'<video controls playsinline preload="metadata" style="width:100%;max-height:420px;border-radius:12px" src="'+esc(resultUrl)+'"></video>':'<a href="'+esc(resultUrl)+'" target="_blank" rel="noopener"><img class="media-order-photo" src="'+esc(resultUrl)+'" alt="Generated photo result"></a>'):'';
+   const preview=resultUrl?((String(resultType)==='video'||String(resultType).startsWith('video/'))?'<video controls playsinline preload="metadata" style="width:100%;max-height:420px;border-radius:12px" src="'+esc(resultUrl)+'"></video>':'<a href="'+esc(resultUrl)+'" target="_blank" rel="noopener"><img class="media-order-photo" src="'+esc(resultUrl)+'" alt="Generated photo result"></a>'):'';
    let generation='';
    if(o.status==='paid'&&o.genflo_task_id){
     generation='<p class="payment-note">Genflo: '+esc(o.genflo_generation_status||'pending')+(o.genflo_credits?' · Credits: '+esc(o.genflo_credits):'')+'</p><button class="btn secondary" style="margin-top:8px" onclick="refreshGenfloMediaTask(\''+esc(o.reference)+'\')">Refresh Generation Status</button>';
