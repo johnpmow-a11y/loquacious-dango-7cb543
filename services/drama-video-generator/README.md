@@ -105,6 +105,38 @@ The starter local model is Wan 2.1 T2V 1.3B. Its ComfyUI-repackaged checkpoint i
 
 LTX-2.5 remains the higher-capability path because its native workflow supports synchronized audio, but it needs a larger GPU (32 GB+ VRAM recommended) and its model repository has gated access terms. For the isolated Wan 2.1 smoke test, reserve at least 20 GiB free scratch space: the three selected checkpoints total about 9.8 GB before ComfyUI dependencies, generated media, and temporary files. For repeated production rendering, retain around 100 GB or more for model files, caches, scene outputs, and working space. A real GPU test render and audio validation are mandatory before production scenes are queued. The bundled workflow is now the default for both the episode planner and single-scene enqueue command; an alternate API-format workflow can still be supplied explicitly. The Wan starter graph uses 81 frames at 15 fps (5.4 seconds per generated shot), so 111 approved shots total 599.4 seconds before the final assembler pads the final frame/audio to exactly 600.000 seconds. The workflow is not claimed to be GPU-tested until an actual render succeeds.
 
+### Character-reference video path: Wan 2.2 TI2V-5B
+
+The project now contains an alternate ComfyUI API graph,
+`wan22-ti2v-5b-i2v-api.json`, based on Comfy-Org's public Wan 2.2 TI2V-5B
+workflow. It uses `Wan22ImageToVideoLatent` with a `LoadImage` start-frame
+input, plus the Wan 2.2 VAE, UMT5 text encoder, video decoder and SaveVideo
+nodes. The positive and negative prompts and reference-image filename are
+explicit placeholders. The worker's duration setter recognizes this Wan 2.2
+latent node as well as the existing Hunyuan latent node.
+
+The guarded installer is `download-wan22-ti2v-models.py`. It downloads the
+public diffusion checkpoint, text encoder and VAE into ComfyUI's model
+folders, checks for at least 28 GiB of free disk space before downloading,
+and does not start a GPU session. The accompanying tests validate the model
+file names, image input connection, prompt placeholders and duration control.
+
+Important: this is an alternate workflow and model installer, not the active
+production default. The current Kaggle notebook still installs the Wan 2.1
+T2V 1.3B model. The new Wan 2.2 workflow has not yet been installed or
+executed on the project's actual GPU host, and character reference uploads
+are not yet passed from the Studio queue into its LoadImage node. The official
+Wan 2.2 model card's own inference instructions call for at least 24 GB VRAM;
+ComfyUI's offloading workflow may behave differently, but the actual Kaggle
+GPU, VRAM and render speed must be measured before adopting it. Model files
+total roughly 17 GB before ComfyUI, temporary downloads, caches and outputs,
+which is why the installer uses a 28 GiB free-space preflight.
+
+Official references:
+- Wan 2.2 TI2V-5B model card: https://huggingface.co/Wan-AI/Wan2.2-TI2V-5B
+- Comfy-Org Wan 2.2 TI2V-5B workflow template:
+  https://github.com/Comfy-Org/workflow_templates/blob/main/templates/video_wan2_2_5B_ti2v.json
+
 ### Variable-length individual clips
 
 The Individual Scene Writer accepts a requested shot duration from 1 to 30
