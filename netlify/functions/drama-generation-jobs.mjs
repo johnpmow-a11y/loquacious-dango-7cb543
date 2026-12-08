@@ -51,7 +51,8 @@ function validateWorkflow(workflow) {
   if (Array.isArray(workflow.nodes)) {
     return 'This is a ComfyUI canvas export. Use the API-format workflow instead.';
   }
-  const entries = Object.entries(workflow).filter(([nodeId]) => nodeId !== '__drama_character_references');
+  const reservedMetadata = new Set(['__drama_character_references', '__drama_approved_opening_frame']);
+  const entries = Object.entries(workflow).filter(([nodeId]) => !reservedMetadata.has(nodeId));
   if (entries.length > 2000) return 'The workflow contains too many nodes.';
   for (const [nodeId, node] of entries) {
     if (!node || typeof node !== 'object' || typeof node.class_type !== 'string' ||
@@ -216,6 +217,45 @@ export async function handler(event) {
       const episodes = await db(`aam_drama_episodes?select=id,status,movie_project_id&id=eq.${episodeId}&limit=1`);
       if (!episodes[0]) return json(404, { error: 'Episode was not found.' });
       if (episodes[0].status === 'published') return json(409, { error: 'Published episodes cannot accept new generated scenes.' });
+      const approvedOpeningFrame = workflow.__drama_approved_opening_frame;
+      if (approvedOpeningFrame !== undefined) {
+        if (workflow.__drama_character_references !== undefined) {
+          return json(400, { error: 'An approved group opening frame cannot be combined with the legacy lead-character reference.' });
+        }
+        const frameId = String(approvedOpeningFrame?.frame_id || '');
+        const sceneCharacters = approvedOpeningFrame?.scene_characters;
+        if (!UUID.test(frameId) || !Array.isArray(sceneCharacters) ||
+            sceneCharacters.length < 1 || sceneCharacters.length > 3 ||
+            sceneCharacters.some(name => typeof name !== 'string' || !name.trim() || name.trim().length > 100) ||
+            new Set(sceneCharacters.map(name => name.trim().toLocaleLowerCase('en-US'))).size !== sceneCharacters.length) {
+          return json(400, { error: 'Approved opening-frame metadata must contain a valid frame ID and one to three unique scene character names.' });
+        }
+        const hasOpeningFrameNode = Object.values(workflow).some(node =>
+          node && node.class_type === 'LoadImage' &&
+          node.inputs && node.inputs.image === '{{DRAMA_APPROVED_OPENING_FRAME}}'
+        );
+        if (!hasOpeningFrameNode) {
+          return json(400, { error: 'An approved group frame was supplied, but the workflow has no DRAMA_APPROVED_OPENING_FRAME input.' });
+        }
+        const frameRows = await db(
+          `aam_drama_opening_frames?select=id,movie_project_id,episode_id,scene_number,reference_manifest,status&id=eq.${encodeURIComponent(frameId)}&limit=1`
+        );
+        const frame = frameRows?.[0];
+        const projectId = String(episodes[0].movie_project_id || '');
+        const manifest = frame?.reference_manifest;
+        const manifestNames = Array.isArray(manifest)
+          ? manifest.map(item => String(item?.character_name || '').trim())
+          : [];
+        if (!frame || frame.status !== 'approved' ||
+            String(frame.episode_id || '') !== episodeId ||
+            Number(frame.scene_number) !== sceneNumber ||
+            !UUID.test(projectId) || String(frame.movie_project_id || '') !== projectId ||
+            manifestNames.length !== sceneCharacters.length ||
+            manifestNames.some((name, index) => name.toLocaleLowerCase('en-US') !== sceneCharacters[index].trim().toLocaleLowerCase('en-US'))) {
+          return json(409, { error: 'The selected opening frame is not approved for this exact project, episode, scene and character order.' });
+        }
+      }
+
       const characterReferences = workflow.__drama_character_references;
       if (characterReferences !== undefined) {
         const projectId = String(episodes[0].movie_project_id || '');
