@@ -199,7 +199,7 @@ returns jsonb
 language plpgsql
 security definer
 set search_path = ''
-as $
+as $$
 declare
   v_customer uuid;
   v_count integer;
@@ -227,7 +227,7 @@ begin
 
   return jsonb_build_object('ok', true, 'marked_read', v_count);
 end;
-$;
+$$;
 
 revoke all on function public.aam_chat_mark_read(uuid,uuid) from public, anon, authenticated;
 grant execute on function public.aam_chat_mark_read(uuid,uuid) to service_role;
