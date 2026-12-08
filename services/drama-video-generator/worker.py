@@ -570,6 +570,16 @@ def _auto_select_audio_layers(job: dict, asset_root: Path) -> list[dict]:
     # The queue persists the approved full scene prompt; use it as the authoritative
     # fallback because legacy job rows do not carry each screenplay field separately.
     context = " ".join(str(job.get(key) or "") for key in context_fields).casefold()
+    # Explicit user exclusions override automatic catalogue matching. Without
+    # this guard, the phrase "no music" could accidentally match the music tag.
+    exclusions = {
+        "music": r"\\b(?:no|without|remove|exclude|avoid|mute|turn off|do not include|don't include|never use)\\s+(?:any\\s+)?(?:background\\s+)?music\\b",
+        "ambience": r"\\b(?:no|without|remove|exclude|avoid|mute|turn off|do not include|don't include|never use)\\s+(?:any\\s+)?(?:background\\s+)?ambience\\b",
+        "sfx": r"\\b(?:no|without|remove|exclude|avoid|mute|turn off|do not include|don't include|never use)\\s+(?:any\\s+)?(?:sound effects?|sfx)\\b",
+    }
+    suppressed_kinds = {
+        kind for kind, pattern in exclusions.items() if re.search(pattern, context, flags=re.IGNORECASE)
+    }
     selected = []
     used_kinds = set()
     for entry in entries:
@@ -581,7 +591,7 @@ def _auto_select_audio_layers(job: dict, asset_root: Path) -> list[dict]:
             raise RuntimeError("Each catalog asset needs a valid kind and non-empty tags array.")
         normalized_tags = [str(tag).strip().casefold() for tag in tags if str(tag).strip()]
         matched = [tag for tag in normalized_tags if re.search(r"(?<!\w)" + re.escape(tag) + r"(?!\w)", context)]
-        if not matched or kind in used_kinds:
+        if not matched or kind in used_kinds or kind in suppressed_kinds:
             continue
         asset = str(entry.get("asset") or "").strip()
         if not asset:
