@@ -813,10 +813,6 @@ def process(job: dict) -> None:
     heartbeat_thread = Thread(target=maintain_lease, args=(job_id, stop_heartbeat, lease_lost), daemon=True)
     heartbeat_thread.start()
     try:
-        # Synthesize speech and resolve optional sound assets before video generation.
-        # This prevents wasting GPU time on dialogue that cannot fit the shot or missing assets.
-        preflight_scene_audio(job, job_id)
-        require_live_lease(lease_lost)
         workflow = job["workflow"]
         validate_api_workflow(workflow)
         workflow = apply_scene_prompts(
@@ -827,6 +823,10 @@ def process(job: dict) -> None:
         workflow = apply_scene_duration(workflow, job.get("expected_duration_seconds"))
         workflow = attach_approved_opening_frame(workflow, job)
         workflow = attach_character_reference_image(workflow, job)
+        # Synthesize speech and resolve optional sound assets only after all
+        # workflow/identity checks, but before spending GPU time on the video.
+        preflight_scene_audio(job, job_id)
+        require_live_lease(lease_lost)
         prompt_id = comfy_submit(workflow)
         outputs = comfy_wait(prompt_id, job_id)
 
