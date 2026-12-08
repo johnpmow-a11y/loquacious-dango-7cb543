@@ -30,3 +30,13 @@ test('queueing a new draft cannot downgrade an existing canonical episode snapsh
   assert.ok(importer.includes("const priorIsCanonical=priorIndex>=0&&storyArcArchive[priorIndex].source_status==='canonical_import'"), 'existing canonical snapshot is detected');
   assert.ok(importer.includes("}else if(!priorIsCanonical){"), 'ordinary screenplay imports preserve existing canonical history');
 });
+
+test('every queued scene prompt receives cultural grounding and strict character identity locks', () => {
+  assert.ok(importer.includes("const productionBible=script?.production_bible||savedProjectData.production_bible"), 'production bible is loaded');
+  assert.ok(importer.includes("requiredProductionFields.some"), 'incomplete cultural grounding is rejected');
+  assert.ok(importer.includes("requiredCharacterFields=['age','hair_style','hair_length','hair_texture','hair_colour','skin_tone','build','wardrobe_palette','wardrobe_items','identity_anchor']"), 'missing character design fields are rejected');
+  assert.ok(importer.includes("'Cultural grounding: '+productionBible.cultural_grounding"), 'cultural context is injected into visual prompts');
+  assert.ok(importer.includes("'Geographic and visual rules: '+productionBible.visual_rules"), 'geographic and visual rules are injected into visual prompts');
+  assert.ok(importer.includes("String(c.identity_anchor).trim()"), 'character identity anchor is repeated in scene prompts');
+  assert.ok(importer.includes("production_bible:productionBible"), 'production bible is preserved in project continuity data');
+});
