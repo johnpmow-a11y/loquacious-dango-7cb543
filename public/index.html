@@ -1385,6 +1385,7 @@ async function adminDramaDeliverToChat(episodeId){
  try{
   const result=await adminDramaApi({action:'deliver_chat',episode_id:episodeId,customer_id:customerId});
   toast(result.delivery?.already_delivered?'This episode is already in that customer’s chat.':'Episode delivered to '+(customer.name||'the customer')+' in Chat.');
+  await adminDramaLoadDeliveryReviews();
  }catch(error){toast(error.message||'Could not deliver this episode in Chat.');}
 }
 async function adminDramaApprove(id){
