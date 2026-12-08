@@ -184,7 +184,6 @@ class EpisodePlannerTests(unittest.TestCase):
                 "voice": "jf_alpha",
             }
         }}
-        jobs = planner.build_plan(script, EPISODE_ID, WORKFLOW, bible)
         script["production_bible"].update({
             "setting_country": "Japan",
             "setting_region_or_city": "Kyoto",
@@ -193,6 +192,7 @@ class EpisodePlannerTests(unittest.TestCase):
             "visual_rules": "Photorealistic live-action with plausible contemporary Kyoto details.",
             "avoid_stereotypes_notes": "Do not reduce Japanese characters to clichés.",
         })
+        jobs = planner.build_plan(script, EPISODE_ID, WORKFLOW, bible)
         self.assertIn("Production country and cultural setting: Japan", jobs[0]["prompt"])
         self.assertIn("Region or city: Kyoto", jobs[0]["prompt"])
         self.assertIn("Cultural grounding:", jobs[0]["prompt"])
