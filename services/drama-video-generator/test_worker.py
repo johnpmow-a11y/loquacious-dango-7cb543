@@ -214,6 +214,18 @@ class WorkflowSceneDurationTests(unittest.TestCase):
         result = worker.apply_scene_duration(self.make_workflow(), 10)
         self.assertEqual(result["latent"]["inputs"]["length"], 149)
 
+    def test_sets_wan22_image_to_video_latent_length(self):
+        workflow = {
+            "latent": {
+                "class_type": "Wan22ImageToVideoLatent",
+                "inputs": {"width": 480, "height": 832, "length": 121, "batch_size": 1},
+            },
+            "video": {"class_type": "CreateVideo", "inputs": {"fps": 24}},
+        }
+        result = worker.apply_scene_duration(workflow, 5)
+        self.assertEqual(result["latent"]["inputs"]["length"], 121)
+        self.assertEqual(workflow["latent"]["inputs"]["length"], 121)
+
     def test_preserves_episode_shot_duration_at_existing_fps(self):
         result = worker.apply_scene_duration(self.make_workflow(), 600 / 111)
         self.assertEqual(result["latent"]["inputs"]["length"], 81)
