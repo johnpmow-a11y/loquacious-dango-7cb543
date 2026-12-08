@@ -988,7 +988,7 @@ async function adminDramaGenerateFromIdea(){
   if(status)status.textContent='Screenplay created with '+screenplay.scenes.length+' scenes. Checking voices, characters, timing and queue requirements…';
   await adminDramaImportScreenplay();
  }catch(error){if(status)status.textContent=error.message||'Studio AI generation failed.';toast(error.message||'Studio AI generation failed.');}
- finally{button.disabled=false;button.textContent='Studio AI · Develop Story & Generate Episode';}
+ finally{button.disabled=false;button.textContent='Create Video from My Text';}
 }
 
 async function adminDramaReviseScreenplay(){
