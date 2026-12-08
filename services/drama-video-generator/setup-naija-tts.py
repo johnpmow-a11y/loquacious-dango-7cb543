@@ -22,17 +22,18 @@ def discover_asset(env_name: str, default: Path, relative_file: str, parent_inde
     configured = os.environ.get(env_name, "").strip()
     if configured:
         candidate = Path(configured).expanduser().resolve()
-        if candidate.is_dir():
+        if (candidate / relative_file).is_file():
             return candidate
-    for search_root in (Path("/kaggle/input"), Path("/kaggle/working")):
-        if not search_root.is_dir():
-            continue
+    if (default / relative_file).is_file():
+        return default
+    search_root = Path("/kaggle/input")
+    if search_root.is_dir():
         try:
             for match in search_root.rglob(Path(relative_file).name):
                 if match.is_file() and match.as_posix().endswith(relative_file):
                     return match.parents[parent_index] if parent_index else match.parent
         except (PermissionError, OSError):
-            continue
+            pass
     return default
 
 
