@@ -120,6 +120,19 @@ export async function handler(event) {
     if (!productionBible || typeof productionBible !== "object" || requiredBibleFields.some(key => !String(productionBible[key] || "").trim())) {
       return json(502, { error: "Studio AI did not return the required cultural and visual production bible. Nothing was queued." });
     }
+    const requestedCountry = country.trim();
+    const automaticCountryChoice = !requestedCountry
+      || /^(choose the most suitable country|auto(?:matic)?|any country)$/i.test(requestedCountry);
+    const normalizeCountry = value => String(value || "").normalize("NFKD")
+      .replace(/[\\u0300-\\u036f]/g, "").toLocaleLowerCase("en-US")
+      .replace(/[^a-z0-9]+/g, " ").trim();
+    const requestedCountryKey = normalizeCountry(requestedCountry);
+    const screenplayCountryKey = normalizeCountry(productionBible.setting_country);
+    if (!automaticCountryChoice && requestedCountryKey !== screenplayCountryKey
+        && !screenplayCountryKey.includes(requestedCountryKey)
+        && !requestedCountryKey.includes(screenplayCountryKey)) {
+      return json(502, { error: `Studio AI changed the selected production country from "${requestedCountry}" to "${String(productionBible.setting_country).slice(0, 120)}". Nothing was queued; retry with the selected country preserved.` });
+    }
     const charactersForValidation = screenplay?.character_bible?.characters;
     const incompleteCharacter = !charactersForValidation || typeof charactersForValidation !== "object" ||
       Object.values(charactersForValidation).some(character =>
