@@ -813,3 +813,72 @@ test('persists validated sound design layers with the queued scene', async () =>
     globalThis.fetch = originalFetch;
   }
 });
+
+
+test('scene queue accepts all supported Nigerian language voice families', async () => {
+  const originalFetch = globalThis.fetch;
+  const oldUrl = process.env.SUPABASE_URL;
+  const oldKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
+  const oldConverterUrl = process.env.DRAMA_VIDEO_CONVERTER_URL;
+  process.env.SUPABASE_URL = 'https://example.supabase.co';
+  process.env.SUPABASE_SERVICE_ROLE_KEY = 'test-service-role-key';
+  delete process.env.DRAMA_VIDEO_CONVERTER_URL;
+  const queuedVoices = [];
+  globalThis.fetch = async (url, options = {}) => {
+    const target = String(url);
+    if (target.includes('/rest/v1/admin_sessions')) {
+      return new Response(JSON.stringify([{ token: '11111111-1111-4111-8111-111111111111' }]), { status: 200 });
+    }
+    if (target.includes('/rest/v1/aam_drama_episodes?')) {
+      return new Response(JSON.stringify([{
+        id: '22222222-2222-4222-8222-222222222222',
+        status: 'draft',
+        movie_project_id: null
+      }]), { status: 200 });
+    }
+    if (target.includes('/rest/v1/aam_drama_generation_jobs') && options.method === 'POST') {
+      const job = JSON.parse(options.body)[0];
+      queuedVoices.push(job.dialogue[0].voice);
+      return new Response(JSON.stringify([job]), { status: 201 });
+    }
+    throw new Error('Unexpected fetch: ' + target);
+  };
+  try {
+    for (const voice of [
+      'naija:hau:speaker_001',
+      'naija:ig:speaker_001',
+      'naija:yor:speaker_001',
+      'naija:pcm:speaker_001'
+    ]) {
+      const response = await handler({
+        httpMethod: 'POST',
+        body: JSON.stringify({
+          token: '11111111-1111-4111-8111-111111111111',
+          action: 'enqueue',
+          episode_id: '22222222-2222-4222-8222-222222222222',
+          scene_number: 1,
+          prompt: 'A detailed Nigerian family drama scene with natural dialogue.',
+          expected_duration_seconds: 5,
+          characters: ['Stanley'],
+          dialogue: [{ speaker: 'Stanley', text: 'Good morning. Let us begin.', voice, speed: 1 }],
+          workflow: {
+            '1': { class_type: 'CLIPTextEncode', inputs: { text: '{{DRAMA_PROMPT}}' } },
+            '2': { class_type: 'SaveVideo', inputs: { filename_prefix: 'aam-drama/test' } }
+          }
+        })
+      });
+      assert.equal(response.statusCode, 200, JSON.stringify(JSON.parse(response.body)));
+    }
+    assert.deepEqual(queuedVoices, [
+      'naija:hau:speaker_001',
+      'naija:ig:speaker_001',
+      'naija:yor:speaker_001',
+      'naija:pcm:speaker_001'
+    ]);
+  } finally {
+    globalThis.fetch = originalFetch;
+    if (oldUrl === undefined) delete process.env.SUPABASE_URL; else process.env.SUPABASE_URL = oldUrl;
+    if (oldKey === undefined) delete process.env.SUPABASE_SERVICE_ROLE_KEY; else process.env.SUPABASE_SERVICE_ROLE_KEY = oldKey;
+    if (oldConverterUrl === undefined) delete process.env.DRAMA_VIDEO_CONVERTER_URL; else process.env.DRAMA_VIDEO_CONVERTER_URL = oldConverterUrl;
+  }
+});
