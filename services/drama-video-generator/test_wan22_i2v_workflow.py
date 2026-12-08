@@ -32,11 +32,14 @@ class Wan22ImageToVideoWorkflowTests(unittest.TestCase):
 
     def test_prompt_placeholders_and_model_files_are_explicit(self):
         nodes = {node["class_type"]: node for node in self.workflow.values()}
-        self.assertEqual(nodes["CLIPTextEncode"]["inputs"]["text"], "{{DRAMA_PROMPT}}")
         clip_nodes = [
             node for node in self.workflow.values()
             if node["class_type"] == "CLIPTextEncode"
         ]
+        self.assertTrue(any(
+            node["inputs"]["text"] == "{{DRAMA_PROMPT}}"
+            for node in clip_nodes
+        ))
         self.assertTrue(any(
             node["inputs"]["text"] == "{{DRAMA_NEGATIVE_PROMPT}}"
             for node in clip_nodes
