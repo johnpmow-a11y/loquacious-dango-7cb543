@@ -30,8 +30,9 @@ The optional 9jaLingo path is now implemented in the Movie Studio worker; it is 
 4. Dialogue is split into short sentence-level chunks, synthesized, resampled to the scene audio rate, and reassembled with measured timing and subtitle tracks.
 5. The worker starts TTS in a separate process, unloads ComfyUI models before Nigerian-language synthesis, checks for at least 10 GiB free VRAM, and then returns to video rendering after the TTS process exits.
 6. `setup-naija-tts.py` reuses complete user-provided Kaggle assets when present; otherwise it creates an isolated virtual environment, installs the documented SparkVox/Spark-TTS dependencies, downloads the model only when required files are missing, and checks free disk space first. It adapts BF16/FP16 to the available CUDA GPU and applies the PyTorch 2.6+ checkpoint-loading compatibility patch.
-7. The Kaggle notebook now contains an optional Igbo speech smoke test behind `ENABLE_GPU_SETUP_AND_SMOKE_TESTS`. Both GPU setup and the production queue worker remain disabled by default. The worker refuses to start until ComfyUI, Wan model files and the offline dialogue environment pass preflight checks.
-8. Native-speaker pronunciation review and an actual Kaggle GPU run are still required before calling Nigerian-language speech production-ready. The smoke test has not been run in this inspection; no GPU session or paid generation was started.
+7. Required 9jaLingo/Spark-TTS credits are recorded in `docs/THIRD_PARTY_NOTICES.md` and exposed through the quiet `Open-source attributions` link at `/third-party-notices.html`; normal customer generation screens do not expose provider controls.
+8. The Kaggle notebook now contains an optional Igbo speech smoke test behind `ENABLE_GPU_SETUP_AND_SMOKE_TESTS`. Both GPU setup and the production queue worker remain disabled by default. The worker refuses to start until ComfyUI, Wan model files and the offline dialogue environment pass preflight checks.
+9. Native-speaker pronunciation review and an actual Kaggle GPU run are still required before calling Nigerian-language speech production-ready. The smoke test has not been run in this inspection; no GPU session or paid generation was started.
 
 ## Other candidates and licensing cautions
 
