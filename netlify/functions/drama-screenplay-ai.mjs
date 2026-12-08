@@ -100,6 +100,14 @@ export async function handler(event) {
     if (revisionMode && stableJson(baseScreenplay).length > 180000) {
       return json(413, { error: "The screenplay is too large to revise safely in one request. Nothing was changed." });
     }
+    if (revisionMode) {
+      const baseCharacters = baseScreenplay?.character_bible?.characters;
+      const baseValidationError = validateSceneStructure(baseScreenplay, baseCharacters);
+      if (!Number.isInteger(Number(baseScreenplay.episode_number)) || Number(baseScreenplay.episode_number) < 1
+          || !baseScreenplay.production_bible || !baseCharacters || baseValidationError) {
+        return json(400, { error: "The source screenplay is incomplete or invalid. Load a complete, valid 111-scene screenplay before requesting a revision. Nothing was changed." });
+      }
+    }
     const profile = body.production_profile && typeof body.production_profile === "object" ? body.production_profile : {};
     const country = String(profile.country || "Choose the most suitable country").slice(0, 120);
     const language = String(profile.language || "English").slice(0, 120);
