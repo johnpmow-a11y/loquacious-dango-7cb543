@@ -141,8 +141,9 @@ def load_naija_tts():
         raise RuntimeError("9jaLingo voice requested, but DRAMA_NAIJA_TTS_REPO_DIR does not contain src/inference.py.")
     sparkvox_tokenizer = sparkvox_dir / "sparkvox" / "tools" / "tokenizer" / "audio_tokenizer" / "bicodec" / "audio_tokenizer.py"
     sparkvox_generator = sparkvox_dir / "sparkvox" / "models" / "codec" / "BiCodec" / "modules" / "generator.py"
-    if not sparkvox_dir.is_dir() or not sparkvox_tokenizer.is_file() or not sparkvox_generator.is_file():
-        raise RuntimeError("9jaLingo voice requested, but DRAMA_NAIJA_SPARKVOX_DIR does not contain the required SparkVox tokenizer and generator files.")
+    generator_is_patched = sparkvox_generator.is_file() and "weights_only=False" in sparkvox_generator.read_text(encoding="utf-8")
+    if not sparkvox_dir.is_dir() or not sparkvox_tokenizer.is_file() or not generator_is_patched:
+        raise RuntimeError("9jaLingo voice requested, but SparkVox is missing files or the PyTorch 2.6+ weights_only=False compatibility patch.")
     required_model_files = (
         "speaker_global_tokens.json", "config.yaml", "BiCodec/model.safetensors",
         "LLM/config.json", "LLM/model.safetensors",
