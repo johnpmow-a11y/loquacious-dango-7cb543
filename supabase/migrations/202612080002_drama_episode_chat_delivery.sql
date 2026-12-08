@@ -165,7 +165,7 @@ begin
   from public.customer_sessions
   where token = p_token and expires_at > pg_catalog.now();
   if v_customer is null then raise exception 'Session expired'; end if;
-  if p_decision not in ('approved','changes_requested') then
+  if p_decision is null or p_decision not in ('approved','changes_requested') then
     raise exception 'Choose approve or request changes';
   end if;
   if pg_catalog.char_length(v_note) > 2000 then raise exception 'Review note is too long'; end if;
@@ -192,6 +192,45 @@ begin
   );
 end;
 $$;
+
+-- Platform messages have no customer sender_id; they still count as unread for the recipient.
+create or replace function public.aam_chat_mark_read(p_token uuid,p_conversation uuid)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $
+declare
+  v_customer uuid;
+  v_count integer;
+begin
+  select customer_id into v_customer
+  from public.customer_sessions
+  where token = p_token and expires_at > pg_catalog.now();
+  if v_customer is null then raise exception 'Session expired'; end if;
+  if not exists(
+    select 1 from public.aam_chat_participants
+    where conversation_id = p_conversation and customer_id = v_customer
+  ) then raise exception 'Conversation not found'; end if;
+
+  insert into public.aam_chat_message_reads(message_id, customer_id)
+  select m.id, v_customer
+  from public.aam_chat_messages m
+  where m.conversation_id = p_conversation
+    and m.sender_id is distinct from v_customer
+  on conflict (message_id, customer_id) do nothing;
+  get diagnostics v_count = row_count;
+
+  update public.aam_chat_participants
+  set last_seen_at = pg_catalog.now()
+  where conversation_id = p_conversation and customer_id = v_customer;
+
+  return jsonb_build_object('ok', true, 'marked_read', v_count);
+end;
+$;
+
+revoke all on function public.aam_chat_mark_read(uuid,uuid) from public, anon, authenticated;
+grant execute on function public.aam_chat_mark_read(uuid,uuid) to service_role;
 
 revoke all on function public.aam_platform_deliver_drama_episode(uuid,uuid) from public, anon, authenticated;
 revoke all on function public.aam_customer_decide_drama_episode_delivery(uuid,uuid,text,text) from public, anon, authenticated;
