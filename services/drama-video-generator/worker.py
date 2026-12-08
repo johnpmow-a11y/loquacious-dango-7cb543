@@ -615,10 +615,24 @@ def build_audio_layers_manifest(job: dict, work_dir: Path) -> Path | None:
     if not asset_root_value:
         raise RuntimeError("Audio layers were queued but DRAMA_AUDIO_ASSET_ROOT is not configured.")
     asset_root = Path(asset_root_value).expanduser().resolve()
+    expected_value = job.get("expected_duration_seconds")
+    expected_duration = None
+    if expected_value is not None:
+        if isinstance(expected_value, bool):
+            raise RuntimeError("Scene target duration for audio validation must be numeric.")
+        expected_duration = float(expected_value)
+        if not math.isfinite(expected_duration) or expected_duration <= 0:
+            raise RuntimeError("Scene target duration for audio validation is invalid.")
+    if len(layers) > 20:
+        raise RuntimeError("Audio layer manifest cannot contain more than 20 layers.")
+    volume_limits = {"ambience": 0.5, "music": 0.35, "sfx": 1.5}
     normalized = []
     for index, layer in enumerate(layers):
         if not isinstance(layer, dict):
             raise RuntimeError(f"Audio layer {index} must be an object.")
+        kind = str(layer.get("kind") or "")
+        if kind not in volume_limits:
+            raise RuntimeError(f"Audio layer {index} kind must be ambience, music, or sfx.")
         relative = str(layer.get("asset") or "").strip()
         if not relative:
             raise RuntimeError(f"Audio layer {index} is missing its asset path.")
@@ -629,12 +643,27 @@ def build_audio_layers_manifest(job: dict, work_dir: Path) -> Path | None:
             raise RuntimeError(f"Audio layer {index} escapes the configured asset directory.") from exc
         if not candidate.is_file():
             raise RuntimeError(f"Audio layer {index} asset is missing: {relative}")
+        raw_start = layer.get("start_seconds", 0)
+        raw_volume = layer.get("volume", 0.15 if kind != "sfx" else 0.8)
+        if isinstance(raw_start, bool) or isinstance(raw_volume, bool):
+            raise RuntimeError(f"Audio layer {index} start time and volume must be numeric.")
+        start = float(raw_start)
+        volume = float(raw_volume)
+        if not math.isfinite(start) or start < 0 or (expected_duration is not None and start >= expected_duration):
+            raise RuntimeError(f"Audio layer {index} start time must be finite and inside the scene.")
+        if not math.isfinite(volume) or not 0 <= volume <= volume_limits[kind]:
+            raise RuntimeError(f"Audio layer {index} volume must be between 0 and {volume_limits[kind]}.")
+        loop = layer.get("loop", kind in ("ambience", "music"))
+        if not isinstance(loop, bool):
+            raise RuntimeError(f"Audio layer {index} loop must be a JSON boolean.")
+        if kind == "sfx" and loop:
+            raise RuntimeError(f"Sound effect layer {index} cannot loop.")
         normalized.append({
             "file": str(candidate),
-            "kind": layer.get("kind"),
-            "start_seconds": layer.get("start_seconds", 0),
-            "volume": layer.get("volume", 0.15),
-            "loop": layer.get("loop", layer.get("kind") in ("ambience", "music")),
+            "kind": kind,
+            "start_seconds": start,
+            "volume": volume,
+            "loop": loop,
         })
     manifest = work_dir / "audio-layers.json"
     manifest.write_text(json.dumps({"layers": normalized}, ensure_ascii=False, indent=2), encoding="utf-8")
