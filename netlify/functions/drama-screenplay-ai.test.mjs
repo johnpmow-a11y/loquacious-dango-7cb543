@@ -43,13 +43,18 @@ async function runWithScreenplay(resultEpisodeNumber, mutate = value => value, r
   process.env.SUPABASE_SERVICE_ROLE_KEY = 'test-service-role-key';
   process.env.OPENAI_API_KEY = 'test-openai-key';
   let requestBody = null;
+  let modelCallCount = 0;
+  let repairRequestBody = null;
   globalThis.fetch = async (url, options = {}) => {
     if (String(url).includes('/rest/v1/admin_sessions')) {
       return new Response(JSON.stringify([{ token: ADMIN_TOKEN }]), { status: 200, headers: { 'content-type': 'application/json' } });
     }
     if (String(url) === 'https://api.openai.com/v1/responses') {
-      requestBody = JSON.parse(options.body);
-      return new Response(JSON.stringify({ output_text: JSON.stringify(mutate(screenplay(resultEpisodeNumber))) }), {
+      modelCallCount += 1;
+      const callBody = JSON.parse(options.body);
+      if (modelCallCount === 1) requestBody = callBody;
+      else repairRequestBody = callBody;
+      return new Response(JSON.stringify({ output_text: JSON.stringify(mutate(screenplay(resultEpisodeNumber), modelCallCount)) }), {
         status: 200, headers: { 'content-type': 'application/json' }
       });
     }
@@ -74,7 +79,7 @@ async function runWithScreenplay(resultEpisodeNumber, mutate = value => value, r
         }
       })
     });
-    return { response, requestBody };
+    return { response, requestBody, repairRequestBody, modelCallCount };
   } finally {
     globalThis.fetch = originalFetch;
     if (originalKey === undefined) delete process.env.OPENAI_API_KEY;
@@ -110,6 +115,30 @@ test('rejects a screenplay generated for the wrong episode number', async () => 
   assert.match(JSON.parse(response.body).error, /instead of the selected Episode 106/);
 });
 
+
+test('performs exactly one safe structural repair and revalidates the complete screenplay', async () => {
+  const { response, repairRequestBody, modelCallCount } = await runWithScreenplay(106, (value, call) => {
+    if (call === 1) delete value.scenes[12].continuity_notes;
+    return value;
+  });
+  const result = JSON.parse(response.body);
+  assert.equal(response.statusCode, 200);
+  assert.equal(result.screenplay.scenes.length, 111);
+  assert.equal(modelCallCount, 2);
+  assert.match(repairRequestBody.instructions, /BOUNDED STRUCTURAL REPAIR PASS/);
+  assert.match(repairRequestBody.input, /failed this preflight check/i);
+});
+
+test('rejects a repair that changes an established character identity lock', async () => {
+  const { response, modelCallCount } = await runWithScreenplay(106, (value, call) => {
+    if (call === 1) delete value.scenes[12].continuity_notes;
+    else value.character_bible.characters.Stanley.identity_anchor = 'A different character identity.';
+    return value;
+  });
+  assert.equal(response.statusCode, 502);
+  assert.equal(modelCallCount, 2);
+  assert.match(JSON.parse(response.body).error, /after one bounded repair attempt/);
+});
 
 test('rejects scenes missing continuity notes', async () => {
   const { response } = await runWithScreenplay(106, value => {
