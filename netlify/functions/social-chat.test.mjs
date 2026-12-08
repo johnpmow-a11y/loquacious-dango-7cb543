@@ -21,6 +21,9 @@ async function withMockFetch(callback) {
     if (target.includes('/rest/v1/aam_social_profiles')) {
       return new Response(JSON.stringify([{ adult_confirmed_at: '2026-01-01T00:00:00Z' }]), { status: 200 });
     }
+    if (target.includes('/rest/v1/rpc/aam_customer_record_drama_episode_playback')) {
+      return new Response(JSON.stringify({ ok: true, playback_completed: false, watched_seconds: 5, max_position_seconds: 5 }), { status: 200 });
+    }
     if (target.includes('/rest/v1/rpc/aam_customer_decide_drama_episode_delivery')) {
       return new Response(JSON.stringify({ ok: true, delivery_id: DELIVERY, decision: 'approved' }), { status: 200 });
     }
@@ -78,5 +81,47 @@ test('chat rejects invalid episode review decisions before calling the database'
     assert.equal(response.statusCode, 400);
     assert.match(JSON.parse(response.body).error, /valid episode review response/i);
     assert.equal(calls.some(call => call.target.includes('/rpc/aam_customer_decide_drama_episode_delivery')), false);
+  });
+});
+
+
+test('customer playback progress is recorded by the server through authenticated chat', async () => {
+  await withMockFetch(async calls => {
+    const response = await handler({
+      httpMethod: 'POST',
+      body: JSON.stringify({
+        token: TOKEN,
+        action: 'episode_delivery_playback',
+        delivery_id: DELIVERY,
+        position_seconds: 5.1
+      })
+    });
+    const result = JSON.parse(response.body);
+    assert.equal(response.statusCode, 200);
+    assert.equal(result.playback_completed, false);
+    const rpcCall = calls.find(call => call.target.includes('/rpc/aam_customer_record_drama_episode_playback'));
+    assert.ok(rpcCall);
+    assert.deepEqual(JSON.parse(rpcCall.options.body), {
+      p_token: TOKEN,
+      p_delivery_id: DELIVERY,
+      p_position_seconds: 5.1
+    });
+  });
+});
+
+test('chat rejects invalid playback positions before database access', async () => {
+  await withMockFetch(async calls => {
+    const response = await handler({
+      httpMethod: 'POST',
+      body: JSON.stringify({
+        token: TOKEN,
+        action: 'episode_delivery_playback',
+        delivery_id: DELIVERY,
+        position_seconds: 601
+      })
+    });
+    assert.equal(response.statusCode, 400);
+    assert.match(JSON.parse(response.body).error, /valid episode playback position/i);
+    assert.equal(calls.some(call => call.target.includes('/rpc/aam_customer_record_drama_episode_playback')), false);
   });
 });
