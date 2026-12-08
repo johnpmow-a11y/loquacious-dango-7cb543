@@ -121,6 +121,55 @@ class AudioLayerWorkerManifestTests(unittest.TestCase):
             self.assertIsNone(worker.build_audio_layers_manifest({"audio_layers": []}, Path(tmp)))
 
 
+
+class AutomaticSoundDesignCatalogTests(unittest.TestCase):
+    def test_selects_scene_matching_assets_without_manual_file_paths(self):
+        import json
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp) / "assets"
+            root.mkdir()
+            (root / "market-bed.wav").write_bytes(b"audio")
+            (root / "footsteps.wav").write_bytes(b"audio")
+            (root / "rain.wav").write_bytes(b"audio")
+            (root / "catalog.json").write_text(json.dumps({"assets": [
+                {"asset": "market-bed.wav", "kind": "ambience", "tags": ["market", "crowd"], "volume": 0.12, "loop": True},
+                {"asset": "footsteps.wav", "kind": "sfx", "tags": ["walking", "footsteps"], "volume": 0.6, "loop": False},
+                {"asset": "rain.wav", "kind": "ambience", "tags": ["rain"], "volume": 0.1, "loop": True}
+            ]}), encoding="utf-8")
+            work = Path(tmp) / "work"
+            work.mkdir()
+            job = {"location": "A busy outdoor market", "action": "Stanley walks through the crowd"}
+            with patch.dict(os.environ, {"DRAMA_AUDIO_ASSET_ROOT": str(root), "DRAMA_AUDIO_CATALOG": ""}):
+                manifest = worker.build_audio_layers_manifest(job, work)
+            layers = json.loads(manifest.read_text(encoding="utf-8"))["layers"]
+            self.assertEqual([Path(x["file"]).name for x in layers], ["market-bed.wav", "footsteps.wav"])
+            self.assertEqual([x["kind"] for x in layers], ["ambience", "sfx"])
+
+    def test_does_not_add_sounds_when_no_scene_tags_match(self):
+        import json
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp) / "assets"
+            root.mkdir()
+            (root / "catalog.json").write_text(json.dumps({"assets": [
+                {"asset": "rain.wav", "kind": "ambience", "tags": ["rain"]}
+            ]}), encoding="utf-8")
+            work = Path(tmp) / "work"
+            work.mkdir()
+            with patch.dict(os.environ, {"DRAMA_AUDIO_ASSET_ROOT": str(root), "DRAMA_AUDIO_CATALOG": ""}):
+                self.assertIsNone(worker.build_audio_layers_manifest({"action": "Stanley reads a letter"}, work))
+
+    def test_catalog_cannot_escape_trusted_asset_directory(self):
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp) / "assets"
+            root.mkdir()
+            outside = Path(tmp) / "catalog.json"
+            outside.write_text('{"assets":[]}', encoding="utf-8")
+            work = Path(tmp) / "work"
+            work.mkdir()
+            with patch.dict(os.environ, {"DRAMA_AUDIO_ASSET_ROOT": str(root), "DRAMA_AUDIO_CATALOG": str(outside)}):
+                with self.assertRaisesRegex(RuntimeError, "must be inside"):
+                    worker.build_audio_layers_manifest({"action": "rain"}, work)
+
 class FinalSceneSubtitlePreservationTests(unittest.TestCase):
     def test_final_normalization_uses_generated_srt_after_lipsync(self):
         with TemporaryDirectory() as tmp:
