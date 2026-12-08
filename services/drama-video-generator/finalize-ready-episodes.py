@@ -136,7 +136,7 @@ def run(max_episodes: int = 1, episode_id: str | None = None) -> int:
 
     # Recover a finalization claim left behind by a worker that was terminated
     # for more than three hours. Normal assembly is protected from being stolen.
-    stale_before = (datetime.now(timezone.utc) - timedelta(hours=3)).isoformat()
+    stale_before = (datetime.now(timezone.utc) - timedelta(hours=5)).isoformat()
     patch_rows(
         url, key,
         f"aam_drama_episodes?production_status=eq.assembling&updated_at=lt.{quote(stale_before, safe='')}",
