@@ -7,7 +7,7 @@ PROJECT = "22222222-2222-4222-8222-222222222222"
 
 
 def refs(count):
-    names = ["Stanley", "Amara", "Emeka"]
+    names = ["Stanley", "Amara", "Emeka", "Extra"]
     return [
         {
             "character_name": names[index],
