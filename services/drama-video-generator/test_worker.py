@@ -204,7 +204,7 @@ class WorkflowSceneDurationTests(unittest.TestCase):
         }
 
     def test_sets_requested_two_to_five_second_clip_lengths(self):
-        expected_frames = {2: 31, 3: 45, 4: 61, 5: 75}
+        expected_frames = {2: 29, 3: 45, 4: 61, 5: 73}
         for seconds, frames in expected_frames.items():
             with self.subTest(seconds=seconds):
                 result = worker.apply_scene_duration(self.make_workflow(), seconds)
@@ -212,7 +212,7 @@ class WorkflowSceneDurationTests(unittest.TestCase):
 
     def test_supports_ten_second_clip(self):
         result = worker.apply_scene_duration(self.make_workflow(), 10)
-        self.assertEqual(result["latent"]["inputs"]["length"], 151)
+        self.assertEqual(result["latent"]["inputs"]["length"], 149)
 
     def test_preserves_episode_shot_duration_at_existing_fps(self):
         result = worker.apply_scene_duration(self.make_workflow(), 600 / 111)
@@ -222,7 +222,7 @@ class WorkflowSceneDurationTests(unittest.TestCase):
         source = self.make_workflow()
         result = worker.apply_scene_duration(source, 2)
         self.assertEqual(source["latent"]["inputs"]["length"], 81)
-        self.assertEqual(result["latent"]["inputs"]["length"], 31)
+        self.assertEqual(result["latent"]["inputs"]["length"], 29)
 
     def test_rejects_invalid_target_duration(self):
         with self.assertRaisesRegex(RuntimeError, "between 1 and 30"):
