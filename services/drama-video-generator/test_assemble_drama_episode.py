@@ -31,8 +31,8 @@ class SubtitlePreservationTests(unittest.TestCase):
 class EpisodeManifestTests(unittest.TestCase):
     def test_final_runtime_encode_respects_100_mib_storage_budget(self):
         source = MODULE_PATH.read_text(encoding="utf-8")
-        self.assertIn('"-b:v", "1050k"', source)
-        self.assertIn('"-maxrate", "1100k"', source)
+        self.assertIn('video_bitrate = os.environ.get("DRAMA_FINAL_VIDEO_BITRATE", "2500k" if use_r2 else "1050k")', source)
+        self.assertIn('"-maxrate", video_maxrate', source)
         self.assertIn('"-b:a", "128k"', source)
 
     def test_episode_metadata_is_validated_and_normalized(self):
