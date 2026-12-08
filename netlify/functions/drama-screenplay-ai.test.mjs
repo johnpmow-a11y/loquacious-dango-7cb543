@@ -124,6 +124,18 @@ test('revision mode supplies the source screenplay and exact minimal-change rule
   assert.match(requestBody.input, /COMPLETE SOURCE SCREENPLAY TO REVISE/);
 });
 
+test('revision mode rejects changes outside the single explicitly targeted scene', async () => {
+  const base = screenplay(106);
+  const { response } = await runWithScreenplay(106, value => {
+    value.scenes[11].action = 'Stanley now wears a blue shirt.';
+    value.scenes[12].action = 'An unrelated scene was also changed.';
+    return value;
+  }, 'Nigeria', base);
+  assert.equal(response.statusCode, 502);
+  assert.match(JSON.parse(response.body).error, /also changed other scenes/);
+  assert.deepEqual(JSON.parse(response.body).changed_scene_numbers, [12, 13]);
+});
+
 test('revision mode rejects changes to the locked character bible', async () => {
   const base = screenplay(106);
   const { response } = await runWithScreenplay(106, value => {
