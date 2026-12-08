@@ -76,7 +76,21 @@ def validate_episode(episode: dict, url: str = "", key: str = "") -> tuple[int, 
     return number, title, release_date, series_title
 
 
-def validate_jobs(jobs: list[dict]) -> list[dict]:
+def validate_scene_storage_path(output_path: str, episode_id: str, scene_number: int) -> None:
+    """Require a ready scene object to belong to this exact episode and scene."""
+    supabase_prefix = f"admin/drama-generated/{episode_id}/scene-{scene_number:03d}-"
+    if isinstance(output_path, str) and output_path.startswith(supabase_prefix):
+        return
+    bucket_name = os.environ.get("R2_BUCKET_NAME", "").strip()
+    r2_prefix = f"r2://{bucket_name}/admin/drama-generated/{episode_id}/scene-{scene_number:03d}-"
+    if bucket_name and isinstance(output_path, str) and output_path.startswith(r2_prefix):
+        return
+    raise RuntimeError(
+        f"Scene {scene_number:03d} output is not linked to this episode's private scene storage."
+    )
+
+
+def validate_jobs(jobs: list[dict], episode_id: str | None = None) -> list[dict]:
     if not jobs:
         raise RuntimeError("No scene jobs exist for this episode.")
     ordered = sorted(jobs, key=lambda row: row.get("scene_number", 0))
@@ -86,7 +100,9 @@ def validate_jobs(jobs: list[dict]) -> list[dict]:
         if job.get("status") != "ready":
             raise RuntimeError(f"Scene {expected:03d} is {job.get('status')!r}, not ready.")
         path = job.get("output_media_path")
-        if not isinstance(path, str) or not (path.startswith(f"admin/drama-generated/") or path.startswith("r2://")):
+        if episode_id is not None:
+            validate_scene_storage_path(path, episode_id, expected)
+        elif not isinstance(path, str) or not (path.startswith("admin/drama-generated/") or path.startswith("r2://")):
             raise RuntimeError(f"Scene {expected:03d} has no valid private output media path.")
         duration = job.get("output_duration_seconds")
         if isinstance(duration, bool) or not isinstance(duration, (int, float)) or duration <= 0:
@@ -136,7 +152,7 @@ def collect(episode_id: str, output_dir: Path) -> Path:
         f"aam_drama_generation_jobs?select=scene_number,status,output_media_path,output_duration_seconds"
         f"&episode_id=eq.{episode_id}&order=scene_number.asc",
     )
-    ordered = validate_jobs(jobs)
+    ordered = validate_jobs(jobs, episode_id)
 
     output_dir = output_dir.resolve()
     scenes_dir = output_dir / "scenes"
