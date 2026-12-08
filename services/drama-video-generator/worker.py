@@ -72,6 +72,7 @@ def ensure_naija_tts_assets() -> None:
     python = Path(os.environ.get("DRAMA_NAIJA_TTS_PYTHON", "")).expanduser()
     required_assets_ready = (
         (model_dir / "speaker_global_tokens.json").is_file()
+        and (model_dir / "config.yaml").is_file()
         and (repo_dir / "src" / "inference.py").is_file()
         and (sparkvox_dir / "sparkvox" / "tools" / "tokenizer" / "audio_tokenizer" / "bicodec" / "audio_tokenizer.py").is_file()
         and python.is_file()
