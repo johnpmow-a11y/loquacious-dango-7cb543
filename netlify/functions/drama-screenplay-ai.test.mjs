@@ -104,6 +104,7 @@ test('screenplay prompt receives ordered prior-episode continuity and validates 
   assert.match(requestBody.instructions, /USER DIRECTIVE PRIORITY/);
   assert.match(requestBody.instructions, /MINIMAL-CHANGE RULE/);
   assert.match(requestBody.instructions, /INSTRUCTION COMPLETENESS/);
+  assert.match(requestBody.instructions, /USER DIRECTIVE PRIORITY/);
   assert.match(requestBody.instructions, /FAST, FOCUSED OUTPUT/);
   assert.match(requestBody.instructions, /PRE-FLIGHT SELF-REVIEW AND CORRECTION/);
   assert.equal(result.screenplay.production_bible.setting_country, 'Nigeria');
