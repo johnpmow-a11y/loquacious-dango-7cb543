@@ -1001,7 +1001,13 @@ async function adminDramaImportScreenplay(mode='queue'){
    characters:Object.fromEntries(Object.entries(characters).map(([name,c])=>[name,{appearance:String(c.appearance||'').slice(0,500),age:String(c.age||'').slice(0,80),hair:String(c.hair||'').slice(0,120),skin_tone:String(c.skin_tone||'').slice(0,80),build:String(c.build||'').slice(0,80),distinctive_features:String(c.distinctive_features||'').slice(0,180),wardrobe:String(c.wardrobe||'').slice(0,240),voice:String(c.voice||'').slice(0,40)}]))
   };
   const priorIndex=storyArcArchive.findIndex(item=>Number(item.episode_number)===episodeSnapshot.episode_number);
-  if(priorIndex>=0)storyArcArchive[priorIndex]=episodeSnapshot;else storyArcArchive.push(episodeSnapshot);
+  const priorIsCanonical=priorIndex>=0&&storyArcArchive[priorIndex].source_status==='canonical_import';
+  // A later queued draft must never downgrade or replace an already approved canonical episode snapshot.
+  if(continuityOnly){
+   if(priorIndex>=0)storyArcArchive[priorIndex]=episodeSnapshot;else storyArcArchive.push(episodeSnapshot);
+  }else if(!priorIsCanonical){
+   if(priorIndex>=0)storyArcArchive[priorIndex]=episodeSnapshot;else storyArcArchive.push(episodeSnapshot);
+  }
   storyArcArchive.sort((a,b)=>Number(a.episode_number)-Number(b.episode_number));
   const updatedProjectData={...savedProjectData,characters,production_profile:profile,continuity_notes:[savedProjectData.continuity_notes,script.continuity_notes].filter(Boolean).join('\n\n').slice(-8000),story_arc_archive:storyArcArchive.slice(-50)};
   const projectSave=await adminDramaApi({action:'project_update',movie_project_id:projectId,project_data:updatedProjectData});
