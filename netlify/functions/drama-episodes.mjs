@@ -42,6 +42,24 @@ async function storage(path, options = {}) {
   if (!response.ok) throw new Error(data?.message || data?.error || 'Episode media storage request failed.');
   return data;
 }
+async function uploadPrivateObject(path, bytes, contentType) {
+  const { url, key } = config();
+  const safePath = path.split('/').map(encodeURIComponent).join('/');
+  const response = await fetch(`${url}/storage/v1/object/${BUCKET}/${safePath}`, {
+    method: 'POST',
+    headers: headers(key, {
+      'Content-Type': contentType,
+      'Cache-Control': '3600',
+      'x-upsert': 'false'
+    }),
+    body: bytes,
+    signal: AbortSignal.timeout(30000)
+  });
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error(data?.message || data?.error || 'Character reference image upload failed.');
+  return data;
+}
+
 async function requireAdmin(token) {
   if (!UUID.test(token)) return false;
   const rows = await db(`admin_sessions?select=token&token=eq.${encodeURIComponent(token)}&expires_at=gt.${encodeURIComponent(new Date().toISOString())}&limit=1`);
@@ -125,6 +143,56 @@ export async function handler(event) {
       });
       if (!rows?.length) return json(404, { error: 'Movie project was not found.' });
       return json(200, { ok: true, project: rows[0] });
+    }
+
+    if (action === 'character_reference_upload') {
+      const movieProjectId = String(body.movie_project_id || '');
+      const characterName = String(body.character_name || '').trim();
+      const mimeType = String(body.mime_type || '').toLowerCase();
+      const encodedImage = String(body.image_base64 || '');
+      const allowedTypes = {
+        'image/jpeg': 'jpg',
+        'image/png': 'png',
+        'image/webp': 'webp'
+      };
+      if (!UUID.test(movieProjectId) || !characterName || characterName.length > 100 ||
+          !Object.hasOwn(allowedTypes, mimeType) || !encodedImage || encodedImage.length > 5_600_000 ||
+          !/^[a-z0-9+/]*={0,2}$/i.test(encodedImage)) {
+        return json(400, { error: 'Choose an existing project character and a JPEG, PNG or WebP reference image under 4 MiB.' });
+      }
+      const imageBytes = Buffer.from(encodedImage, 'base64');
+      if (!imageBytes.length || imageBytes.length > 4 * 1024 * 1024) {
+        return json(413, { error: 'Character reference images must be 4 MiB or smaller.' });
+      }
+      const projects = await db(`aam_movie_studio_projects?select=id,project_data&id=eq.${movieProjectId}&limit=1`);
+      if (!projects?.length) return json(404, { error: 'Movie project was not found.' });
+      const projectData = projects[0].project_data && typeof projects[0].project_data === 'object'
+        ? projects[0].project_data : {};
+      const characters = projectData.characters && typeof projectData.characters === 'object'
+        ? projectData.characters : {};
+      if (!Object.hasOwn(characters, characterName)) {
+        return json(409, { error: 'That character is not in this project’s saved character bible yet. Save the screenplay character bible first.' });
+      }
+      const safeName = characterName.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 48) || 'character';
+      const storagePath = `admin/drama-character-references/${movieProjectId}/${safeName}-${randomUUID()}.${allowedTypes[mimeType]}`;
+      await uploadPrivateObject(storagePath, imageBytes, mimeType);
+      const reference = {
+        storage_path: storagePath,
+        mime_type: mimeType,
+        size_bytes: imageBytes.length,
+        uploaded_at: new Date().toISOString()
+      };
+      const characterReferences = projectData.character_references && typeof projectData.character_references === 'object'
+        ? { ...projectData.character_references } : {};
+      characterReferences[characterName] = reference;
+      const updatedProjectData = { ...projectData, character_references: characterReferences };
+      const updated = await db(`aam_movie_studio_projects?id=eq.${movieProjectId}`, {
+        method: 'PATCH',
+        headers: { Prefer: 'return=representation' },
+        body: JSON.stringify({ project_data: updatedProjectData, updated_at: new Date().toISOString() })
+      });
+      if (!updated?.length) throw new Error('The reference image was uploaded, but the project record could not be updated. Retry after checking the project.');
+      return json(200, { ok: true, character_name: characterName, reference, playback_url: await signedMedia(storagePath).catch(() => null), project: updated[0] });
     }
 
     if (action === 'project_create') {
