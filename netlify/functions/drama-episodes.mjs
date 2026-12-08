@@ -1,4 +1,5 @@
 import { createHmac, randomUUID } from 'node:crypto';
+import { sendPush } from './_push.mjs';
 import { buildOpeningFrameReviewPatch, validateOpeningFrameManifest, validateOpeningFramePath } from './drama-opening-frame-approval.mjs';
 import { isR2Path, signR2Get, signR2Put, encodeR2Path, r2Configured, listR2Objects, decodeR2Path, deleteR2Object } from './_lib/r2-storage.mjs';
 
@@ -192,6 +193,36 @@ export async function handler(event) {
       await deleteR2Object(mediaPath);
       return json(200, { ok: true, deleted: true, media_path: mediaPath });
     }
+    if (action === 'deliver_chat') {
+      const episodeId = String(body.episode_id || '');
+      const customerId = String(body.customer_id || '');
+      if (!UUID.test(episodeId) || !UUID.test(customerId)) {
+        return json(400, { error: 'Choose a valid episode and customer.' });
+      }
+      const result = await db('rpc/aam_platform_deliver_drama_episode', {
+        method: 'POST',
+        body: JSON.stringify({ p_episode_id: episodeId, p_customer_id: customerId })
+      });
+      const delivery = Array.isArray(result) ? result[0] : result;
+      let notification = { status: 'not_attempted' };
+      if (delivery?.conversation_id && !delivery?.already_delivered) {
+        try {
+          notification = await sendPush({
+            role: 'customer',
+            customerId,
+            title: 'Your Movie Studio video is ready',
+            body: 'Open All Ads Manager chat to watch, save and review your episode.',
+            eventType: 'message',
+            url: '/'
+          });
+        } catch (error) {
+          console.warn('Movie Studio delivery notification failed:', error.message);
+          notification = { status: 'failed' };
+        }
+      }
+      return json(200, { ok: true, delivery, notification });
+    }
+
     if (action === 'projects_list') {
       const projects = await db('aam_movie_studio_projects?select=id,title,genre,logline,project_data,created_at,updated_at&order=created_at.desc');
       return json(200, { ok: true, projects });
