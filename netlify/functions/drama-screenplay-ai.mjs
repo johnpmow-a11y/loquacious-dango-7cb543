@@ -97,6 +97,13 @@ export async function handler(event) {
     const baseScreenplay = body.base_screenplay && typeof body.base_screenplay === "object" && !Array.isArray(body.base_screenplay)
       ? body.base_screenplay : null;
     const revisionMode = Boolean(baseScreenplay);
+    const revisionSceneNumbers = revisionMode
+      ? [...new Set([...idea.matchAll(/\\bscene\\s*#?\\s*(\\d{1,3})\\b/gi)].map(match => Number(match[1])))].filter(number => number >= 1 && number <= 111)
+      : [];
+    const revisionIsGlobal = revisionMode && /\\b(all scenes|every scene|throughout the episode|entire episode|whole episode|all the way through)\\b/i.test(idea);
+    if (revisionMode && !revisionSceneNumbers.length && !revisionIsGlobal) {
+      return json(400, { error: "For a safe revision, name the scene number(s), or explicitly say 'all scenes' or 'throughout the episode' for a global change. The original screenplay is unchanged." });
+    }
     if (revisionMode && stableJson(baseScreenplay).length > 180000) {
       return json(413, { error: "The screenplay is too large to revise safely in one request. Nothing was changed." });
     }
@@ -199,6 +206,25 @@ export async function handler(event) {
     let screenplay;
     try { screenplay = JSON.parse(output); }
     catch { return json(502, { error: "Studio AI response was not valid JSON. Please retry; no scenes were queued." }); }
+    if (revisionMode) {
+      const originalMetadata = { ...baseScreenplay };
+      const revisedMetadata = { ...screenplay };
+      delete originalMetadata.scenes;
+      delete revisedMetadata.scenes;
+      if (stableJson(originalMetadata) !== stableJson(revisedMetadata)) {
+        return json(502, { error: "The revision changed episode metadata outside the requested edit. Nothing was saved; the original screenplay is unchanged." });
+      }
+      if (!revisionIsGlobal) {
+        const allowed = new Set(revisionSceneNumbers);
+        const originalByNumber = new Map((baseScreenplay.scenes || []).map(scene => [Number(scene.scene_number), stableJson(scene)]));
+        const unauthorizedChanges = (screenplay?.scenes || [])
+          .filter(scene => !allowed.has(Number(scene?.scene_number)) && originalByNumber.get(Number(scene?.scene_number)) !== stableJson(scene))
+          .map(scene => Number(scene?.scene_number));
+        if (unauthorizedChanges.length) {
+          return json(502, { error: "The AI changed scenes outside your instruction (Scene " + unauthorizedChanges.slice(0, 12).join(", Scene ") + "). Those changes were rejected. Please retry; the original screenplay remains unchanged." });
+        }
+      }
+    }
     const productionBible = screenplay?.production_bible;
     const requiredBibleFields = ["setting_country", "setting_region_or_city", "time_period", "cultural_grounding", "language_and_register", "visual_rules", "avoid_stereotypes_notes"];
     if (!productionBible || typeof productionBible !== "object" || requiredBibleFields.some(key => !String(productionBible[key] || "").trim())) {
