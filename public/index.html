@@ -986,7 +986,8 @@ async function adminDramaImportScreenplay(mode='queue'){
   const episodeRow=(episodeList.episodes||[]).find(item=>item.id===episodeId);
   if(!episodeRow)throw new Error('The selected episode could not be matched to its movie project; nothing was saved.');
   if(Number(script.episode_number)!==Number(episodeRow.episode_number))throw new Error('The screenplay episode number does not match the selected Episode Library record. Nothing was saved.');
-  if(continuityOnly&&!(episodeRow.status==='ready'&&['approved','published'].includes(String(episodeRow.production_status||'').toLowerCase())))throw new Error('Continuity-only import is restricted to an episode whose video is ready and whose production status is approved or published. This screenplay was not imported.');
+  const hasVerifiedApprovedVideo=episodeRow.status==='ready'&&Boolean(episodeRow.media_path)&&Boolean(episodeRow.quality_check_passed_at)&&Boolean(episodeRow.visual_reviewed_at)&&Boolean(episodeRow.approved_at)&&['approved','published'].includes(String(episodeRow.production_status||'').toLowerCase());
+  if(continuityOnly&&!hasVerifiedApprovedVideo)throw new Error('Continuity-only import requires a stored episode video that passed full-media quality checks, visual review and administrator approval. This screenplay was not imported.');
   if(!continuityOnly&&!confirm('Queue '+prepared.length+' screenplay scenes for a complete 10-minute episode in '+profile.country+' ('+profile.language+')? This may use substantial GPU time. The episode will not be published automatically.'))return;
   const storyArcArchive=Array.isArray(savedProjectData.story_arc_archive)?[...savedProjectData.story_arc_archive]:[];
   const episodeSnapshot={
