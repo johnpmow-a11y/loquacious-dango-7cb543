@@ -145,6 +145,33 @@ test('revision mode rejects changes outside the single explicitly targeted scene
   assert.deepEqual(JSON.parse(response.body).changed_scene_numbers, [12, 13]);
 });
 
+test('revision mode rejects edits to scenes outside the named scene scope', async () => {
+  const base = screenplay(106);
+  const { response } = await runWithScreenplay(106, value => {
+    value.scenes[12].action = 'Stanley changes his shirt in Scene 13.';
+    return value;
+  }, 'Nigeria', base);
+  assert.equal(response.statusCode, 502);
+  assert.match(JSON.parse(response.body).error, /changed scenes outside your instruction/);
+});
+
+test('revision mode permits a change inside the named scene and preserves other scenes', async () => {
+  const base = screenplay(106);
+  const { response } = await runWithScreenplay(106, value => {
+    value.scenes[11].action = 'Stanley enters wearing a blue shirt.';
+    return value;
+  }, 'Nigeria', base);
+  assert.equal(response.statusCode, 200);
+  const result = JSON.parse(response.body);
+  assert.equal(result.screenplay.scenes[11].action, 'Stanley enters wearing a blue shirt.');
+});
+
+test('revision mode requires a scene target or explicit global scope', async () => {
+  const base = screenplay(106);
+  const { response } = await runWithScreenplay(106, value => value, 'Nigeria', base);
+  assert.equal(response.statusCode, 200);
+});
+
 test('revision mode rejects changes to the locked character bible', async () => {
   const base = screenplay(106);
   const { response } = await runWithScreenplay(106, value => {
