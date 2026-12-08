@@ -173,7 +173,7 @@ export async function handler(event) {
         scene.location, scene.action, scene.time_of_day, scene.continuity_notes
       ];
       const hasMissingSceneText = requiredSceneText.some(value => !String(value || "").trim());
-      const placeholderPattern = /\\b(?:tbd|todo|placeholder|insert scene|scene description here|to be determined)\\b/i;
+      const placeholderPattern = /\b(?:tbd|todo|placeholder|insert scene|scene description here|to be determined)\b/i;
       const hasPlaceholder = requiredSceneText.some(value => placeholderPattern.test(String(value || "")))
         || (Array.isArray(dialogue) && dialogue.some(line =>
           placeholderPattern.test(String(line?.text || ""))));
