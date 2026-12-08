@@ -228,16 +228,17 @@ def apply_scene_duration(workflow: dict, expected_duration: Any) -> dict:
     if not math.isfinite(fps) or fps <= 0:
         raise RuntimeError("The selected workflow has an invalid CreateVideo FPS setting.")
 
+    supported_latent_types = {"EmptyHunyuanLatentVideo", "Wan22ImageToVideoLatent"}
     latent_nodes = [
         node for node in result.values()
         if isinstance(node, dict)
-        and node.get("class_type") == "EmptyHunyuanLatentVideo"
+        and node.get("class_type") in supported_latent_types
         and isinstance(node.get("inputs"), dict)
         and "length" in node["inputs"]
     ]
     if len(latent_nodes) != 1:
         raise RuntimeError(
-            "The selected workflow must contain exactly one supported EmptyHunyuanLatentVideo length input."
+            "The selected workflow must contain exactly one supported Wan/Hunyuan video latent length input."
         )
 
     requested_frames = target * fps
