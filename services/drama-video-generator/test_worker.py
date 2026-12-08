@@ -519,6 +519,18 @@ class ApprovedOpeningFrameWorkerTests(unittest.TestCase):
             },
         }
 
+    def project_data(self):
+        return {
+            "characters": {name: {"name": name} for name in ("Stanley", "Amara")},
+            "character_references": {
+                name: {
+                    "storage_path": f"admin/drama-character-references/{self.PROJECT_ID}/{name.lower()}.png",
+                    "mime_type": "image/png",
+                }
+                for name in ("Stanley", "Amara")
+            },
+        }
+
     def frame_row(self, status="approved"):
         return {
             "id": self.FRAME_ID,
@@ -567,6 +579,7 @@ class ApprovedOpeningFrameWorkerTests(unittest.TestCase):
         with patch.object(worker, "api", side_effect=[
             JsonResponse([self.frame_row()]),
             JsonResponse([{"movie_project_id": self.PROJECT_ID}]),
+            JsonResponse([{"project_data": self.project_data()}]),
         ]), patch.object(worker.SESSION, "get", return_value=DownloadResponse()), \
              patch.object(worker.requests, "post", return_value=UploadResponse()) as upload:
             result = worker.attach_approved_opening_frame(self.workflow(), {
@@ -575,6 +588,26 @@ class ApprovedOpeningFrameWorkerTests(unittest.TestCase):
         self.assertNotIn("__drama_approved_opening_frame", result)
         self.assertEqual(result["12"]["inputs"]["image"], "aam-opening-frames/approved.png")
         self.assertEqual(upload.call_args.kwargs["files"]["image"][2], "image/png")
+
+
+    def test_rejects_approved_frame_when_saved_character_reference_has_changed(self):
+        class JsonResponse:
+            def __init__(self, data): self.data = data
+            def json(self): return self.data
+        changed = self.project_data()
+        changed["character_references"]["Amara"]["storage_path"] = (
+            f"admin/drama-character-references/{self.PROJECT_ID}/new-amara.png"
+        )
+        with patch.object(worker, "api", side_effect=[
+            JsonResponse([self.frame_row()]),
+            JsonResponse([{"movie_project_id": self.PROJECT_ID}]),
+            JsonResponse([{"project_data": changed}]),
+        ]), patch.object(worker.SESSION, "get") as storage_get:
+            with self.assertRaisesRegex(RuntimeError, "identity.*stale|no longer matches"):
+                worker.attach_approved_opening_frame(self.workflow(), {
+                    "episode_id": self.EPISODE_ID, "scene_number": 4
+                })
+        storage_get.assert_not_called()
 
     def test_rejects_wrong_scene_before_downloading_frame(self):
         class Response:
