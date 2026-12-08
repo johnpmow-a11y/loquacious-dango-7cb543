@@ -196,6 +196,58 @@ def apply_scene_prompts(workflow: dict, prompt: str, negative_prompt: str) -> di
     return result
 
 
+def apply_scene_duration(workflow: dict, expected_duration: Any) -> dict:
+    """Set Wan latent frames from the approved clip duration instead of using a fixed 5.4s shot.
+
+    Wan's temporal latent length uses 4n+1 frames. The nearest valid frame
+    count is selected at the workflow's CreateVideo FPS; the final media
+    validator checks the resulting duration against the requested target.
+    """
+    import copy
+    if expected_duration is None:
+        return copy.deepcopy(workflow)
+    try:
+        target = float(expected_duration)
+    except (TypeError, ValueError) as exc:
+        raise RuntimeError("Queued expected_duration_seconds is not numeric.") from exc
+    if not math.isfinite(target) or not 1 <= target <= 30:
+        raise RuntimeError("Queued expected_duration_seconds must be a finite number between 1 and 30.")
+
+    result = copy.deepcopy(workflow)
+    fps_values = [
+        node.get("inputs", {}).get("fps")
+        for node in result.values()
+        if isinstance(node, dict) and node.get("class_type") == "CreateVideo"
+    ]
+    if not fps_values:
+        raise RuntimeError("The selected workflow has no CreateVideo FPS setting; cannot honour clip duration.")
+    try:
+        fps = float(fps_values[0])
+    except (TypeError, ValueError) as exc:
+        raise RuntimeError("The selected workflow has an invalid CreateVideo FPS setting.") from exc
+    if not math.isfinite(fps) or fps <= 0:
+        raise RuntimeError("The selected workflow has an invalid CreateVideo FPS setting.")
+
+    latent_nodes = [
+        node for node in result.values()
+        if isinstance(node, dict)
+        and node.get("class_type") == "EmptyHunyuanLatentVideo"
+        and isinstance(node.get("inputs"), dict)
+        and "length" in node["inputs"]
+    ]
+    if len(latent_nodes) != 1:
+        raise RuntimeError(
+            "The selected workflow must contain exactly one supported EmptyHunyuanLatentVideo length input."
+        )
+
+    requested_frames = target * fps
+    lower_k = max(1, int(math.floor((requested_frames - 1) / 4)))
+    candidates = {4 * lower_k + 1, 4 * (lower_k + 1) + 1}
+    selected_frames = min(candidates, key=lambda frames: abs(frames - requested_frames))
+    latent_nodes[0]["inputs"]["length"] = selected_frames
+    return result
+
+
 def comfy_submit(workflow: dict) -> str:
     response = requests.post(
         f"{COMFYUI_URL}/prompt",
@@ -499,6 +551,7 @@ def process(job: dict) -> None:
             str(job.get("prompt") or "").strip(),
             str(job.get("negative_prompt") or "").strip(),
         )
+        workflow = apply_scene_duration(workflow, job.get("expected_duration_seconds"))
         prompt_id = comfy_submit(workflow)
         outputs = comfy_wait(prompt_id, job_id)
 
