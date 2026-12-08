@@ -566,7 +566,9 @@ def _auto_select_audio_layers(job: dict, asset_root: Path) -> list[dict]:
     entries = catalog.get("assets") if isinstance(catalog, dict) else None
     if not isinstance(entries, list):
         raise RuntimeError("Sound-design catalog must contain an assets array.")
-    context_fields = ("action", "location", "time_of_day", "genre", "scene_type", "setting", "cultural_grounding")
+    context_fields = ("action", "location", "time_of_day", "genre", "scene_type", "setting", "cultural_grounding", "scene_label", "prompt")
+    # The queue persists the approved full scene prompt; use it as the authoritative
+    # fallback because legacy job rows do not carry each screenplay field separately.
     context = " ".join(str(job.get(key) or "") for key in context_fields).casefold()
     selected = []
     used_kinds = set()
