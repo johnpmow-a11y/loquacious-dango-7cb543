@@ -146,7 +146,7 @@ test('rejects scenes missing continuity notes', async () => {
     return value;
   });
   assert.equal(response.statusCode, 502);
-  assert.match(JSON.parse(response.body).error, /scene completeness, dialogue, numbering/);
+  assert.match(JSON.parse(response.body).error, /failed preflight after one bounded repair attempt/);
 });
 
 test('rejects placeholder text before any scenes can be queued', async () => {
@@ -155,7 +155,7 @@ test('rejects placeholder text before any scenes can be queued', async () => {
     return value;
   });
   assert.equal(response.statusCode, 502);
-  assert.match(JSON.parse(response.body).error, /scene completeness, dialogue, numbering/);
+  assert.match(JSON.parse(response.body).error, /failed preflight after one bounded repair attempt/);
 });
 
 test('rejects dialogue speakers who are not in the scene cast', async () => {
@@ -164,7 +164,7 @@ test('rejects dialogue speakers who are not in the scene cast', async () => {
     return value;
   });
   assert.equal(response.statusCode, 502);
-  assert.match(JSON.parse(response.body).error, /scene completeness, dialogue, numbering/);
+  assert.match(JSON.parse(response.body).error, /failed preflight after one bounded repair attempt/);
 });
 
 test('rejects scene cast names missing from the character bible', async () => {
@@ -173,7 +173,7 @@ test('rejects scene cast names missing from the character bible', async () => {
     return value;
   });
   assert.equal(response.statusCode, 502);
-  assert.match(JSON.parse(response.body).error, /scene completeness, dialogue, numbering/);
+  assert.match(JSON.parse(response.body).error, /failed preflight after one bounded repair attempt/);
 });
 
 
