@@ -75,11 +75,13 @@ def ensure_naija_tts_assets() -> None:
         "LLM/config.json", "LLM/model.safetensors",
         "wav2vec2-large-xlsr-53/config.json", "wav2vec2-large-xlsr-53/pytorch_model.bin",
     )
+    sparkvox_generator = sparkvox_dir / "sparkvox" / "models" / "codec" / "BiCodec" / "modules" / "generator.py"
+    generator_is_patched = sparkvox_generator.is_file() and "weights_only=False" in sparkvox_generator.read_text(encoding="utf-8")
     required_assets_ready = (
         all((model_dir / name).is_file() for name in required_model_files)
         and (repo_dir / "src" / "inference.py").is_file()
         and (sparkvox_dir / "sparkvox" / "tools" / "tokenizer" / "audio_tokenizer" / "bicodec" / "audio_tokenizer.py").is_file()
-        and (sparkvox_dir / "sparkvox" / "models" / "codec" / "BiCodec" / "modules" / "generator.py").is_file()
+        and generator_is_patched
         and python.is_file()
     )
     if required_assets_ready:
