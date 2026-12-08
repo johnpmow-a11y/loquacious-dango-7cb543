@@ -34,6 +34,48 @@ function extractOutputText(data) {
   }
   return chunks.join("\n").trim();
 }
+function validateSceneStructure(screenplay, characters) {
+  const scenes = screenplay?.scenes;
+  if (!Array.isArray(scenes) || scenes.length !== 111) {
+    return "The episode must contain exactly 111 scenes.";
+  }
+  const sceneDuration = 600 / 111;
+  const ordered = [...scenes].sort((a, b) => Number(a?.scene_number) - Number(b?.scene_number));
+  const malformedScene = ordered.some((scene, index) => {
+    if (!scene || typeof scene !== "object" || Array.isArray(scene)) return true;
+    const duration = Number(scene.duration_seconds);
+    const dialogue = scene.dialogue;
+    const sceneCharacters = scene.characters;
+    const requiredSceneText = [scene.location, scene.action, scene.time_of_day, scene.continuity_notes];
+    const hasMissingSceneText = requiredSceneText.some(value => !String(value || "").trim());
+    const placeholderPattern = /\\b(?:tbd|todo|placeholder|insert scene|scene description here|to be determined)\\b/i;
+    const hasPlaceholder = requiredSceneText.some(value => placeholderPattern.test(String(value || "")))
+      || (Array.isArray(dialogue) && dialogue.some(line => placeholderPattern.test(String(line?.text || ""))));
+    const validSceneCharacters = Array.isArray(sceneCharacters)
+      && sceneCharacters.length > 0
+      && sceneCharacters.every(name => typeof name === "string" && name.trim() && Object.hasOwn(characters, name.trim()))
+      && new Set(sceneCharacters.map(name => String(name).trim().toLocaleLowerCase("en-US"))).size === sceneCharacters.length;
+    const sceneCharacterSet = validSceneCharacters ? new Set(sceneCharacters.map(name => name.trim())) : new Set();
+    return Number(scene.scene_number) !== index + 1
+      || !Number.isFinite(duration)
+      || Math.abs(duration - sceneDuration) > 0.01
+      || hasMissingSceneText
+      || hasPlaceholder
+      || !validSceneCharacters
+      || !Array.isArray(dialogue)
+      || dialogue.length === 0
+      || dialogue.some(line => !line || typeof line !== "object"
+        || !String(line.speaker || "").trim()
+        || !String(line.text || "").trim()
+        || !sceneCharacterSet.has(String(line.speaker || "").trim())
+        || !Object.hasOwn(characters, String(line.speaker || "").trim()));
+  });
+  const total = ordered.reduce((sum, scene) => sum + Number(scene?.duration_seconds), 0);
+  if (malformedScene || !Number.isFinite(total) || Math.abs(total - 600) > 0.1) {
+    return "One or more scenes failed completeness, cast/dialogue, numbering, placeholder or exact ten-minute timing validation.";
+  }
+  return null;
+}
 export async function handler(event) {
   if (event.httpMethod === "OPTIONS") return json(204, {});
   if (event.httpMethod !== "POST") return json(405, { error: "Method not allowed." });
@@ -162,47 +204,63 @@ export async function handler(event) {
     if (!Array.isArray(scenes) || scenes.length !== 111 || !characters || typeof characters !== "object") {
       return json(502, { error: "Studio AI did not return the required 111 scenes and character bible. Nothing was queued." });
     }
-    const sceneDuration = 600 / 111;
-    const ordered = [...scenes].sort((a, b) => Number(a?.scene_number) - Number(b?.scene_number));
-    const malformedScene = ordered.some((scene, index) => {
-      if (!scene || typeof scene !== "object" || Array.isArray(scene)) return true;
-      const duration = Number(scene.duration_seconds);
-      const dialogue = scene.dialogue;
-      const sceneCharacters = scene.characters;
-      const requiredSceneText = [
-        scene.location, scene.action, scene.time_of_day, scene.continuity_notes
-      ];
-      const hasMissingSceneText = requiredSceneText.some(value => !String(value || "").trim());
-      const placeholderPattern = /\b(?:tbd|todo|placeholder|insert scene|scene description here|to be determined)\b/i;
-      const hasPlaceholder = requiredSceneText.some(value => placeholderPattern.test(String(value || "")))
-        || (Array.isArray(dialogue) && dialogue.some(line =>
-          placeholderPattern.test(String(line?.text || ""))));
-      const validSceneCharacters = Array.isArray(sceneCharacters)
-        && sceneCharacters.length > 0
-        && sceneCharacters.every(name => typeof name === "string"
-          && name.trim()
-          && Object.hasOwn(characters, name.trim()))
-        && new Set(sceneCharacters.map(name => String(name).trim().toLocaleLowerCase("en-US"))).size === sceneCharacters.length;
-      const sceneCharacterSet = validSceneCharacters
-        ? new Set(sceneCharacters.map(name => name.trim()))
-        : new Set();
-      return Number(scene.scene_number) !== index + 1
-        || !Number.isFinite(duration)
-        || Math.abs(duration - sceneDuration) > 0.01
-        || hasMissingSceneText
-        || hasPlaceholder
-        || !validSceneCharacters
-        || !Array.isArray(dialogue)
-        || dialogue.length === 0
-        || dialogue.some(line => !line || typeof line !== "object"
-          || !String(line.speaker || "").trim()
-          || !String(line.text || "").trim()
-          || !sceneCharacterSet.has(String(line.speaker || "").trim())
-          || !Object.hasOwn(characters, String(line.speaker || "").trim()));
-    });
-    const total = ordered.reduce((sum, scene) => sum + Number(scene.duration_seconds), 0);
-    if (malformedScene || !Number.isFinite(total) || Math.abs(total - 600) > 0.1) {
-      return json(502, { error: "Studio AI screenplay failed scene completeness, dialogue, numbering, or exact ten-minute timing validation. Nothing was queued." });
+    let sceneValidationError = validateSceneStructure(screenplay, characters);
+    if (sceneValidationError) {
+      // One bounded repair attempt: preserve the approved story, setting and cast;
+      // ask the model to repair only objectively validated scene-structure defects.
+      const repairResponse = await fetch("https://api.openai.com/v1/responses", {
+        method: "POST",
+        headers: { Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json" },
+        body: JSON.stringify({
+          model,
+          instructions: [
+            instructions,
+            "BOUNDED STRUCTURAL REPAIR PASS: the supplied screenplay failed deterministic preflight.",
+            "Return the complete corrected JSON screenplay, not a patch.",
+            "Preserve the story, all established events, country, production bible, character identities, ages, wardrobe, scene locations, actions and dialogue meaning.",
+            "Do not invent new characters or rewrite plot to evade validation.",
+            "Correct only the reported structural defects. Exactly 111 consecutively numbered scenes, each 600/111 seconds, total exactly 600 seconds; every scene needs nonempty location, action, time_of_day, continuity_notes, valid scene cast and dialogue whose speakers are in that cast and character bible.",
+            "Remove placeholders and do not introduce filler. If a defect cannot be safely corrected without changing story facts, return the screenplay unchanged so validation rejects it."
+          ].join(" "),
+          input: [
+            userInput,
+            "",
+            "THE FIRST DRAFT FAILED THIS PREFLIGHT CHECK:",
+            sceneValidationError,
+            "Return the full corrected screenplay JSON now."
+          ].join("\n"),
+          text: { format: { type: "json_object" } },
+          max_output_tokens: 30000
+        }),
+        signal: AbortSignal.timeout(240000)
+      });
+      const repairData = await repairResponse.json().catch(() => ({}));
+      if (repairResponse.ok) {
+        const repairedOutput = extractOutputText(repairData);
+        if (repairedOutput) {
+          try {
+            const repaired = JSON.parse(repairedOutput);
+            const repairedBible = repaired?.production_bible;
+            const repairedCharacters = repaired?.character_bible?.characters;
+            const sameEpisode = Number(repaired?.episode_number) === Number(screenplay?.episode_number);
+            const sameCountry = canonicalCountry(repairedBible?.setting_country) === screenplayCountryKey;
+            const sameCharacterNames = repairedCharacters && characters
+              && Object.keys(repairedCharacters).sort().join("\\n") === Object.keys(characters).sort().join("\\n");
+            if (sameEpisode && sameCountry && sameCharacterNames) {
+              const repairedValidation = validateSceneStructure(repaired, repairedCharacters);
+              if (!repairedValidation) {
+                screenplay = repaired;
+                sceneValidationError = null;
+              }
+            }
+          } catch {
+            // A malformed repair is rejected by retaining the original failed draft.
+          }
+        }
+      }
+    }
+    if (sceneValidationError) {
+      return json(502, { error: `Studio AI screenplay failed preflight after one bounded repair attempt: ${sceneValidationError} Nothing was queued.` });
     }
     return json(200, { ok: true, model, screenplay });
   } catch (error) {
