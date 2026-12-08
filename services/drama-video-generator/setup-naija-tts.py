@@ -90,7 +90,7 @@ def main() -> None:
         elif adaptive_dtype not in inference_source:
             raise RuntimeError("Could not apply the GPU-compatible precision setting to the 9jaLingo inference loader.")
 
-    if not (model_dir / "speaker_global_tokens.json").is_file():
+    if not (model_dir / "speaker_global_tokens.json").is_file() or not (model_dir / "config.yaml").is_file():
         model_dir.parent.mkdir(parents=True, exist_ok=True)
         code = (
             "from huggingface_hub import snapshot_download; "
@@ -103,6 +103,7 @@ def main() -> None:
         tts_repo / "src" / "inference.py",
         sparkvox_repo / "sparkvox" / "tools" / "tokenizer" / "audio_tokenizer" / "bicodec" / "audio_tokenizer.py",
         model_dir / "speaker_global_tokens.json",
+        model_dir / "config.yaml",
     ]
     missing = [str(path) for path in required if not path.is_file()]
     if missing:
