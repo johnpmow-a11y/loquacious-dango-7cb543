@@ -228,7 +228,8 @@ test('character reference upload rejects image content that does not match its M
   }
 });
 
-test('
+test('episode creation refuses skipped numbers', async () => {
+  await withMockFetch(2, async inserted => {
     const response = await handler({
       httpMethod: 'POST',
       body: JSON.stringify({
