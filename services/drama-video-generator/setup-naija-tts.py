@@ -63,6 +63,16 @@ def main() -> None:
         "sparkvox/tools/tokenizer/audio_tokenizer/bicodec/audio_tokenizer.py", 5,
     )
     model_dir = discover_asset("DRAMA_NAIJA_TTS_MODEL_DIR", model_default, "speaker_global_tokens.json", 0)
+    required_model_files = (
+        "speaker_global_tokens.json", "config.yaml", "BiCodec/model.safetensors",
+        "LLM/config.json", "LLM/model.safetensors",
+        "wav2vec2-large-xlsr-53/config.json", "wav2vec2-large-xlsr-53/pytorch_model.bin",
+    )
+    if str(model_dir).startswith("/kaggle/input") and not all((model_dir / name).is_file() for name in required_model_files):
+        model_dir = model_default
+    sparkvox_generator_path = sparkvox_repo / "sparkvox" / "models" / "codec" / "BiCodec" / "modules" / "generator.py"
+    if str(sparkvox_repo).startswith("/kaggle/input") and not sparkvox_generator_path.is_file():
+        sparkvox_repo = sparkvox_default
 
     if not VENV_PYTHON.is_file():
         venv.EnvBuilder(with_pip=True, system_site_packages=True).create(VENV_DIR)
@@ -106,11 +116,7 @@ def main() -> None:
         elif explicit_load not in generator_source:
             raise RuntimeError("Could not apply the PyTorch 2.6+ checkpoint-loading compatibility patch to SparkVox.")
 
-    required_model_files = [
-        "speaker_global_tokens.json", "config.yaml", "BiCodec/model.safetensors",
-        "LLM/config.json", "LLM/model.safetensors",
-        "wav2vec2-large-xlsr-53/config.json", "wav2vec2-large-xlsr-53/pytorch_model.bin",
-    ]
+    required_model_files = tuple(required_model_files)
     if not all((model_dir / name).is_file() for name in required_model_files):
         free_gib = shutil.disk_usage(model_dir.parent).free / (1024 ** 3)
         if free_gib < 8:
