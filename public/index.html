@@ -1141,9 +1141,9 @@ async function adminDramaGenerateFromIdea(){
  }
  const profile={
   country:document.getElementById('dramaProductionCountry')?.value?.trim()||saved.production_profile?.country||'',
-  language:document.getElementById('dramaProductionLanguage')?.value?.trim()||'English',
+  language:document.getElementById('dramaProductionLanguage')?.value?.trim()||'Auto-detect',
   accent:document.getElementById('dramaProductionAccent')?.value?.trim()||'',
-  subtitle_language:document.getElementById('dramaSubtitleLanguage')?.value?.trim()||'English'
+  subtitle_language:document.getElementById('dramaSubtitleLanguage')?.value?.trim()||'Same as spoken language'
  };
  button.disabled=true;button.textContent='Studio AI is developing your story…';
  if(status)status.textContent='Building the story, character bible and 111 production scenes. This may take a few minutes.';
@@ -1174,9 +1174,9 @@ async function adminDramaReviseScreenplay(){
  let saved={};try{saved=JSON.parse(localStorage.getItem('aamMovieStudioProjectData:'+projectId)||'{}');}catch{}
  const profile={
   country:document.getElementById('dramaProductionCountry')?.value?.trim()||saved.production_profile?.country||base.production_bible?.setting_country||'',
-  language:document.getElementById('dramaProductionLanguage')?.value?.trim()||'English',
-  accent:document.getElementById('dramaProductionAccent')?.value?.trim()||'',
-  subtitle_language:document.getElementById('dramaSubtitleLanguage')?.value?.trim()||'English'
+  language:(()=>{const selected=document.getElementById('dramaProductionLanguage')?.value?.trim()||'';return selected&&selected!=='Auto-detect'?selected:base.production_profile?.language||base.production_bible?.language_and_register||'Auto-detect';})(),
+  accent:document.getElementById('dramaProductionAccent')?.value?.trim()||base.production_profile?.accent||'',
+  subtitle_language:document.getElementById('dramaSubtitleLanguage')?.value?.trim()||base.production_profile?.subtitle_language||'Same as spoken language'
  };
  button.disabled=true;button.textContent='Applying your exact changes…';
  if(status)status.textContent='Revising only the requested details and protecting the existing story, characters and setting…';
@@ -1226,11 +1226,13 @@ async function adminDramaImportScreenplay(mode='queue'){
  const savedProfile=savedProjectData.production_profile||{};
  const formProfile={
   country:document.getElementById('dramaProductionCountry')?.value?.trim()||savedProfile.country||'Unspecified country',
-  language:document.getElementById('dramaProductionLanguage')?.value||savedProfile.language||'English',
+  language:document.getElementById('dramaProductionLanguage')?.value?.trim()||savedProfile.language||'Auto-detect',
   accent:document.getElementById('dramaProductionAccent')?.value?.trim()||savedProfile.accent||'',
-  subtitle_language:document.getElementById('dramaSubtitleLanguage')?.value?.trim()||savedProfile.subtitle_language||'English'
+  subtitle_language:document.getElementById('dramaSubtitleLanguage')?.value?.trim()||savedProfile.subtitle_language||'Same as spoken language'
  };
  const profile={...formProfile,...(script.production_profile||{}),country:String(productionBible.setting_country||formProfile.country)};
+ const detectedLanguage=String(script.production_profile?.language||'').trim();
+ if(!detectedLanguage||detectedLanguage.toLowerCase()==='auto-detect')profile.language=String(productionBible.language_and_register||formProfile.language);
  const voiceFamilies={english:['a','b'],spanish:['e'],french:['f'],hindi:['h'],italian:['i'],japanese:['j'],mandarin:['z'],chinese:['z'],portuguese:['p']};
  const naijaVoiceFamilies={'hausa':'hau','igbo':'ig','yoruba':'yor','nigerian pidgin':'pcm','pidgin':'pcm'};
  const languageKey=String(profile.language||'').toLowerCase();
