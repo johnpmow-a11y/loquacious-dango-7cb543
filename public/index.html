@@ -739,7 +739,7 @@ async function adminDramaPanel(){
    '<label>Dialogue (one line per character)</label><textarea id="dramaGenDialogue" rows="6" placeholder="Stanley: We need to find the original register.&#10;Michael: Then we should return to the archive.&#10;Lillian: You must be careful."></textarea>'+
    '<p class="muted">Use “Character: spoken words”. Optional voice override: “Stanley [am_michael]: spoken words”. Character defaults include Stanley am_michael, Michael bm_george, Amara af_heart, Emeka am_fenrir, Peter bm_lewis, Mr Adeyemi bm_daniel, Daniel am_puck and Lillian bf_emma.</p>'+
    '<button class="btn secondary" onclick="adminDramaSaveSceneDraft()">Save Scene Draft on This Device</button><button class="btn" onclick="adminDramaQueueScene()">Queue Scene for Generation</button><button class="btn secondary" onclick="adminDramaListSceneJobs()">Refresh Scene Jobs</button><div id="dramaSceneStatus" class="muted" aria-live="polite" style="margin:10px 0"></div><div id="dramaSceneJobs" class="muted"></div></section>'+
-   '<section class="profile-card" style="margin-top:18px"><h2>Opening-Frame Visual Review</h2><p class="muted">Review private Qwen scene opening frames here. Approving a frame records administrator review; it does not start video rendering. Only a future verified worker handoff may use an approved frame.</p><button class="btn secondary" onclick="adminDramaLoadOpeningFrames()">Refresh Pending Frames</button><div id="dramaOpeningFrameReviews" class="muted" aria-live="polite">Loading pending opening frames…</div></section>'+
+   '<section class="profile-card" style="margin-top:18px"><h2>Opening-Frame Visual Review</h2><p class="muted">Review private Qwen scene opening frames here. Once approved, a frame is automatically attached when its project, episode, scene number and ordered character cast exactly match a scene being queued. Approval alone does not start rendering.</p><button class="btn secondary" onclick="adminDramaLoadOpeningFrames()">Refresh Pending Frames</button><div id="dramaOpeningFrameReviews" class="muted" aria-live="polite">Loading pending opening frames…</div></section>'+
    '<section class="profile-card" style="margin-top:18px"><h2>Episode Library</h2>'+
    (episodes.map(e=>'<article class="history-item"><strong>Episode '+String(e.episode_number).padStart(3,'0')+' · '+esc(e.title)+'</strong><p>Library: '+esc(e.status)+' · Production: <strong>'+esc(e.production_status||'queued')+'</strong> · Planned release: '+esc(e.release_at?new Date(e.release_at).toLocaleString():'No release date')+'</p>'+(e.last_error?'<p class="muted">'+esc(e.last_error)+'</p>':'')+(e.playback_url?'<video controls playsinline preload="metadata" data-drama-episode="'+esc(e.id)+'" style="width:100%;max-height:360px;background:#000;border-radius:12px" src="'+esc(e.playback_url)+'"></video><button class="btn secondary" type="button" onclick="adminDramaSaveToGallery(\''+esc(e.id)+'\')">Save Video to Photos / Gallery</button><button class="btn secondary" type="button" onclick="adminDramaContinueFromEpisode(\''+esc(e.id)+'\')">Continue This Movie</button><p class="muted" id="dramaPlaybackState-'+esc(e.id)+'">Play the complete episode with sound. A quality-check episode must be reviewed and approved before publishing.</p>':'')+(e.status==='ready'&&e.production_status==='quality_check'?'<button class="btn" id="dramaApprove-'+esc(e.id)+'" style="display:none" onclick="adminDramaApprove(\''+esc(e.id)+'\')">Approve After Full Review</button>':'')+(e.status==='ready'&&e.production_status==='approved'?'<button class="btn" id="dramaPublish-'+esc(e.id)+'" style="display:none" onclick="adminDramaPublish(\''+esc(e.id)+'\')">Publish Episode</button>':'')+(e.production_status==='published'?'<p class="muted">Published to the social feed.</p>':'')+'</article>').join('')||'<p class="muted">No episodes have been added yet.</p>')+'</section>');
   window.aamDramaPlaybackVerified=new Set();
@@ -861,7 +861,7 @@ async function adminDramaReviewOpeningFrame(frameId,decision){
  if(!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(String(frameId||'')))return toast('Choose a valid opening frame.');
  let rejectionReason='';
  if(decision==='approve'){
-  if(!confirm('Approve this exact opening frame for possible future Wan video handoff? This will not start rendering.'))return;
+  if(!confirm('Approve this exact opening frame for matching scene use? Approval does not start rendering; it allows a matching queued scene to use this frame.'))return;
  }else{
   rejectionReason=prompt('Why should this opening frame be rejected?');
   if(rejectionReason===null)return;
@@ -1118,31 +1118,63 @@ async function adminDramaImportScreenplay(mode='queue'){
   if(!workflowResponse.ok)throw new Error('The bundled video workflow could not be loaded.');
   const workflow=await workflowResponse.json(),token=sessionStorage.getItem('btAdminToken');
   const savedReferences=savedProjectData.character_references&&typeof savedProjectData.character_references==='object'?savedProjectData.character_references:{};
+  let approvedOpeningFrames=[];
+  try{
+   const approvedResult=await adminDramaApi({action:'opening_frame_list',movie_project_id:projectId,status:'approved'});
+   approvedOpeningFrames=Array.isArray(approvedResult.frames)?approvedResult.frames:[];
+  }catch(error){
+   console.warn('Approved opening-frame lookup unavailable; preserving the existing single-reference scene path.',error);
+  }
+  const findApprovedFrame=scene=>{
+   const names=(scene.characters||[]).map(name=>String(name||'').trim());
+   if(!names.length||names.length>3)return null;
+   return approvedOpeningFrames.find(frame=>{
+    const manifest=Array.isArray(frame.reference_manifest)?frame.reference_manifest:[];
+    const frameNames=manifest.map(item=>String(item?.character_name||'').trim());
+    return String(frame.episode_id||'')===String(episodeId)&&Number(frame.scene_number)===Number(scene.scene_number)&&
+     frameNames.length===names.length&&frameNames.every((name,index)=>name.toLocaleLowerCase('en-US')===names[index].toLocaleLowerCase('en-US'));
+   })||null;
+  };
   const hasReferencedScenes=prepared.some(scene=>(scene.characters||[]).some(name=>savedReferences[name]?.storage_path));
+  const hasApprovedFrameScenes=prepared.some(scene=>findApprovedFrame(scene));
   let referenceWorkflow=null;
-  if(hasReferencedScenes){
+  if(hasReferencedScenes||hasApprovedFrameScenes){
    const referenceResponse=await fetch('/wan22-ti2v-5b-i2v-api.json',{cache:'no-store'});
    if(!referenceResponse.ok)throw new Error('The Wan 2.2 image-to-video workflow could not be loaded. No scenes were queued.');
    referenceWorkflow=await referenceResponse.json();
   }
-  let queued=0,referenceQueued=0;
+  let queued=0,referenceQueued=0,groupFrameQueued=0;
   for(const scene of prepared){
    if(status)status.textContent='Queueing scene '+scene.scene_number+' of '+prepared.length+'…';
+   const approvedFrame=findApprovedFrame(scene);
    const leadReference=(scene.characters||[]).map(name=>({character_name:name,reference:savedReferences[name]})).find(item=>item.reference?.storage_path);
-   const sceneWorkflow=leadReference?{
-    ...referenceWorkflow,
-    __drama_character_references:[{
-     character_name:leadReference.character_name,
-     storage_path:leadReference.reference.storage_path,
-     mime_type:leadReference.reference.mime_type
-    }]
-   }:workflow;
+   let sceneWorkflow=workflow;
+   if(approvedFrame){
+    const groupWorkflow=JSON.parse(JSON.stringify(referenceWorkflow));
+    let placeholderCount=0;
+    for(const node of Object.values(groupWorkflow)){
+     if(node?.class_type==='LoadImage'&&node.inputs?.image==='{{DRAMA_REFERENCE_IMAGE}}'){
+      node.inputs.image='{{DRAMA_APPROVED_OPENING_FRAME}}';placeholderCount++;
+     }
+    }
+    if(placeholderCount!==1)throw new Error('Wan 2.2 must contain exactly one image input before an approved group frame can be queued.');
+    sceneWorkflow={...groupWorkflow,__drama_approved_opening_frame:{frame_id:approvedFrame.id,scene_characters:(scene.characters||[]).map(name=>String(name).trim())}};
+   }else if(leadReference){
+    sceneWorkflow={
+     ...referenceWorkflow,
+     __drama_character_references:[{
+      character_name:leadReference.character_name,
+      storage_path:leadReference.reference.storage_path,
+      mime_type:leadReference.reference.mime_type
+     }]
+    };
+   }
    const response=await fetch('/.netlify/functions/drama-generation-jobs',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'enqueue',token,episode_id:episodeId,...scene,workflow:sceneWorkflow})});
    const data=await response.json().catch(()=>({}));
    if(!response.ok)throw new Error('Stopped after '+queued+' scenes. Scene '+scene.scene_number+': '+(data.error||'Queue request failed.')+' Check existing jobs before retrying; duplicates are protected.');
-   queued++;if(leadReference)referenceQueued++;
+   queued++;if(approvedFrame)groupFrameQueued++;else if(leadReference)referenceQueued++;
   }
-  if(status)status.textContent='All '+queued+' scenes are queued. '+referenceQueued+' scenes use a saved lead-character reference image; additional characters remain prompt-conditioned. Production profile: '+profile.country+' · '+profile.language+' · subtitles '+(profile.subtitle_language||profile.language)+'. Generation begins only when the GPU worker is online.';
+  if(status)status.textContent='All '+queued+' scenes are queued. '+groupFrameQueued+' scenes use an administrator-approved multi-character opening frame; '+referenceQueued+' scenes use a saved lead-character reference image. Other scenes use the standard video workflow. Production profile: '+profile.country+' · '+profile.language+' · subtitles '+(profile.subtitle_language||profile.language)+'. Generation begins only when the GPU worker is online.';
   toast('Complete screenplay queued for video production.');
   await adminDramaListSceneJobs();await adminDramaEngineStatus();
  }catch(e){if(status)status.textContent=e.message||'Screenplay queue stopped. Check the existing scene jobs before retrying.';toast(e.message||'Could not queue screenplay.');}
