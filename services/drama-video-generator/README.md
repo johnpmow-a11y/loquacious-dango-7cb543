@@ -19,8 +19,11 @@ The episode planner accepts a top-level `production_profile` and requires a `pro
 
 The Admin Movie Studio accepts a structured screenplay JSON with:
 - `production_profile`: country, dialogue language, locale/accent, subtitle language, and visual style.
-- `character_bible.characters`: one entry per character with `appearance`, optional `wardrobe`, and a stable Kokoro `voice` preset.
-- `scenes`: consecutive `scene_number` values, `duration_seconds` values, location, action, character names, continuity notes, and dialogue.
+- `production_bible`: required country, region/city, time period, cultural grounding, language/register, visual rules, and anti-stereotype notes.
+- `character_bible.characters`: one entry per character with appearance, stable age, hair style/length/texture/colour, skin tone, build, wardrobe palette/items, identity anchor, and a stable Kokoro `voice` preset.
+- `scenes`: consecutive `scene_number` values, `duration_seconds` values, culturally plausible location, action, character names, continuity notes, and dialogue.
+
+The importer injects the production bible and each on-screen character's identity anchor and detailed appearance into that scene's positive video prompt. It rejects incomplete production bibles or character locks before queueing.
 
 The Admin importer validates a total runtime of 600 seconds (±1 second), exactly 111 consecutive scene numbers, the installed workflow's 5.4-second shot duration, character identity descriptions, and stable voice assignments. Each scene prompt repeats the character bible's approved appearance, wardrobe and any supplied fixed age, hair, skin-tone, build and distinguishing-feature traits; the exact identity-lock data is also stored in each queued job for audit. The screenplay endpoint rejects missing production bibles or incomplete hair/wardrobe identity anchors before any scene can be queued. This is text-based prompt conditioning only: the bundled Wan text-to-video workflow does not accept reference portraits or guarantee the same generated face across shots. Multiple speakers may converse within a scene; every speaker must be listed in that scene and retain the voice assigned in the character bible. It then submits scenes to the private queue in order. If a request fails part-way through, it stops and reports how many scenes were queued; check the scene queue before retrying.
 
@@ -213,6 +216,12 @@ Optional:
 ## Workflow contract
 
 Each job must contain a ComfyUI API-format workflow object (node IDs mapped to class_type and inputs). A ComfyUI canvas export with a top-level nodes array is rejected. Include {{DRAMA_PROMPT}} in the positive prompt input and optionally {{DRAMA_NEGATIVE_PROMPT}} in the negative prompt input. The worker injects the scene-specific text and refuses to run if the positive placeholder is missing. It also refuses image-only graphs unless they contain a recognized video saver (SaveVideo, VHS_VideoCombine, or LTXVSaveVideo), so a still-image workflow cannot enter the scene queue as if it could produce footage.
+
+## Visual identity and reference-image limitations
+
+The currently bundled `wan21-t2v-1.3b-api.json` workflow is text-to-video only. It contains a text prompt encoder, empty video latent, sampler, decoder and video saver; it does not load a character reference image, use image-to-video conditioning, or guarantee the same actor's face across separate shots. Repeating the character identity anchor, hair and wardrobe in every scene prompt improves instruction consistency but is not identity-preserving reference conditioning.
+
+Do not describe the current workflow as supporting reference-character images, face locking, or guaranteed actor continuity. Those capabilities require a separately validated image-conditioned workflow and a real multi-shot identity test before being enabled. Until then, character appearance consistency is prompt-guided and must be visually reviewed.
 
 ## Honest production gates
 
