@@ -142,7 +142,7 @@ def validate_api_workflow(workflow: dict) -> None:
         )
     workflow_nodes = {
         node_id: node for node_id, node in workflow.items()
-        if node_id != "__drama_character_references"
+        if node_id not in {"__drama_character_references", "__drama_approved_opening_frame"}
     }
     invalid = [
         str(node_id) for node_id, node in workflow_nodes.items()
@@ -250,6 +250,112 @@ def apply_scene_duration(workflow: dict, expected_duration: Any) -> dict:
     candidates = {4 * lower_k + 1, 4 * (lower_k + 1) + 1}
     selected_frames = min(candidates, key=lambda frames: abs(frames - requested_frames))
     latent_nodes[0]["inputs"]["length"] = selected_frames
+    return result
+
+
+def attach_approved_opening_frame(workflow: dict, job: dict) -> dict:
+    """Attach only a project/episode/scene-matched, administrator-approved Qwen frame."""
+    import copy
+    from io import BytesIO
+
+    result = copy.deepcopy(workflow)
+    metadata = result.pop("__drama_approved_opening_frame", None)
+    if metadata is None:
+        return result
+    if "__drama_character_references" in result:
+        raise RuntimeError("An approved group opening frame cannot be combined with the legacy lead-character image path.")
+    if not isinstance(metadata, dict):
+        raise RuntimeError("Approved opening-frame metadata is invalid.")
+    frame_id = str(metadata.get("frame_id") or "")
+    scene_characters = metadata.get("scene_characters")
+    if not re.fullmatch(
+        r"[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}",
+        frame_id,
+        re.I,
+    ):
+        raise RuntimeError("Approved opening-frame ID is invalid.")
+    if not isinstance(scene_characters, list) or not 1 <= len(scene_characters) <= 3:
+        raise RuntimeError("Approved opening-frame handoff requires one to three named scene characters.")
+    names = [str(name or "").strip() for name in scene_characters]
+    if any(not name for name in names) or len({name.casefold() for name in names}) != len(names):
+        raise RuntimeError("Scene character names are empty or duplicated.")
+
+    frame_rows = api(
+        f"aam_drama_opening_frames?select=id,movie_project_id,episode_id,scene_number,opening_frame_path,reference_manifest,status&id=eq.{quote(frame_id)}&limit=1"
+    ).json()
+    if not frame_rows:
+        raise RuntimeError("The approved opening-frame record could not be found.")
+    frame = frame_rows[0]
+    if frame.get("status") != "approved":
+        raise RuntimeError("The opening frame has not received administrator approval.")
+    if str(frame.get("episode_id") or "") != str(job.get("episode_id") or ""):
+        raise RuntimeError("The approved opening frame belongs to a different episode.")
+    if int(frame.get("scene_number") or 0) != int(job.get("scene_number") or 0):
+        raise RuntimeError("The approved opening frame belongs to a different scene number.")
+
+    episode_rows = api(
+        f"aam_drama_episodes?select=movie_project_id&id=eq.{quote(str(job['episode_id']))}&limit=1"
+    ).json()
+    if not episode_rows or not episode_rows[0].get("movie_project_id"):
+        raise RuntimeError("The scene's movie project could not be verified for its approved opening frame.")
+    project_id = str(episode_rows[0]["movie_project_id"])
+    if str(frame.get("movie_project_id") or "") != project_id:
+        raise RuntimeError("The approved opening frame belongs to another movie project.")
+
+    expected_prefix = f"admin/drama-opening-frames/{project_id}/"
+    storage_path = str(frame.get("opening_frame_path") or "")
+    if (not storage_path.startswith(expected_prefix) or ".." in storage_path.split("/")
+            or "\\" in storage_path or "/" in storage_path[len(expected_prefix):]
+            or not storage_path.lower().endswith(".png")):
+        raise RuntimeError("Approved opening-frame storage path is not a project-scoped PNG.")
+
+    manifest = frame.get("reference_manifest")
+    if not isinstance(manifest, list) or len(manifest) != len(names):
+        raise RuntimeError("Approved opening-frame character manifest does not match the scene cast.")
+    manifest_names = [str(item.get("character_name") or "").strip() for item in manifest if isinstance(item, dict)]
+    if len(manifest_names) != len(names) or [name.casefold() for name in manifest_names] != [name.casefold() for name in names]:
+        raise RuntimeError("Approved opening-frame character order or names do not match the queued scene.")
+    for item in manifest:
+        ref_path = str(item.get("storage_path") or "")
+        if not ref_path.startswith(f"admin/drama-character-references/{project_id}/") or ".." in ref_path.split("/"):
+            raise RuntimeError("An approved frame manifest contains a cross-project character reference.")
+        if item.get("mime_type") not in {"image/jpeg", "image/png", "image/webp"} or not isinstance(item.get("character_bible"), dict):
+            raise RuntimeError("Approved frame manifest contains invalid character identity data.")
+
+    encoded_path = quote(storage_path, safe="/")
+    response = SESSION.get(
+        f"{SUPABASE_URL}/storage/v1/object/authenticated/{BUCKET}/{encoded_path}",
+        timeout=45,
+    )
+    response.raise_for_status()
+    image_bytes = response.content
+    if not image_bytes or len(image_bytes) > 16 * 1024 * 1024 or image_bytes[:8] != bytes([137, 80, 78, 71, 13, 10, 26, 10]):
+        raise RuntimeError("Approved opening frame is empty, too large, or not a valid PNG image.")
+
+    load_nodes = [
+        node for node in result.values()
+        if isinstance(node, dict)
+        and node.get("class_type") == "LoadImage"
+        and isinstance(node.get("inputs"), dict)
+        and node["inputs"].get("image") == "{{DRAMA_APPROVED_OPENING_FRAME}}"
+    ]
+    if len(load_nodes) != 1:
+        raise RuntimeError("Wan I2V workflow must contain exactly one approved opening-frame placeholder.")
+
+    upload = requests.post(
+        f"{COMFYUI_URL}/upload/image",
+        files={"image": ("approved-opening-frame.png", BytesIO(image_bytes), "image/png")},
+        data={"type": "input", "overwrite": "true"},
+        timeout=90,
+    )
+    upload.raise_for_status()
+    upload_data = upload.json()
+    uploaded_name = str(upload_data.get("name") or "").strip()
+    subfolder = str(upload_data.get("subfolder") or "").strip("/")
+    if not uploaded_name:
+        raise RuntimeError("ComfyUI did not return the approved opening-frame image name.")
+    load_nodes[0]["inputs"]["image"] = f"{subfolder}/{uploaded_name}" if subfolder else uploaded_name
+    print(f"Attached administrator-approved group opening frame {frame_id} to scene {job.get('scene_number')}.")
     return result
 
 
@@ -631,6 +737,7 @@ def process(job: dict) -> None:
             str(job.get("negative_prompt") or "").strip(),
         )
         workflow = apply_scene_duration(workflow, job.get("expected_duration_seconds"))
+        workflow = attach_approved_opening_frame(workflow, job)
         workflow = attach_character_reference_image(workflow, job)
         prompt_id = comfy_submit(workflow)
         outputs = comfy_wait(prompt_id, job_id)
