@@ -30,7 +30,7 @@ jobs:
       - name: Install Netlify function dependencies
         run: npm install --ignore-scripts --no-audit --no-fund
       - name: Run drama generation Netlify function tests
-        run: node --test netlify/functions/admin-ai-studio-jobs.test.mjs netlify/functions/admin-ai-studio-provider-secrets.test.mjs netlify/functions/media-edit-orders.test.mjs netlify/functions/drama-generation-jobs.test.mjs netlify/functions/drama-screenplay-ai.test.mjs netlify/functions/drama-continuity-import.test.mjs netlify/functions/social-chat.test.mjs netlify/functions/social-chat-r2.test.mjs
+        run: node --test netlify/functions/admin-ai-studio-jobs.test.mjs netlify/functions/admin-ai-studio-provider-secrets.test.mjs netlify/functions/media-edit-orders.test.mjs netlify/functions/drama-generation-jobs.test.mjs netlify/functions/drama-screenplay-ai.test.mjs netlify/functions/drama-screenplay-ai-start.test.mjs netlify/functions/drama-screenplay-ai-background.test.mjs netlify/functions/drama-screenplay-ai-status.test.mjs netlify/functions/drama-continuity-import.test.mjs netlify/functions/social-chat.test.mjs netlify/functions/social-chat-r2.test.mjs
       - name: Check customer chat playback UI and function syntax
         run: |
           node --check public/social.js
