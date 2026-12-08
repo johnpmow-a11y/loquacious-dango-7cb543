@@ -887,7 +887,7 @@ async function adminDramaListSceneJobs(){
   const data=await response.json().catch(()=>({}));
   if(!response.ok)throw new Error(data.error||'Could not load scene jobs.');
   const rows=data.jobs||[];
-  box.innerHTML=rows.map(j=>'<article class="history-item"><strong>'+esc(j.scene_label||('Scene '+j.scene_number))+'</strong> · '+esc(j.status)+'<p class="muted">Target '+esc(j.expected_duration_seconds||'—')+'s · Output '+esc(j.output_duration_seconds||'—')+'s · Lip sync '+esc(j.lip_sync_status||'pending')+(j.last_error?'<br>'+esc(j.last_error):'')+'</p>'+(j.status==='failed'&&Number(j.attempt_count)<Number(j.max_attempts)?'<button class="btn secondary" onclick="adminDramaRetryScene(\''+esc(j.id)+'\')">Retry Scene</button>':'')+'</article>').join('')||'<p class="muted">No scenes have been queued for this episode.</p>';
+  box.innerHTML=rows.map(j=>'<article class="history-item"><strong>'+esc(j.scene_label||('Scene '+j.scene_number))+'</strong> · '+esc(j.status)+'<p class="muted">Target '+esc(j.expected_duration_seconds||'—')+'s · Output '+esc(j.output_duration_seconds||'—')+'s · Sound layers '+String(Array.isArray(j.audio_layers)?j.audio_layers.length:0)+' · Lip sync '+esc(j.lip_sync_status||'pending')+(j.last_error?'<br>'+esc(j.last_error):'')+'</p>'+(j.status==='failed'&&Number(j.attempt_count)<Number(j.max_attempts)?'<button class="btn secondary" onclick="adminDramaRetryScene(\''+esc(j.id)+'\')">Retry Scene</button>':'')+'</article>').join('')||'<p class="muted">No scenes have been queued for this episode.</p>';
  }catch(e){box.textContent=e.message||'Could not load scene jobs.';}
 }
 async function adminDramaRetryScene(jobId){
