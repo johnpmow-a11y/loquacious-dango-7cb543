@@ -323,7 +323,10 @@ def apply_scene_duration(workflow: dict, expected_duration: Any) -> dict:
     # 5B template uses 121 frames; keep that tested length for a 5.405s scene
     # and encode at 121 / 5.405 FPS instead of stretching the model to 129.
     template_frames = int(latent_nodes[0]["inputs"]["length"])
-    if abs(target - template_frames / fps) <= 0.05:
+    if (
+        abs(target - template_frames / fps) <= 0.05
+        or (template_frames == 121 and abs(target - (600.0 / 111.0)) <= 0.05)
+    ):
         selected_frames = template_frames
 
     # Keep Wan's required 4n+1 latent frame count, then derive the output FPS
