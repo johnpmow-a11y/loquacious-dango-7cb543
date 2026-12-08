@@ -84,7 +84,7 @@ function chatMessageHtml(m){
   :'';
  const mediaMarkup=m.message_type==='voice'&&m.media_url?'<audio controls preload="none" src="'+esc(m.media_url)+'"></audio>':m.message_type==='image'&&m.media_url?'<img class="aam-social-chat-media" loading="lazy" src="'+esc(m.media_url)+'" alt="Shared image">':episodeVideo?videoMarkup:m.message_type==='shared_post'?'<button class="aam-social-btn secondary" onclick="AAMSocial.viewSharedPost(&quot;'+esc(m.shared_post_id||'')+'&quot;)">View shared post</button>':'';
  const reviewMarkup=delivery?(delivery.decision==='pending'?'<div class="aam-social-actions"><button class="aam-social-btn" data-episode-approve="'+esc(delivery.id)+'" disabled onclick="AAMSocial.decideEpisodeDelivery(&quot;'+esc(delivery.id)+'&quot;,&quot;approved&quot;,&quot;'+esc(m.id)+'&quot;)">Watch full video to approve</button><button class="aam-social-btn secondary" onclick="AAMSocial.decideEpisodeDelivery(&quot;'+esc(delivery.id)+'&quot;,&quot;changes_requested&quot;,&quot;'+esc(m.id)+'&quot;)">Request Changes</button></div>':'<p><strong>Review: '+(delivery.decision==='approved'?'Approved':'Changes requested')+'</strong>'+(delivery.decision_note?'<br>'+esc(delivery.decision_note):'')+'</p>'):'';
- return '<div class="aam-social-message '+(m.sender_id===customer()?'mine':'')+'" data-message-id="'+esc(m.id)+'"><strong>'+esc(m.creator?.display_name||'Friend')+'</strong><p>'+esc(m.body||((m.message_type==='voice')?'Voice note':'Media message'))+'</p><small>'+new Date(m.created_at).toLocaleString()+'</small>'+(m.sender_id===customer()?(m.read_by?.length?'<small class="aam-read">READ</small>':'<i class="aam-unread-dot"></i>'):'')+mediaMarkup+reviewMarkup+'</div>';
+ return '<div class="aam-social-message '+(m.sender_id===customer()?'mine':'')+'" data-message-id="'+esc(m.id)+'" data-episode-decision="'+esc(delivery?.decision||'')+'"><strong>'+esc(m.creator?.display_name||'Friend')+'</strong><p>'+esc(m.body||((m.message_type==='voice')?'Voice note':'Media message'))+'</p><small>'+new Date(m.created_at).toLocaleString()+'</small>'+(m.sender_id===customer()?(m.read_by?.length?'<small class="aam-read">READ</small>':'<i class="aam-unread-dot"></i>'):'')+mediaMarkup+reviewMarkup+'</div>';
 }
 async function saveChatVideo(url){
  try{
@@ -147,7 +147,37 @@ async function decideEpisodeDelivery(deliveryId,decision,messageId){
   if(window.aamActiveChatId)await refreshChatMessages(window.aamActiveChatId);
  }catch(error){notice(error.message||'Could not save your episode review.');}
 }
-async function refreshChatMessages(id){try{if(window.aamActiveChatId!==id)return;const area=document.querySelector('.aam-social-chat-messages');if(!area)return;const nearBottom=area.scrollHeight-area.scrollTop-area.clientHeight<90;const d=await api('/.netlify/functions/social-chat?conversation_id='+encodeURIComponent(id));if(window.aamActiveChatId!==id)return;for(const m of (d.messages||[])){const existing=area.querySelector('[data-message-id="'+m.id+'"]');if(!existing){area.insertAdjacentHTML('beforeend',chatMessageHtml(m));bindEpisodeReviewPlayback(area);continue;}if(m.sender_id===customer()&&m.read_by?.length&&!existing.querySelector('.aam-read')){const dot=existing.querySelector('.aam-unread-dot');if(dot)dot.outerHTML='<small class="aam-read">READ</small>';}}if(nearBottom)area.scrollTop=area.scrollHeight;}catch(e){}}
+async function refreshChatMessages(id){
+ try{
+  if(window.aamActiveChatId!==id)return;
+  const area=document.querySelector('.aam-social-chat-messages');
+  if(!area)return;
+  const nearBottom=area.scrollHeight-area.scrollTop-area.clientHeight<90;
+  const d=await api('/.netlify/functions/social-chat?conversation_id='+encodeURIComponent(id));
+  if(window.aamActiveChatId!==id)return;
+  for(const m of (d.messages||[])){
+   const existing=area.querySelector('[data-message-id="'+m.id+'"]');
+   if(!existing){
+    area.insertAdjacentHTML('beforeend',chatMessageHtml(m));
+    bindEpisodeReviewPlayback(area);
+    continue;
+   }
+   const nextDecision=m.episode_delivery?.decision||'';
+   if(m.episode_delivery&&existing.dataset.episodeDecision!==nextDecision){
+    const wrapper=document.createElement('div');
+    wrapper.innerHTML=chatMessageHtml(m);
+    const replacement=wrapper.firstElementChild;
+    if(replacement){existing.replaceWith(replacement);bindEpisodeReviewPlayback(area);}
+    continue;
+   }
+   if(m.sender_id===customer()&&m.read_by?.length&&!existing.querySelector('.aam-read')){
+    const dot=existing.querySelector('.aam-unread-dot');
+    if(dot)dot.outerHTML='<small class="aam-read">READ</small>';
+   }
+  }
+  if(nearBottom)area.scrollTop=area.scrollHeight;
+ }catch(e){}
+}
 async function openChat(id){loadingPage('Opening conversation…','chat');try{const [d,settings]=await Promise.all([api('/.netlify/functions/social-chat?conversation_id='+encodeURIComponent(id)),api('/.netlify/functions/social-core')]);const messages=d.messages||[];window.aamChatOtherCustomerId=d.other_customer_id||null;const wallpaper='wallpaper-'+(settings.preferences?.chat_wallpaper||'default');mount('<section class="aam-social-card aam-social-chat-screen"><button class="aam-social-btn secondary aam-chat-back" onclick="AAMSocial.open(&quot;chat&quot;)" aria-label="Return to chats">←</button><h3 class="aam-chat-title">'+esc(d.conversation?.title||'Conversation')+'</h3>'+(d.conversation?.conversation_type==='direct'?callPanelHtml():'')+'<div class="aam-social-chat-messages '+wallpaper+'">'+messages.map(chatMessageHtml).join('')+'</div><textarea id="aamChatBody" class="aam-social-field" maxlength="5000" placeholder="Write a message…"></textarea><div class="aam-voice-controls"><button class="aam-social-btn secondary" onclick="AAMSocial.recordVoice(&quot;'+esc(id)+'&quot;)">🎙 Record voice note (max 60s)</button><span id="aamRecordingStatus" class="aam-social-muted"></span></div><input class="aam-social-field aam-chat-media-input" id="aamChatMedia" type="file" accept="image/jpeg,image/png,image/webp,video/mp4,video/quicktime,video/webm"><div class="aam-chat-attach-row"><button type="button" class="aam-social-btn secondary" onclick="document.getElementById(&quot;aamChatMedia&quot;).click()">＋ Photo / Video</button><button class="aam-social-btn secondary" onclick="AAMSocial.sendChatMedia(&quot;'+esc(id)+'&quot;)">Send attachment</button></div><button class="aam-social-btn" onclick="AAMSocial.sendChat(&quot;'+esc(id)+'&quot;)">Send</button></section>','chat');const chatArea=document.querySelector('.aam-social-chat-messages');if(chatArea){bindEpisodeReviewPlayback(chatArea);chatArea.scrollTop=chatArea.scrollHeight;}if(chatArea&&settings.preferences?.custom_wallpaper_url){chatArea.style.backgroundImage='url("'+settings.preferences.custom_wallpaper_url+'")';chatArea.style.backgroundSize='cover';chatArea.style.backgroundPosition='center';}if(window.aamChatPresenceTimer)clearInterval(window.aamChatPresenceTimer);if(window.aamChatRefreshTimer)clearInterval(window.aamChatRefreshTimer);window.aamActiveChatId=id;const touch=()=>api('/.netlify/functions/social-chat','POST',{action:'touch',conversation_id:id}).catch(()=>{});touch();window.aamChatPresenceTimer=setInterval(touch,30000);window.aamChatRefreshTimer=setInterval(()=>refreshChatMessages(id),4000);if(d.conversation?.conversation_type==='direct'){if(window.aamCallPollTimer)clearInterval(window.aamCallPollTimer);window.aamCallPollTimer=setInterval(pollCalls,3000);pollCalls();}}catch(e){notice(e.message);}}
 let aamLiveKitRoom=null,aamCallPollTimer=null,aamCurrentCallId=null,aamCallConnecting=false,aamCallStarting=false,aamCallListInFlight=false;let aamCallAvatarController=null,aamCallAvatarPaidCallId=null;
 async function callAction(action,callId,extra={}){return api('/.netlify/functions/livekit-calls','POST',{action,call_id:callId,...extra});}
