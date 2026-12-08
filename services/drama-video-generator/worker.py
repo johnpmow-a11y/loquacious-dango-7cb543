@@ -77,10 +77,14 @@ def ensure_naija_tts_assets() -> None:
     if auto_setup not in {"1", "true", "yes", "on"}:
         raise RuntimeError("Nigerian-language TTS assets are not installed and DRAMA_NAIJA_TTS_AUTO_SETUP is disabled.")
     setup_script = Path(__file__).with_name("setup-naija-tts.py")
-    result = subprocess.run(
-        [sys.executable, str(setup_script)],
-        check=True, capture_output=True, text=True, timeout=3600,
-    )
+    try:
+        result = subprocess.run(
+            [sys.executable, str(setup_script)],
+            check=True, capture_output=True, text=True, timeout=3600,
+        )
+    except subprocess.CalledProcessError as exc:
+        detail = (exc.stderr or exc.stdout or str(exc))[-4000:]
+        raise RuntimeError("Automatic 9jaLingo setup failed: " + detail) from exc
     lines = [line.strip() for line in result.stdout.splitlines() if line.strip()]
     if not lines:
         raise RuntimeError("9jaLingo setup completed without returning its asset paths.")
