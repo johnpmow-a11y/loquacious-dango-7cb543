@@ -114,8 +114,8 @@ def register(episode_id: str, video: Path, manifest_path: Path) -> dict:
     if not url or not key:
         raise RuntimeError("SUPABASE_URL and server-only SUPABASE_SERVICE_ROLE_KEY are required.")
     manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
-    if not isinstance(manifest, dict) or not isinstance(manifest.get("scenes"), list) or not manifest["scenes"]:
-        raise RuntimeError("A complete episode manifest with ordered scenes is required.")
+    if not isinstance(manifest, dict) or not isinstance(manifest.get("scenes"), list) or len(manifest["scenes"]) != 111:
+        raise RuntimeError("A complete episode manifest must contain exactly 111 ordered scenes.")
 
     episodes = request_json(
         url, key,
@@ -140,8 +140,8 @@ def register(episode_id: str, video: Path, manifest_path: Path) -> dict:
         url, key,
         f"aam_drama_generation_jobs?select=scene_number,status,output_media_path,output_duration_seconds&episode_id=eq.{episode_id}&order=scene_number.asc",
     )
-    if len(jobs) != len(manifest["scenes"]):
-        raise RuntimeError("Manifest scene count does not match the episode's queued scene jobs.")
+    if len(jobs) != 111 or len(jobs) != len(manifest["scenes"]):
+        raise RuntimeError("The episode must have exactly 111 queued scene jobs matching its 111-scene manifest.")
     planned_total = 0.0
     for expected, job in enumerate(jobs, start=1):
         if job.get("scene_number") != expected or job.get("status") != "ready":
