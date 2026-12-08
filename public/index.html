@@ -930,7 +930,7 @@ async function adminDramaGenerateFromIdea(){
  const idea=document.getElementById('dramaStoryIdea')?.value?.trim()||'';
  const status=document.getElementById('dramaImportStatus'),button=document.getElementById('dramaStudioAIButton');
  let episodeId=document.getElementById('dramaGenEpisode')?.value||'';
- if(idea.length<20){if(status)status.textContent='Describe the movie idea in at least 20 characters.';return;}
+ if(idea.length<5){if(status)status.textContent='Enter at least five characters describing the video you want.';return;}
  let projectId=localStorage.getItem('aamMovieStudioProjectId')||'';
  button.disabled=true;button.textContent='Preparing your movie…';
  if(!projectId){
