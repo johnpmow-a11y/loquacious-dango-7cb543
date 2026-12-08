@@ -94,7 +94,7 @@ def ensure_naija_tts_assets() -> None:
     try:
         result = subprocess.run(
             [sys.executable, str(setup_script)],
-            check=True, capture_output=True, text=True, timeout=3600,
+            check=True, capture_output=True, text=True, timeout=7200,
         )
     except subprocess.CalledProcessError as exc:
         detail = (exc.stderr or exc.stdout or str(exc))[-4000:]
