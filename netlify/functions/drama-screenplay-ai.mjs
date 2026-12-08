@@ -223,7 +223,10 @@ export async function handler(event) {
           .filter(scene => !allowed.has(Number(scene?.scene_number)) && originalByNumber.get(Number(scene?.scene_number)) !== stableJson(scene))
           .map(scene => Number(scene?.scene_number));
         if (unauthorizedChanges.length) {
-          return json(502, { error: "The AI changed scenes outside your instruction (Scene " + unauthorizedChanges.slice(0, 12).join(", Scene ") + "). Those changes were rejected. Please retry; the original screenplay remains unchanged." });
+          return json(502, {
+            error: "The AI also changed other scenes outside your instruction (" + unauthorizedChanges.slice(0, 12).map(number => "Scene " + number).join(", ") + "). Those changes were rejected. Please retry; the original screenplay remains unchanged.",
+            changed_scene_numbers: unauthorizedChanges
+          });
         }
       }
     }
