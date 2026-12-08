@@ -38,7 +38,7 @@ test('Genflo generation and status refresh are linked to the AI Studio job regis
 
 
 test('Photo Editor availability check is customer-safe and runs before payment',()=>{
- assert.match(source,/q\.action==='check_photo_editor_availability'/);
+ assert.match(source,/q\.action==='check_media_edit_availability'/);
  assert.match(source,/verifyGenfloKeyForGeneration/);
  assert.match(source,/response\.status===404\|\|response\.ok/);
  assert.match(source,/available:verified/);
