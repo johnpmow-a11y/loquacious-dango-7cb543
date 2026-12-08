@@ -51,7 +51,7 @@ function validateWorkflow(workflow) {
   if (Array.isArray(workflow.nodes)) {
     return 'This is a ComfyUI canvas export. Use the API-format workflow instead.';
   }
-  const entries = Object.entries(workflow);
+  const entries = Object.entries(workflow).filter(([nodeId]) => nodeId !== '__drama_character_references');
   if (entries.length > 2000) return 'The workflow contains too many nodes.';
   for (const [nodeId, node] of entries) {
     if (!node || typeof node !== 'object' || typeof node.class_type !== 'string' ||
@@ -190,9 +190,34 @@ export async function handler(event) {
       }
       const workflowError = validateWorkflow(workflow);
       if (workflowError) return json(400, { error: workflowError });
-      const episodes = await db(`aam_drama_episodes?select=id,status&id=eq.${episodeId}&limit=1`);
+      const episodes = await db(`aam_drama_episodes?select=id,status,movie_project_id&id=eq.${episodeId}&limit=1`);
       if (!episodes[0]) return json(404, { error: 'Episode was not found.' });
       if (episodes[0].status === 'published') return json(409, { error: 'Published episodes cannot accept new generated scenes.' });
+      const characterReferences = workflow.__drama_character_references;
+      if (characterReferences !== undefined) {
+        const projectId = String(episodes[0].movie_project_id || '');
+        if (!UUID.test(projectId) || !Array.isArray(characterReferences) || characterReferences.length !== 1) {
+          return json(400, { error: 'Wan 2.2 currently requires exactly one lead-character reference image for a scene in a saved movie project.' });
+        }
+        const reference = characterReferences[0];
+        const referencePath = String(reference?.storage_path || '');
+        const characterName = String(reference?.character_name || '').trim();
+        const mimeType = String(reference?.mime_type || '').toLowerCase();
+        const prefix = `admin/drama-character-references/${projectId}/`;
+        if (!characterName || characterName.length > 100 ||
+            !['image/jpeg', 'image/png', 'image/webp'].includes(mimeType) ||
+            !referencePath.startsWith(prefix) || referencePath.split('/').includes('..') ||
+            !/^[a-z0-9-]+\\.(?:jpg|png|webp)$/i.test(referencePath.slice(prefix.length))) {
+          return json(400, { error: 'The character reference must be a valid private image stored under this movie project.' });
+        }
+        const hasReferenceNode = Object.values(workflow).some(node =>
+          node && node.class_type === 'LoadImage' &&
+          node.inputs && node.inputs.image === '{{DRAMA_REFERENCE_IMAGE}}'
+        );
+        if (!hasReferenceNode) {
+          return json(400, { error: 'A character reference was supplied, but the workflow has no DRAMA_REFERENCE_IMAGE input.' });
+        }
+      }
 
       const rows = await db('aam_drama_generation_jobs', {
         method: 'POST',
