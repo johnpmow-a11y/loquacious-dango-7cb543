@@ -50,7 +50,7 @@ export async function handler(event){
   }
   if(action!=='save')return json(400,{error:'Unsupported action.'});
   const secret=String(body.api_key||'').trim();
-  if(secret.length<8||secret.length>4096||/[\\r\\n]/.test(secret))return json(400,{error:'Enter a valid provider API key.'});
+  if(secret.length<8||secret.length>4096||/[\r\n]/.test(secret))return json(400,{error:'Enter a valid provider API key.'});
   const encrypted=encrypt(secret);
   const row={provider,...encrypted,key_last_four:secret.slice(-4),updated_at:new Date().toISOString()};
   await db('aam_ai_studio_provider_secrets?on_conflict=provider',{method:'POST',headers:{Prefer:'resolution=merge-duplicates,return=minimal'},body:JSON.stringify(row)});
