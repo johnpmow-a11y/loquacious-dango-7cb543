@@ -97,6 +97,27 @@ export async function handler(event) {
     const baseScreenplay = body.base_screenplay && typeof body.base_screenplay === "object" && !Array.isArray(body.base_screenplay)
       ? body.base_screenplay : null;
     const revisionMode = Boolean(baseScreenplay);
+    if (revisionMode) {
+      const projectId = String(body.movie_project_id || "");
+      const episodeId = String(body.episode_id || "");
+      if (!UUID.test(projectId) || !UUID.test(episodeId)) {
+        return json(400, { error: "Select a valid movie project and episode before revising this screenplay. Nothing was changed." });
+      }
+      const { url, key } = dbConfig();
+      const episodeResponse = await fetch(
+        `${url}/rest/v1/aam_drama_episodes?select=id,movie_project_id,episode_number&id=eq.${encodeURIComponent(episodeId)}&limit=1`,
+        { headers: headers(key), signal: AbortSignal.timeout(10000) }
+      );
+      if (!episodeResponse.ok) return json(502, { error: "Could not verify the selected episode. Nothing was changed." });
+      const episodeRows = await episodeResponse.json();
+      const episode = Array.isArray(episodeRows) ? episodeRows[0] : null;
+      if (!episode || String(episode.movie_project_id) !== projectId) {
+        return json(403, { error: "The selected episode does not belong to this movie project. Nothing was changed." });
+      }
+      if (Number(episode.episode_number) !== Number(baseScreenplay.episode_number)) {
+        return json(409, { error: "The screenplay episode number does not match the selected episode. Nothing was changed." });
+      }
+    }
     const revisionSceneNumbers = revisionMode
       ? [...new Set([...idea.matchAll(/\bscene\s*#?\s*(\d{1,3})\b/gi)].map(match => Number(match[1])))].filter(number => number >= 1 && number <= 111)
       : [];
