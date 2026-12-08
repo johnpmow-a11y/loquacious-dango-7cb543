@@ -1011,7 +1011,7 @@ async function adminDramaQueueScene(){
   const response=await fetch('/.netlify/functions/drama-generation-jobs',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'enqueue',token,episode_id:episodeId,scene_number:sceneNumber,prompt,negative_prompt:negative,expected_duration_seconds:duration,dialogue,workflow})});
   const data=await response.json().catch(()=>({}));
   if(!response.ok)throw new Error(data.error||'Could not queue this scene.');
-  if(status)status.textContent='Scene queued. Worker wake '+(data.worker_wake_confirmed?'confirmed':'not confirmed')+'. Check Engine Status before assuming generation has started.';
+  if(status)status.textContent='Scene queued. Converter service ping '+(data.converter_wake_confirmed?'confirmed':'not confirmed')+'. This does not confirm a GPU worker; check Engine Status for the live worker and ComfyUI heartbeat.';
   toast('Scene added to the private generation queue.');
   await adminDramaListSceneJobs();
   await adminDramaEngineStatus();
