@@ -464,6 +464,8 @@ test('approved episode publishes only after full playback verification', async (
   };
   let insertedPost = null;
   let episodePatch = null;
+  const episodePatches = [];
+  const episodePatchUrls = [];
   globalThis.fetch = async (url, options = {}) => {
     const target = String(url);
     if (target.includes('/rest/v1/admin_sessions')) {
@@ -478,6 +480,8 @@ test('approved episode publishes only after full playback verification', async (
     }
     if (target.includes('/rest/v1/aam_drama_episodes?id=eq.') && options.method === 'PATCH') {
       episodePatch = JSON.parse(options.body);
+      episodePatches.push(episodePatch);
+      episodePatchUrls.push(target);
       return new Response(JSON.stringify([{ ...episode, ...episodePatch }]), { status: 200 });
     }
     throw new Error('Unexpected fetch: ' + target);
@@ -496,6 +500,10 @@ test('approved episode publishes only after full playback verification', async (
     assert.equal(response.statusCode, 200);
     assert.equal(insertedPost.media_path, episode.media_path);
     assert.equal(insertedPost.moderation_status, 'published');
+    assert.equal(episodePatches.length, 2);
+    assert.equal(episodePatches[0].production_status, 'publishing');
+    assert.match(episodePatchUrls[0], /status=eq.ready&production_status=eq.approved&social_post_id=is.null/);
+    assert.match(episodePatchUrls[1], /status=eq.ready&production_status=eq.publishing/);
     assert.equal(episodePatch.production_status, 'published');
     assert.equal(result.episode.status, 'published');
   } finally {
