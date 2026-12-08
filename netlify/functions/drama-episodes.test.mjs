@@ -554,3 +554,179 @@ test('episode approval requires full playback verification even when quality rev
   }
 });
 
+test('administrator can register a private pending opening frame against saved project references', async () => {
+  const originalFetch = globalThis.fetch;
+  const originalUrl = process.env.SUPABASE_URL;
+  const originalKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
+  process.env.SUPABASE_URL = 'https://example.supabase.co';
+  process.env.SUPABASE_SERVICE_ROLE_KEY = 'test-service-role-key';
+  const projectId = '22222222-2222-4222-8222-222222222222';
+  const referencePath = `admin/drama-character-references/${projectId}/stanley.png`;
+  const framePath = `admin/drama-opening-frames/${projectId}/scene-1.png`;
+  let inserted = null;
+  globalThis.fetch = async (url, options = {}) => {
+    const target = String(url);
+    if (target.includes('/rest/v1/admin_sessions')) {
+      return new Response(JSON.stringify([{ token: TOKEN }]), { status: 200 });
+    }
+    if (target.includes('/rest/v1/aam_movie_studio_projects?select=id,project_data')) {
+      return new Response(JSON.stringify([{
+        id: projectId,
+        project_data: {
+          characters: { Stanley: { name: 'Stanley', identity_anchor: 'blue shirt' } },
+          character_references: { Stanley: { storage_path: referencePath, mime_type: 'image/png' } }
+        }
+      }]), { status: 200 });
+    }
+    if (target.includes('/storage/v1/object/sign/aam-social-media/')) {
+      return new Response(JSON.stringify({ signedURL: '/storage/v1/object/sign/aam-social-media/frame.png?token=signed' }), { status: 200 });
+    }
+    if (target.endsWith('/rest/v1/aam_drama_opening_frames') && options.method === 'POST') {
+      inserted = JSON.parse(options.body)[0];
+      return new Response(JSON.stringify([{ id: '33333333-3333-4333-8333-333333333333', ...inserted }]), { status: 201 });
+    }
+    throw new Error('Unexpected fetch: ' + target);
+  };
+  try {
+    const response = await handler({
+      httpMethod: 'POST',
+      body: JSON.stringify({
+        token: TOKEN,
+        action: 'opening_frame_register',
+        movie_project_id: projectId,
+        scene_number: 1,
+        opening_frame_path: framePath,
+        scene_prompt: 'Stanley stands outside a shop.',
+        reference_manifest: [{
+          character_name: 'Stanley',
+          storage_path: referencePath,
+          mime_type: 'image/png',
+          character_bible: { name: 'Stanley' }
+        }]
+      })
+    });
+    const result = JSON.parse(response.body);
+    assert.equal(response.statusCode, 200);
+    assert.equal(inserted.status, 'pending');
+    assert.equal(inserted.reference_manifest[0].character_bible.identity_anchor, 'blue shirt');
+    assert.ok(result.frame.playback_url.includes('token=signed'));
+  } finally {
+    globalThis.fetch = originalFetch;
+    if (originalUrl === undefined) delete process.env.SUPABASE_URL;
+    else process.env.SUPABASE_URL = originalUrl;
+    if (originalKey === undefined) delete process.env.SUPABASE_SERVICE_ROLE_KEY;
+    else process.env.SUPABASE_SERVICE_ROLE_KEY = originalKey;
+  }
+});
+
+test('administrator review approves only a pending project-scoped opening frame', async () => {
+  const originalFetch = globalThis.fetch;
+  const originalUrl = process.env.SUPABASE_URL;
+  const originalKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
+  process.env.SUPABASE_URL = 'https://example.supabase.co';
+  process.env.SUPABASE_SERVICE_ROLE_KEY = 'test-service-role-key';
+  const projectId = '22222222-2222-4222-8222-222222222222';
+  const frameId = '33333333-3333-4333-8333-333333333333';
+  const referencePath = `admin/drama-character-references/${projectId}/stanley.png`;
+  let patched = null;
+  globalThis.fetch = async (url, options = {}) => {
+    const target = String(url);
+    if (target.includes('/rest/v1/admin_sessions')) {
+      return new Response(JSON.stringify([{ token: TOKEN }]), { status: 200 });
+    }
+    if (target.includes('/rest/v1/aam_drama_opening_frames?select=*&id=eq.')) {
+      return new Response(JSON.stringify([{
+        id: frameId,
+        movie_project_id: projectId,
+        opening_frame_path: `admin/drama-opening-frames/${projectId}/scene-1.png`,
+        reference_manifest: [{
+          character_name: 'Stanley',
+          storage_path: referencePath,
+          mime_type: 'image/png',
+          character_bible: { name: 'Stanley' }
+        }],
+        status: 'pending'
+      }]), { status: 200 });
+    }
+    if (target.includes('/rest/v1/aam_movie_studio_projects?select=id,project_data')) {
+      return new Response(JSON.stringify([{
+        id: projectId,
+        project_data: {
+          characters: { Stanley: { name: 'Stanley', identity_anchor: 'blue shirt' } },
+          character_references: { Stanley: { storage_path: referencePath, mime_type: 'image/png' } }
+        }
+      }]), { status: 200 });
+    }
+    if (target.includes('/rest/v1/aam_drama_opening_frames?id=eq.') && options.method === 'PATCH') {
+      patched = JSON.parse(options.body);
+      return new Response(JSON.stringify([{ id: frameId, ...patched }]), { status: 200 });
+    }
+    throw new Error('Unexpected fetch: ' + target);
+  };
+  try {
+    const response = await handler({
+      httpMethod: 'POST',
+      body: JSON.stringify({ token: TOKEN, action: 'opening_frame_review', frame_id: frameId, decision: 'approve' })
+    });
+    const result = JSON.parse(response.body);
+    assert.equal(response.statusCode, 200);
+    assert.equal(patched.status, 'approved');
+    assert.equal(patched.reviewer_label, 'administrator');
+    assert.equal(result.frame.status, 'approved');
+  } finally {
+    globalThis.fetch = originalFetch;
+    if (originalUrl === undefined) delete process.env.SUPABASE_URL;
+    else process.env.SUPABASE_URL = originalUrl;
+    if (originalKey === undefined) delete process.env.SUPABASE_SERVICE_ROLE_KEY;
+    else process.env.SUPABASE_SERVICE_ROLE_KEY = originalKey;
+  }
+});
+
+test('opening frame registration rejects a reference not saved in the selected project', async () => {
+  const originalFetch = globalThis.fetch;
+  const originalUrl = process.env.SUPABASE_URL;
+  const originalKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
+  process.env.SUPABASE_URL = 'https://example.supabase.co';
+  process.env.SUPABASE_SERVICE_ROLE_KEY = 'test-service-role-key';
+  let storageCalled = false;
+  globalThis.fetch = async url => {
+    const target = String(url);
+    if (target.includes('/rest/v1/admin_sessions')) return new Response(JSON.stringify([{ token: TOKEN }]), { status: 200 });
+    if (target.includes('/rest/v1/aam_movie_studio_projects?select=id,project_data')) {
+      return new Response(JSON.stringify([{
+        id: '22222222-2222-4222-8222-222222222222',
+        project_data: { characters: {}, character_references: {} }
+      }]), { status: 200 });
+    }
+    if (target.includes('/storage/v1/')) storageCalled = true;
+    throw new Error('Unexpected fetch: ' + target);
+  };
+  try {
+    const response = await handler({
+      httpMethod: 'POST',
+      body: JSON.stringify({
+        token: TOKEN,
+        action: 'opening_frame_register',
+        movie_project_id: '22222222-2222-4222-8222-222222222222',
+        scene_number: 1,
+        opening_frame_path: 'admin/drama-opening-frames/22222222-2222-4222-8222-222222222222/scene-1.png',
+        scene_prompt: 'A scene',
+        reference_manifest: [{
+          character_name: 'Unknown',
+          storage_path: 'admin/drama-character-references/22222222-2222-4222-8222-222222222222/unknown.png',
+          mime_type: 'image/png',
+          character_bible: { name: 'Unknown' }
+        }]
+      })
+    });
+    assert.equal(response.statusCode, 400);
+    assert.match(JSON.parse(response.body).error, /does not match/);
+    assert.equal(storageCalled, false);
+  } finally {
+    globalThis.fetch = originalFetch;
+    if (originalUrl === undefined) delete process.env.SUPABASE_URL;
+    else process.env.SUPABASE_URL = originalUrl;
+    if (originalKey === undefined) delete process.env.SUPABASE_SERVICE_ROLE_KEY;
+    else process.env.SUPABASE_SERVICE_ROLE_KEY = originalKey;
+  }
+});
