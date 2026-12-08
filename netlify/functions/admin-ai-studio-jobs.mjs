@@ -34,5 +34,9 @@ export async function handler(event){try{
  const names=Object.fromEntries(customers.map(x=>[x.id,x.name||'Customer']));
  const jobs=[...registryJobs.map(x=>({...x,customer_name:names[x.customer_id]||'Deleted customer'})),...mappedDramaJobs]
   .sort((a,b)=>Date.parse(b.created_at||0)-Date.parse(a.created_at||0)).slice(0,100);
- return json(200,{ok:true,jobs,limit:100,registry_ready:true,movie_scene_queue_included:true,generation_pipeline_connected:false});
+ const providerRows=await db('aam_ai_studio_provider_secrets?select=provider,key_last_four,updated_at');
+ let legacyGenflo=null;try{const legacy=await db('aam_provider_api_keys?select=api_key,updated_at&provider=eq.genflo&limit=1');legacyGenflo=legacy[0]||null;}catch{}
+ const genfloConfigured=providerRows.some(x=>x.provider==='genflo')||!!legacyGenflo?.api_key||!!String(process.env.GENFLO_API_KEY||'').trim();
+ const falConfigured=providerRows.some(x=>x.provider==='fal');
+ return json(200,{ok:true,jobs,limit:100,registry_ready:true,movie_scene_queue_included:true,generation_pipeline_connected:false,photo_generation_pipeline_integrated:true,photo_generation_provider_configured:genfloConfigured,photo_generation_provider:'genflo',provider_status:{genflo:{configured:genfloConfigured,key_last_four:providerRows.find(x=>x.provider==='genflo')?.key_last_four||(legacyGenflo?.api_key?String(legacyGenflo.api_key).slice(-4):String(process.env.GENFLO_API_KEY||'').slice(-4)||null),updated_at:providerRows.find(x=>x.provider==='genflo')?.updated_at||legacyGenflo?.updated_at||null},fal:{configured:falConfigured,key_last_four:providerRows.find(x=>x.provider==='fal')?.key_last_four||null,updated_at:providerRows.find(x=>x.provider==='fal')?.updated_at||null}}});
  }catch(error){console.error('AI Studio admin jobs:',error.message);return json(500,{error:error.message||'Could not load AI Studio jobs.'});}}
