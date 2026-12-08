@@ -1,0 +1,90 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { handler } from './drama-screenplay-ai.mjs';
+
+const ADMIN_TOKEN = '11111111-1111-4111-8111-111111111111';
+const duration = 600 / 111;
+
+function screenplay(episodeNumber = 106) {
+  return {
+    episode_number: episodeNumber,
+    title: 'The Next Morning',
+    synopsis: 'The consequences of the previous episode continue.',
+    continuity_notes: 'Stanley remembers the promise made at the end of the previous episode.',
+    character_bible: { characters: {
+      Stanley: { appearance: 'A seven-year-old Nigerian boy with short black hair.', age: 'seven', hair: 'short black hair', skin_tone: 'deep brown', build: 'slim child', wardrobe: 'faded blue shirt', voice: 'am_michael' }
+    } },
+    scenes: Array.from({ length: 111 }, (_, index) => ({
+      scene_number: index + 1,
+      duration_seconds: duration,
+      location: 'A modest family home in a Nigerian village',
+      action: 'Stanley walks into the room and speaks to his mother.',
+      characters: ['Stanley'],
+      time_of_day: 'Early morning',
+      continuity_notes: 'Continue the unresolved promise from the previous episode.',
+      dialogue: [{ speaker: 'Stanley', text: 'I have not forgotten what I promised.' }]
+    }))
+  };
+}
+
+async function runWithScreenplay(resultEpisodeNumber) {
+  const originalFetch = globalThis.fetch;
+  const originalKey = process.env.OPENAI_API_KEY;
+  process.env.SUPABASE_URL = 'https://example.supabase.co';
+  process.env.SUPABASE_SERVICE_ROLE_KEY = 'test-service-role-key';
+  process.env.OPENAI_API_KEY = 'test-openai-key';
+  let requestBody = null;
+  globalThis.fetch = async (url, options = {}) => {
+    if (String(url).includes('/rest/v1/admin_sessions')) {
+      return new Response(JSON.stringify([{ token: ADMIN_TOKEN }]), { status: 200, headers: { 'content-type': 'application/json' } });
+    }
+    if (String(url) === 'https://api.openai.com/v1/responses') {
+      requestBody = JSON.parse(options.body);
+      return new Response(JSON.stringify({ output_text: JSON.stringify(screenplay(resultEpisodeNumber)) }), {
+        status: 200, headers: { 'content-type': 'application/json' }
+      });
+    }
+    throw new Error('Unexpected fetch: ' + url);
+  };
+  try {
+    const response = await handler({
+      httpMethod: 'POST',
+      body: JSON.stringify({
+        token: ADMIN_TOKEN,
+        story_idea: 'Continue Stanley\'s story from the previous episode without restarting it.',
+        production_profile: { country: 'Nigeria', language: 'English', accent: 'Nigerian English', subtitle_language: 'English' },
+        continuity_context: {
+          episode_number: 106,
+          previous_episodes: [{
+            episode_number: 105,
+            title: 'The Final Page',
+            synopsis: 'Stanley discovers a clue that changes his next decision.',
+            ending_state: [{ scene_number: 111, action: 'Stanley holds the old letter and decides to continue.' }],
+            characters: { Stanley: { age: 'seven years old', wardrobe: 'faded blue shirt' } }
+          }]
+        }
+      })
+    });
+    return { response, requestBody };
+  } finally {
+    globalThis.fetch = originalFetch;
+    if (originalKey === undefined) delete process.env.OPENAI_API_KEY;
+    else process.env.OPENAI_API_KEY = originalKey;
+  }
+}
+
+test('screenplay prompt receives ordered prior-episode continuity and validates selected episode number', async () => {
+  const { response, requestBody } = await runWithScreenplay(106);
+  const result = JSON.parse(response.body);
+  assert.equal(response.statusCode, 200);
+  assert.equal(result.screenplay.episode_number, 106);
+  assert.match(requestBody.instructions, /SERIES CONTINUITY IS MANDATORY/);
+  assert.match(requestBody.input, /The Final Page/);
+  assert.match(requestBody.input, /Stanley holds the old letter/);
+});
+
+test('rejects a screenplay generated for the wrong episode number', async () => {
+  const { response } = await runWithScreenplay(1);
+  assert.equal(response.statusCode, 502);
+  assert.match(JSON.parse(response.body).error, /instead of the selected Episode 106/);
+});
