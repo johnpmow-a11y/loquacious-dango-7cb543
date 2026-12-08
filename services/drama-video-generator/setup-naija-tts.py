@@ -118,7 +118,10 @@ def main() -> None:
 
     required_model_files = tuple(required_model_files)
     if not all((model_dir / name).is_file() for name in required_model_files):
-        free_gib = shutil.disk_usage(ROOT).free / (1024 ** 3)
+        disk_probe = model_dir.parent
+        while not disk_probe.exists() and disk_probe != disk_probe.parent:
+            disk_probe = disk_probe.parent
+        free_gib = shutil.disk_usage(disk_probe if disk_probe.exists() else ROOT).free / (1024 ** 3)
         if free_gib < 8:
             raise RuntimeError(f"Only {free_gib:.1f} GiB free for 9jaLingo assets; at least 8 GiB is required before downloading.")
         model_dir.parent.mkdir(parents=True, exist_ok=True)
