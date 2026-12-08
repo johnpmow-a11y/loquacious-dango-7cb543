@@ -102,6 +102,18 @@ jobs:
           if worker_start < 0 or i2v_test < 0 or i2v_test > worker_start:
               raise SystemExit("Kaggle runner must complete the Wan 2.2 image-to-video smoke test before starting the queue worker.")
           print("Kaggle runner installs Wan 2.2 TI2V and gates worker startup on a fully decoded image-to-video test.")
+          required_capacity = [
+              "'DRAMA_MAX_JOBS': '0'",
+              "'DRAMA_IDLE_STOP_SECONDS': '600'",
+              "'--max-jobs', '0'",
+              "'--idle-stop-seconds', '600'",
+          ]
+          missing_capacity = [item for item in required_capacity if item not in kaggle_source]
+          if missing_capacity:
+              raise SystemExit(f"Kaggle worker must process multiple queued jobs and stop after ten idle minutes: {missing_capacity}")
+          if "at most ONE already-approved scene job" in kaggle_source:
+              raise SystemExit("The Kaggle runner still has the old one-scene-per-session limit.")
+          print("Kaggle worker is configured for multiple queued scenes, a ten-hour session cap and ten-minute idle shutdown.")
           PY
       - name: Check Colab notebook runtime paths and final MP4 handoff
         run: |
