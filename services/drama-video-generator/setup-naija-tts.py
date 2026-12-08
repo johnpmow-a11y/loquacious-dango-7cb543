@@ -14,11 +14,26 @@ import venv
 from pathlib import Path
 
 ROOT = Path(os.environ.get("DRAMA_NAIJA_TTS_ROOT", "/kaggle/working/aam-naija-tts")).expanduser().resolve()
-TTS_REPO = ROOT / "9jalingo-Spark-tts"
-SPARKVOX_REPO = ROOT / "SparkVox"
-MODEL_DIR = ROOT / "models" / "9jaLingo-TTS-African-ckpt-25k"
 VENV_DIR = ROOT / "venv"
 VENV_PYTHON = VENV_DIR / "bin" / "python"
+
+
+def discover_asset(env_name: str, default: Path, relative_file: str, parent_index: int) -> Path:
+    configured = os.environ.get(env_name, "").strip()
+    if configured:
+        candidate = Path(configured).expanduser().resolve()
+        if candidate.is_dir():
+            return candidate
+    for search_root in (Path("/kaggle/input"), Path("/kaggle/working")):
+        if not search_root.is_dir():
+            continue
+        try:
+            for match in search_root.rglob(Path(relative_file).name):
+                if match.is_file() and match.as_posix().endswith(relative_file):
+                    return match.parents[parent_index] if parent_index else match.parent
+        except (PermissionError, OSError):
+            continue
+    return default
 
 
 def run(command: list[str], *, timeout: int = 1800) -> str:
@@ -37,6 +52,16 @@ def ensure_repo(url: str, path: Path) -> None:
 
 def main() -> None:
     ROOT.mkdir(parents=True, exist_ok=True)
+    tts_repo_default = ROOT / "9jalingo-Spark-tts"
+    sparkvox_default = ROOT / "SparkVox"
+    model_default = ROOT / "models" / "9jaLingo-TTS-African-ckpt-25k"
+    tts_repo = discover_asset("DRAMA_NAIJA_TTS_REPO_DIR", tts_repo_default, "src/inference.py", 1)
+    sparkvox_repo = discover_asset(
+        "DRAMA_NAIJA_SPARKVOX_DIR", sparkvox_default,
+        "sparkvox/tools/tokenizer/audio_tokenizer/bicodec/audio_tokenizer.py", 5,
+    )
+    model_dir = discover_asset("DRAMA_NAIJA_TTS_MODEL_DIR", model_default, "speaker_global_tokens.json", 0)
+
     if not VENV_PYTHON.is_file():
         venv.EnvBuilder(with_pip=True, system_site_packages=True).create(VENV_DIR)
     python = str(VENV_PYTHON)
@@ -47,12 +72,14 @@ def main() -> None:
          "transformers", "accelerate", "safetensors", "librosa", "soundfile",
          "huggingface_hub", "sentencepiece", "einops", "scipy"], timeout=1800)
 
-    ensure_repo("https://github.com/9jaLingo/9jalingo-Spark-tts.git", TTS_REPO)
-    ensure_repo("https://github.com/SparkAudio/SparkVox.git", SPARKVOX_REPO)
+    if not (tts_repo / "src" / "inference.py").is_file():
+        ensure_repo("https://github.com/9jaLingo/9jalingo-Spark-tts.git", tts_repo)
+    if not (sparkvox_repo / "sparkvox" / "tools" / "tokenizer" / "audio_tokenizer" / "bicodec" / "audio_tokenizer.py").is_file():
+        ensure_repo("https://github.com/SparkAudio/SparkVox.git", sparkvox_repo)
 
     # Upstream defaults to BF16 on every CUDA GPU. T4/P100-class devices may
     # not support BF16, so select FP16 when the installed GPU does not.
-    inference_file = TTS_REPO / "src" / "inference.py"
+    inference_file = tts_repo / "src" / "inference.py"
     if inference_file.is_file():
         inference_source = inference_file.read_text(encoding="utf-8")
         upstream_dtype = 'torch_dtype=torch.bfloat16 if device.startswith("cuda") else torch.float32'
@@ -62,19 +89,19 @@ def main() -> None:
         elif adaptive_dtype not in inference_source:
             raise RuntimeError("Could not apply the GPU-compatible precision setting to the 9jaLingo inference loader.")
 
-    if not (MODEL_DIR / "speaker_global_tokens.json").is_file():
-        MODEL_DIR.parent.mkdir(parents=True, exist_ok=True)
+    if not (model_dir / "speaker_global_tokens.json").is_file():
+        model_dir.parent.mkdir(parents=True, exist_ok=True)
         code = (
             "from huggingface_hub import snapshot_download; "
             f"snapshot_download(repo_id='9jaLingo/9jaLingo-TTS-African-ckpt-25k', "
-            f"local_dir={str(MODEL_DIR)!r}, local_dir_use_symlinks=False)"
+            f"local_dir={str(model_dir)!r}, local_dir_use_symlinks=False)"
         )
         run([python, "-c", code], timeout=3600)
 
     required = [
-        TTS_REPO / "src" / "inference.py",
-        SPARKVOX_REPO / "sparkvox" / "tools" / "tokenizer" / "audio_tokenizer" / "bicodec" / "audio_tokenizer.py",
-        MODEL_DIR / "speaker_global_tokens.json",
+        tts_repo / "src" / "inference.py",
+        sparkvox_repo / "sparkvox" / "tools" / "tokenizer" / "audio_tokenizer" / "bicodec" / "audio_tokenizer.py",
+        model_dir / "speaker_global_tokens.json",
     ]
     missing = [str(path) for path in required if not path.is_file()]
     if missing:
@@ -82,9 +109,9 @@ def main() -> None:
 
     print(json.dumps({
         "python": str(VENV_PYTHON),
-        "repo_dir": str(TTS_REPO),
-        "sparkvox_dir": str(SPARKVOX_REPO),
-        "model_dir": str(MODEL_DIR),
+        "repo_dir": str(tts_repo),
+        "sparkvox_dir": str(sparkvox_repo),
+        "model_dir": str(model_dir),
     }, separators=(",", ":")))
 
 
