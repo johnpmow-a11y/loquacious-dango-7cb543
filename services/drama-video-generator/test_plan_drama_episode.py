@@ -211,7 +211,7 @@ class EpisodePlannerTests(unittest.TestCase):
     def test_rejects_language_without_an_installed_local_voice_family(self):
         script = valid_script()
         script["production_profile"] = {"country": "South Korea", "language": "Korean"}
-        with self.assertRaisesRegex(ValueError, "No installed Kokoro voice family"):
+        with self.assertRaisesRegex(ValueError, "No installed local voice family"):
             planner.build_plan(script, EPISODE_ID, WORKFLOW, BIBLE)
 
     def test_rejects_scene_number_gaps(self):
