@@ -71,7 +71,7 @@ def main() -> None:
     run([python, "-c", "import torch, torchaudio; print(torch.__version__, torchaudio.__version__)"])
     run([python, "-m", "pip", "install", "--disable-pip-version-check",
          "transformers", "accelerate", "safetensors", "librosa", "soundfile",
-         "huggingface_hub", "sentencepiece", "einops", "scipy"], timeout=1800)
+         "huggingface_hub", "sentencepiece", "einops", "scipy", "kokoro"], timeout=1800)
 
     if not (tts_repo / "src" / "inference.py").is_file():
         ensure_repo("https://github.com/9jaLingo/9jalingo-Spark-tts.git", tts_repo)
