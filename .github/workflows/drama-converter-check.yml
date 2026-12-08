@@ -4,9 +4,11 @@ on:
   push:
     branches:
       - add-drama-video-converter
+      - safety/kaggle-worker-opt-in
   pull_request:
     branches:
       - main
+      - safety/kaggle-worker-opt-in
 
 jobs:
   syntax:
