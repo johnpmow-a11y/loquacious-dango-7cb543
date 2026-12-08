@@ -42,7 +42,11 @@ async function verifyOpenAIKey(apiKey){
  const response=await fetch('https://api.openai.com/v1/models',{headers:{Authorization:'Bearer '+apiKey},signal:AbortSignal.timeout(12000)});
  const result=await response.json().catch(()=>({}));
  if(response.status===401)return {ok:false,message:'OpenAI rejected this API key. Check the key and try again.'};
- if(response.ok)return {ok:true};
+ if(response.ok){
+  const model=String(process.env.DRAMA_SCREENPLAY_MODEL||'gpt-6.2-astra').trim();
+  if(Array.isArray(result?.data)&&!result.data.some(item=>String(item?.id||'')===model))return {ok:false,message:'This OpenAI key is valid, but it does not list the configured Movie Studio model ('+model+').'};
+  return {ok:true};
+ }
  return {ok:false,message:String(result?.error?.message||'OpenAI could not verify this key right now.').slice(0,300)};
 }
 export async function handler(event){
