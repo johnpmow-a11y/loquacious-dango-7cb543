@@ -14,9 +14,9 @@
 
 - No real drama scene or complete episode has been generated, uploaded, assembled, or playback-verified in this work session.
 - The self-hosted GPU host, NVIDIA/CUDA runtime, ComfyUI server, Wan model files, and actual API-workflow render have not been activated or tested on the owner's GPU.
-- The Supabase queue migrations are present in this repository. Their current applied state in the owner's Supabase project has not been re-verified in this work session.
+- Live Supabase verification on 2026-12-08 confirms all 17 Movie Studio migrations are applied through `20261208111658_aam_drama_episode_playback_attestation`.
 - R2 support is source-complete but not live-tested. It still requires a bucket, S3 Access Key ID, S3 Secret Access Key, matching server-side environment variables on every R2 reader/writer, and bucket CORS for browser uploads. The Cloudflare account API token is not a substitute for the S3 credential pair.
-- The Netlify functions and converter have not been deployed. No deployment is performed by these source changes.
+- Netlify and Render deployment state was not independently inspected during the 2026-12-08 audit. This source update does not deploy either service.
 - A successful Docker build or synthetic MP4 test does not prove that the remote GPU can render a real scene. Real render compatibility, speech quality, lip synchronization, assembly, and target-device playback still require verification.
 - Human review remains required before any episode is approved or published.
 
@@ -35,3 +35,24 @@
 - Do not mark an episode ready or published solely because a worker produced a file.
 - Require complete playback and audio review on the target iPhone browser before calling a scene or episode complete.
 - The owner performs deployment and runtime credential configuration; this branch contains source changes only.
+
+
+## All Ads Manager integration audit — 2026-12-08
+
+The Movie Studio is part of the existing authenticated All Ads Manager Admin Dashboard. It is not a separate customer-facing Studio. The admin workflow includes prompt-first project/episode creation, AI screenplay generation, continuity-safe revisions, character reference images, opening-frame review, scene queue controls, worker status, measured render-capacity reporting, episode review/approval, social-feed publishing, private delivery through the existing customer Chat, and customer review tracking.
+
+The live project audit used the existing Supabase project `ftwhcqrtmfxdzokmudvu` and confirmed:
+
+- Project status: `ACTIVE_HEALTHY`.
+- All 17 Movie Studio migrations are applied, including project/episode linkage, scene audio layers, chat delivery and playback attestation.
+- The `aam-social-media` Storage bucket exists and is private.
+- The engine control row exists and is not paused.
+- Current live row counts: 0 movie projects, 0 episodes, 0 scene jobs, 0 worker heartbeats, 0 opening frames and 0 customer episode deliveries.
+
+The zero counts mean the production database has not yet recorded a Movie Studio run. The Kaggle notebook intentionally defaults to preflight-only: `ENABLE_GPU_SETUP_AND_SMOKE_TESTS = False` and `ENABLE_DRAMA_QUEUE_WORKER = False`. It must not be treated as a running GPU worker until an owner-authorized notebook session completes the smoke tests and publishes a live heartbeat.
+
+The Render configuration describes the lightweight FFmpeg/conversion service only. It is not the AI video-generation GPU. The actual Wan/ComfyUI inference worker runs separately on an owner-controlled or explicitly opted-in temporary GPU host.
+
+The admin capacity panel is data-driven and reports measured 10-second render capacity only after successful jobs exist. At this audit there are no successful jobs, so capacity is correctly reported as unmeasured. The current Admin Movie Studio UI uses status/stat cards; no separate chart-rendering library or chart component was found in the inspected app files.
+
+This audit does not claim that a real scene, full episode, dialogue mix, lip-sync result, final MP4, or iPhone playback has been generated and verified.
