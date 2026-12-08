@@ -739,6 +739,7 @@ async function adminDramaPanel(){
    '<label>Dialogue (one line per character)</label><textarea id="dramaGenDialogue" rows="6" placeholder="Stanley: We need to find the original register.&#10;Michael: Then we should return to the archive.&#10;Lillian: You must be careful."></textarea>'+
    '<p class="muted">Use “Character: spoken words”. Optional voice override: “Stanley [am_michael]: spoken words”. Character defaults include Stanley am_michael, Michael bm_george, Amara af_heart, Emeka am_fenrir, Peter bm_lewis, Mr Adeyemi bm_daniel, Daniel am_puck and Lillian bf_emma.</p>'+
    '<button class="btn secondary" onclick="adminDramaSaveSceneDraft()">Save Scene Draft on This Device</button><button class="btn" onclick="adminDramaQueueScene()">Queue Scene for Generation</button><button class="btn secondary" onclick="adminDramaListSceneJobs()">Refresh Scene Jobs</button><div id="dramaSceneStatus" class="muted" aria-live="polite" style="margin:10px 0"></div><div id="dramaSceneJobs" class="muted"></div></section>'+
+   '<section class="profile-card" style="margin-top:18px"><h2>Opening-Frame Visual Review</h2><p class="muted">Review private Qwen scene opening frames here. Approving a frame records administrator review; it does not start video rendering. Only a future verified worker handoff may use an approved frame.</p><button class="btn secondary" onclick="adminDramaLoadOpeningFrames()">Refresh Pending Frames</button><div id="dramaOpeningFrameReviews" class="muted" aria-live="polite">Loading pending opening frames…</div></section>'+
    '<section class="profile-card" style="margin-top:18px"><h2>Episode Library</h2>'+
    (episodes.map(e=>'<article class="history-item"><strong>Episode '+String(e.episode_number).padStart(3,'0')+' · '+esc(e.title)+'</strong><p>Library: '+esc(e.status)+' · Production: <strong>'+esc(e.production_status||'queued')+'</strong> · Planned release: '+esc(e.release_at?new Date(e.release_at).toLocaleString():'No release date')+'</p>'+(e.last_error?'<p class="muted">'+esc(e.last_error)+'</p>':'')+(e.playback_url?'<video controls playsinline preload="metadata" data-drama-episode="'+esc(e.id)+'" style="width:100%;max-height:360px;background:#000;border-radius:12px" src="'+esc(e.playback_url)+'"></video><button class="btn secondary" type="button" onclick="adminDramaSaveToGallery(\''+esc(e.id)+'\')">Save Video to Photos / Gallery</button><button class="btn secondary" type="button" onclick="adminDramaContinueFromEpisode(\''+esc(e.id)+'\')">Continue This Movie</button><p class="muted" id="dramaPlaybackState-'+esc(e.id)+'">Play the complete episode with sound. A quality-check episode must be reviewed and approved before publishing.</p>':'')+(e.status==='ready'&&e.production_status==='quality_check'?'<button class="btn" id="dramaApprove-'+esc(e.id)+'" style="display:none" onclick="adminDramaApprove(\''+esc(e.id)+'\')">Approve After Full Review</button>':'')+(e.status==='ready'&&e.production_status==='approved'?'<button class="btn" id="dramaPublish-'+esc(e.id)+'" style="display:none" onclick="adminDramaPublish(\''+esc(e.id)+'\')">Publish Episode</button>':'')+(e.production_status==='published'?'<p class="muted">Published to the social feed.</p>':'')+'</article>').join('')||'<p class="muted">No episodes have been added yet.</p>')+'</section>');
   window.aamDramaPlaybackVerified=new Set();
@@ -774,6 +775,7 @@ async function adminDramaPanel(){
   adminDramaR2Usage();
   adminDramaSupabaseUsage();
   adminDramaRenderCharacterReferences();
+  adminDramaLoadOpeningFrames();
   adminDramaLoadSceneDraft();
   adminDramaListSceneJobs();
   await adminDramaEngineStatus();
@@ -842,6 +844,34 @@ async function adminDramaCreateDraft(){
   toast('Episode draft created. You can now prepare its scenes.');
   await adminDramaPanel();
  }catch(e){toast(e.message||'Could not create episode draft.');}
+}
+async function adminDramaLoadOpeningFrames(){
+ const box=document.getElementById('dramaOpeningFrameReviews');
+ const projectId=localStorage.getItem('aamMovieStudioProjectId')||'';
+ if(!box)return;
+ if(!projectId){box.textContent='Create or select a movie project first.';return;}
+ box.textContent='Loading pending opening frames…';
+ try{
+  const result=await adminDramaApi({action:'opening_frame_list',movie_project_id:projectId,status:'pending'});
+  const frames=result.frames||[];
+  box.innerHTML=frames.map(frame=>'<article class="history-item"><strong>Scene '+esc(frame.scene_number)+'</strong><p class="muted">'+esc((frame.reference_manifest||[]).map(item=>item.character_name).join(', '))+'</p>'+(frame.playback_url?'<img src="'+esc(frame.playback_url)+'" alt="Opening frame for scene '+esc(frame.scene_number)+'" style="display:block;width:100%;max-width:520px;max-height:420px;object-fit:contain;background:#05070d;border-radius:12px;margin:10px 0">':'<p class="muted">Private opening-frame image is unavailable.</p>')+'<p class="muted">'+esc(frame.scene_prompt||'')+'</p><button class="btn" onclick="adminDramaReviewOpeningFrame(\''+esc(frame.id)+'\',\'approve\')">Approve This Frame</button><button class="btn secondary" onclick="adminDramaReviewOpeningFrame(\''+esc(frame.id)+'\',\'reject\')">Reject This Frame</button></article>').join('')||'<p class="muted">No pending opening frames for this project.</p>';
+ }catch(error){box.textContent=error.message||'Could not load pending opening frames. Apply the opening-frame approval migration before using this panel.';}
+}
+async function adminDramaReviewOpeningFrame(frameId,decision){
+ if(!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(String(frameId||'')))return toast('Choose a valid opening frame.');
+ let rejectionReason='';
+ if(decision==='approve'){
+  if(!confirm('Approve this exact opening frame for possible future Wan video handoff? This will not start rendering.'))return;
+ }else{
+  rejectionReason=prompt('Why should this opening frame be rejected?');
+  if(rejectionReason===null)return;
+  if(!rejectionReason.trim())return toast('A rejection reason is required.');
+ }
+ try{
+  await adminDramaApi({action:'opening_frame_review',frame_id:frameId,decision,rejection_reason:rejectionReason});
+  toast(decision==='approve'?'Opening frame approved.':'Opening frame rejected.');
+  await adminDramaLoadOpeningFrames();
+ }catch(error){toast(error.message||'Could not review opening frame.');}
 }
 async function adminDramaListSceneJobs(){
  const episodeId=document.getElementById('dramaGenEpisode')?.value,box=document.getElementById('dramaSceneJobs');
