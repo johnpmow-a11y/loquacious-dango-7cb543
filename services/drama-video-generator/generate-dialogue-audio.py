@@ -26,7 +26,7 @@ SAMPLE_RATE = 24000
 # Kokoro preset families: American/British English, Spanish, French, Hindi, Italian, Japanese, Brazilian Portuguese, Mandarin Chinese.
 VOICE_PATTERN = re.compile(r"^[abefhijpz][fm]_[a-z]+$")
 NAIJA_VOICE_PATTERN = re.compile(r"^naija:(hau|ig|yor|pcm):([A-Za-z0-9_-]+)$", re.I)
-NAIJA_LANGUAGE_ALIASES = {"hau": {"hau"}, "ig": {"ig"}, "yor": {"yor", "yo"}, "pcm": {"pcm"}}
+NAIJA_LANGUAGE_ALIASES = {"hau": {"hau", "hausa"}, "ig": {"ig", "igbo", "ibo"}, "yor": {"yor", "yo", "yoruba"}, "pcm": {"pcm", "pidgin", "nigerian pidgin"}}
 # Stable preset casting for recurring characters. These are preset voices, not clones.
 DEFAULT_VOICES = {
     "stanley": "am_michael",
