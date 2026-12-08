@@ -113,7 +113,7 @@ class EpisodePlannerTests(unittest.TestCase):
         self.assertEqual([jobs[0]["scene_number"], jobs[-1]["scene_number"]], [1, 111])
         self.assertIn("seven-year-old Nigerian boy", jobs[0]["prompt"])
         self.assertIn("FIXED CHARACTER IDENTITY", jobs[0]["prompt"])
-        self.assertIn("wardrobe: preserve the approved outfit", jobs[0]["prompt"])
+        self.assertIn("wardrobe: faded blue shirt and brown shorts", jobs[0]["prompt"])
         self.assertEqual(
             jobs[0]["character_identity_locks"]["Stanley"]["appearance"],
             BIBLE["characters"]["Stanley"]["appearance"],
