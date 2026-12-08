@@ -58,6 +58,18 @@ def api(path: str, *, method: str = "GET", **kwargs: Any) -> requests.Response:
     return response
 
 
+def free_comfyui_models_for_naija_tts() -> None:
+    """Release ComfyUI video models before loading the larger Nigerian speech model."""
+    if not COMFYUI_URL:
+        raise RuntimeError("COMFYUI_URL is required before 9jaLingo TTS can release GPU memory safely.")
+    response = requests.post(
+        f"{COMFYUI_URL}/free",
+        json={"unload_models": True, "free_memory": True},
+        timeout=45,
+    )
+    response.raise_for_status()
+
+
 def claim_job() -> dict | None:
     response = SESSION.post(
         f"{SUPABASE_URL}/rest/v1/rpc/aam_claim_drama_generation_job",
@@ -717,7 +729,22 @@ def preflight_scene_audio(job: dict, job_id: str) -> Path:
         )
 
     def synthesize_and_measure() -> float:
-        tts_python = os.environ.get("DRAMA_TTS_PYTHON", sys.executable)
+        has_naija_voice = any(str(line.get("voice") or "").startswith("naija:") for line in dialogue_rows)
+        if has_naija_voice:
+            required_paths = {
+                "DRAMA_NAIJA_TTS_MODEL_DIR": os.environ.get("DRAMA_NAIJA_TTS_MODEL_DIR", ""),
+                "DRAMA_NAIJA_TTS_REPO_DIR": os.environ.get("DRAMA_NAIJA_TTS_REPO_DIR", ""),
+                "DRAMA_NAIJA_SPARKVOX_DIR": os.environ.get("DRAMA_NAIJA_SPARKVOX_DIR", ""),
+            }
+            missing = [name for name, value in required_paths.items() if not value or not Path(value).is_dir()]
+            if missing:
+                raise RuntimeError("Nigerian dialogue requested but the local 9jaLingo model is not ready. Missing paths: " + ", ".join(missing))
+            # The TTS subprocess exits after synthesis, releasing its GPU allocation
+            # before ComfyUI loads the Wan video model for this scene.
+            free_comfyui_models_for_naija_tts()
+            tts_python = os.environ.get("DRAMA_NAIJA_TTS_PYTHON") or os.environ.get("DRAMA_TTS_PYTHON", sys.executable)
+        else:
+            tts_python = os.environ.get("DRAMA_TTS_PYTHON", sys.executable)
         generator = Path(__file__).with_name("generate-dialogue-audio.py")
         subprocess.run(
             [tts_python, str(generator), "--input", str(dialogue_json), "--output-dir", str(work_dir)],
