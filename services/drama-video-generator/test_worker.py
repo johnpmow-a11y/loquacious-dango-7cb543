@@ -133,7 +133,7 @@ class AutomaticSoundDesignCatalogTests(unittest.TestCase):
             (root / "rain.wav").write_bytes(b"audio")
             (root / "catalog.json").write_text(json.dumps({"assets": [
                 {"asset": "market-bed.wav", "kind": "ambience", "tags": ["market", "crowd"], "volume": 0.12, "loop": True},
-                {"asset": "footsteps.wav", "kind": "sfx", "tags": ["walking", "footsteps"], "volume": 0.6, "loop": False},
+                {"asset": "footsteps.wav", "kind": "sfx", "tags": ["walks", "footsteps"], "volume": 0.6, "loop": False},
                 {"asset": "rain.wav", "kind": "ambience", "tags": ["rain"], "volume": 0.1, "loop": True}
             ]}), encoding="utf-8")
             work = Path(tmp) / "work"
