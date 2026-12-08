@@ -1019,8 +1019,9 @@ async function adminDramaReviseScreenplay(){
   const data=await response.json().catch(()=>({}));
   if(!response.ok||!data.ok)throw new Error(data.error||'The requested revision could not be safely applied.');
   const revised=data.screenplay;
-  const originalScenes=new Map((base.scenes||[]).map(scene=>[Number(scene.scene_number),JSON.stringify(scene)]));
-  const changedScenes=(revised.scenes||[]).filter(scene=>originalScenes.get(Number(scene.scene_number))!==JSON.stringify(scene)).map(scene=>Number(scene.scene_number)).sort((a,b)=>a-b);
+  const stableScene=value=>Array.isArray(value)?'['+value.map(stableScene).join(',')+']':value&&typeof value==='object'?'{'+Object.keys(value).sort().map(key=>JSON.stringify(key)+':'+stableScene(value[key])).join(',')+'}':JSON.stringify(value);
+  const originalScenes=new Map((base.scenes||[]).map(scene=>[Number(scene.scene_number),stableScene(scene)]));
+  const changedScenes=(revised.scenes||[]).filter(scene=>originalScenes.get(Number(scene.scene_number))!==stableScene(scene)).map(scene=>Number(scene.scene_number)).sort((a,b)=>a-b);
   box.value=JSON.stringify(revised,null,2);
   window.aamMovieStudioLastRevision={projectId,episodeId,baseScreenplay:base,revisedScreenplay:revised,changedSceneNumbers:changedScenes};
   const changedLabel=changedScenes.length?changedScenes.join(', '):'none';
