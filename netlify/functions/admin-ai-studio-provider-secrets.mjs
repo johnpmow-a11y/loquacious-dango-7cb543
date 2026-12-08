@@ -45,7 +45,12 @@ export async function handler(event){
   if(!await isAdmin(token))return json(401,{error:'Administrator session expired. Log in again.'});
   if(event.httpMethod==='GET'){
    const rows=await db('aam_ai_studio_provider_secrets?select=provider,key_last_four,updated_at&order=provider.asc');
-   return json(200,{ok:true,providers:['genflo','fal'].map(provider=>{const row=rows.find(x=>x.provider===provider);return {provider,configured:!!row,key_last_four:row?.key_last_four||null,updated_at:row?.updated_at||null};})});
+   let legacyGenflo=null;try{const legacy=await db('aam_provider_api_keys?select=api_key,updated_at&provider=eq.genflo&limit=1');legacyGenflo=legacy[0]||null;}catch{}
+   const envGenflo=String(process.env.GENFLO_API_KEY||'').trim();
+   return json(200,{ok:true,providers:['genflo','fal'].map(provider=>{
+    const row=rows.find(x=>x.provider===provider),legacy=provider==='genflo'?legacyGenflo:null,envKey=provider==='genflo'?envGenflo:'';
+    return {provider,configured:!!(row||legacy?.api_key||envKey),key_last_four:row?.key_last_four||(legacy?.api_key?String(legacy.api_key).slice(-4):envKey?envKey.slice(-4):null),updated_at:row?.updated_at||legacy?.updated_at||null,source:row?'encrypted_settings':legacy?.api_key?'legacy_private_settings':envKey?'server_environment':null};
+   })});
   }
   if(event.httpMethod!=='POST')return json(405,{error:'Method not allowed.'});
   const provider=String(body.provider||'').toLowerCase();
