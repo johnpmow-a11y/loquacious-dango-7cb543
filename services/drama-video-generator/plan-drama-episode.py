@@ -25,13 +25,41 @@ def load_json(path: Path) -> Any:
     return json.loads(path.read_text(encoding="utf-8"))
 
 
-def scene_prompt(scene: dict, character_bible: dict, production_profile: dict | None = None) -> str:
+PRODUCTION_BIBLE_FIELDS = (
+    "setting_country", "setting_region_or_city", "time_period",
+    "cultural_grounding", "language_and_register", "visual_rules",
+    "avoid_stereotypes_notes",
+)
+CHARACTER_IDENTITY_FIELDS = (
+    "age", "hair_style", "hair_length", "hair_texture", "hair_colour",
+    "skin_tone", "build", "wardrobe_palette", "wardrobe_items", "identity_anchor",
+)
+
+
+def validate_production_bible(production_bible: dict) -> dict:
+    if not isinstance(production_bible, dict):
+        raise ValueError("Approved screenplay must include a production_bible object.")
+    missing = [
+        key for key in PRODUCTION_BIBLE_FIELDS
+        if not isinstance(production_bible.get(key), str) or not production_bible[key].strip()
+    ]
+    if missing:
+        raise ValueError("Production bible is incomplete; missing: " + ", ".join(missing))
+    return {key: production_bible[key].strip() for key in PRODUCTION_BIBLE_FIELDS}
+
+
+def scene_prompt(
+    scene: dict, character_bible: dict,
+    production_profile: dict | None = None,
+    production_bible: dict | None = None,
+) -> str:
     number = scene.get("scene_number")
     location = str(scene.get("location") or "").strip()
     action = str(scene.get("action") or "").strip()
     time_of_day = str(scene.get("time_of_day") or "").strip()
     profile = production_profile or {}
-    country = str(profile.get("country") or "Unspecified country").strip()
+    bible = validate_production_bible(production_bible) if production_bible is not None else {}
+    country = str(bible.get("setting_country") or profile.get("country") or "Unspecified country").strip()
     language = str(profile.get("language") or "English").strip()
     locale = str(profile.get("locale") or "").strip()
     accent = str(profile.get("accent") or "").strip()
@@ -47,19 +75,38 @@ def scene_prompt(scene: dict, character_bible: dict, production_profile: dict | 
     for name in names:
         if not isinstance(name, str) or name not in profiles:
             raise ValueError(f"Scene {number}: character {name!r} has no approved character-bible entry.")
-        profile = profiles[name]
-        if not isinstance(profile, dict) or not str(profile.get("appearance") or "").strip():
+        character = profiles[name]
+        if not isinstance(character, dict) or not str(character.get("appearance") or "").strip():
             raise ValueError(f"Character {name!r} needs an approved appearance description.")
-        # Treat all stable visual traits as a reusable identity anchor. These
-        # are prompt-conditioning constraints, not a claim of image-reference
-        # or face-embedding consistency (the bundled T2V graph has no image input).
-        traits = [f"appearance: {str(profile['appearance']).strip()}"]
-        for key in ("age", "hair", "skin_tone", "build", "distinctive_features"):
-            value = str(profile.get(key) or "").strip()
+        if bible:
+            missing = [
+                key for key in CHARACTER_IDENTITY_FIELDS
+                if not isinstance(character.get(key), str) or not character[key].strip()
+            ]
+            if missing:
+                raise ValueError(
+                    f"Character {name!r} has an incomplete identity lock; missing: {', '.join(missing)}"
+                )
+        traits = [f"appearance: {str(character['appearance']).strip()}"]
+        trait_fields = CHARACTER_IDENTITY_FIELDS if bible else (
+            "age", "hair", "skin_tone", "build", "distinctive_features"
+        )
+        for key in trait_fields:
+            value = str(character.get(key) or "").strip()
             if value:
                 traits.append(f"{key.replace('_', ' ')}: {value}")
-        wardrobe = str(profile.get("wardrobe") or "preserve the approved outfit").strip()
-        locks.append(f"{name} [FIXED CHARACTER IDENTITY: {'; '.join(traits)}; wardrobe: {wardrobe}]")
+        for key in ("distinctive_features", "footwear", "accessories"):
+            value = str(character.get(key) or "").strip()
+            if value:
+                traits.append(f"{key.replace('_', ' ')}: {value}")
+        wardrobe = str(character.get("wardrobe_items") or character.get("wardrobe") or "preserve the approved outfit").strip()
+        palette = str(character.get("wardrobe_palette") or "").strip()
+        identity_anchor = str(character.get("identity_anchor") or "").strip()
+        locks.append(
+            f"{name} [FIXED CHARACTER IDENTITY: {'; '.join(traits)}; "
+            f"wardrobe palette: {palette or 'approved palette'}; wardrobe: {wardrobe}; "
+            f"identity anchor: {identity_anchor or 'approved character identity'}]"
+        )
     continuity = scene.get("continuity_notes") or "Preserve established story continuity; do not change character identity."
     pieces = [
         "Photorealistic live-action drama footage with real human actors, documentary-level realism, natural skin texture, realistic facial proportions, subtle natural body movement, physically plausible motion, cinematic 35mm lens, realistic lighting and authentic locations; never animated.",
@@ -71,6 +118,15 @@ def scene_prompt(scene: dict, character_bible: dict, production_profile: dict | 
         f"Characters and identity locks: {' '.join(locks)}",
         f"Continuity: {continuity}",
     ]
+    if bible:
+        pieces.extend([
+            f"Region or city: {bible['setting_region_or_city']}.",
+            f"Historical period: {bible['time_period']}.",
+            f"Cultural grounding: {bible['cultural_grounding']}.",
+            f"Language and register: {bible['language_and_register']}.",
+            f"Visual rules: {bible['visual_rules']}.",
+            f"Avoid stereotypes and unsupported cultural assumptions: {bible['avoid_stereotypes_notes']}.",
+        ])
     if time_of_day:
         pieces.append(f"Time of day and lighting: {time_of_day}.")
     if visual_style:
@@ -127,11 +183,12 @@ def build_plan(script: dict, episode_id: str, workflow: dict, character_bible: d
         raise ValueError("Every Movie Studio episode must target exactly 600 seconds (10 minutes).")
     if tolerance < 0:
         raise ValueError("Duration tolerance cannot be negative.")
+    production_bible = validate_production_bible(script.get("production_bible"))
     profile = production_profile if production_profile is not None else script.get("production_profile", {})
     if not isinstance(profile, dict):
         raise ValueError("production_profile must be a JSON object.")
     profile = {
-        "country": str(profile.get("country") or "Unspecified country").strip(),
+        "country": production_bible["setting_country"],
         "language": str(profile.get("language") or "English").strip(),
         "locale": str(profile.get("locale") or "").strip(),
         "accent": str(profile.get("accent") or "").strip(),
@@ -186,7 +243,7 @@ def build_plan(script: dict, episode_id: str, workflow: dict, character_bible: d
         # A scene may contain a real conversation. Each speaker keeps the
         # stable voice assigned in the character bible; do not force every
         # line to use the first speaker's voice.
-        prompt = scene_prompt(scene, character_bible, profile)
+        prompt = scene_prompt(scene, character_bible, profile, production_bible)
         listed_characters = set(scene.get("characters", []))
         if not speakers.issubset(listed_characters):
             missing = sorted(speakers - listed_characters)
@@ -220,12 +277,13 @@ def build_plan(script: dict, episode_id: str, workflow: dict, character_bible: d
             workflow, normalized_dialogue, float(duration),
         )
         payload["production_profile"] = profile.copy()
+        payload["production_bible"] = production_bible.copy()
         # Persist the approved identity anchors beside the prompt so reviewers
         # and future image-conditioned workflows can audit the exact bible data.
         payload["character_identity_locks"] = {
             name: {
                 key: str(character_bible["characters"][name].get(key) or "").strip()
-                for key in ("appearance", "age", "hair", "skin_tone", "build", "distinctive_features", "wardrobe")
+                for key in ("appearance", *CHARACTER_IDENTITY_FIELDS, "distinctive_features", "footwear", "accessories", "wardrobe")
                 if str(character_bible["characters"][name].get(key) or "").strip()
             }
             for name in scene["characters"]
