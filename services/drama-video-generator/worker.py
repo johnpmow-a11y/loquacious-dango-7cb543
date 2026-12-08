@@ -58,6 +58,43 @@ def api(path: str, *, method: str = "GET", **kwargs: Any) -> requests.Response:
     return response
 
 
+NAIJA_TTS_ASSETS_READY = False
+
+
+def ensure_naija_tts_assets() -> None:
+    """Use preinstalled Nigerian TTS assets or prepare them on first use."""
+    global NAIJA_TTS_ASSETS_READY
+    if NAIJA_TTS_ASSETS_READY:
+        return
+    model_dir = Path(os.environ.get("DRAMA_NAIJA_TTS_MODEL_DIR", "")).expanduser()
+    repo_dir = Path(os.environ.get("DRAMA_NAIJA_TTS_REPO_DIR", "")).expanduser()
+    sparkvox_dir = Path(os.environ.get("DRAMA_NAIJA_SPARKVOX_DIR", "")).expanduser()
+    python = Path(os.environ.get("DRAMA_NAIJA_TTS_PYTHON", "")).expanduser()
+    if model_dir.is_dir() and repo_dir.is_dir() and sparkvox_dir.is_dir() and python.is_file():
+        NAIJA_TTS_ASSETS_READY = True
+        return
+    auto_setup = str(os.environ.get("DRAMA_NAIJA_TTS_AUTO_SETUP", "true")).strip().lower()
+    if auto_setup not in {"1", "true", "yes", "on"}:
+        raise RuntimeError("Nigerian-language TTS assets are not installed and DRAMA_NAIJA_TTS_AUTO_SETUP is disabled.")
+    setup_script = Path(__file__).with_name("setup-naija-tts.py")
+    result = subprocess.run(
+        [sys.executable, str(setup_script)],
+        check=True, capture_output=True, text=True, timeout=3600,
+    )
+    lines = [line.strip() for line in result.stdout.splitlines() if line.strip()]
+    if not lines:
+        raise RuntimeError("9jaLingo setup completed without returning its asset paths.")
+    try:
+        paths = json.loads(lines[-1])
+    except json.JSONDecodeError as exc:
+        raise RuntimeError("9jaLingo setup returned an invalid asset-path manifest.") from exc
+    os.environ["DRAMA_NAIJA_TTS_PYTHON"] = str(paths["python"])
+    os.environ["DRAMA_NAIJA_TTS_REPO_DIR"] = str(paths["repo_dir"])
+    os.environ["DRAMA_NAIJA_SPARKVOX_DIR"] = str(paths["sparkvox_dir"])
+    os.environ["DRAMA_NAIJA_TTS_MODEL_DIR"] = str(paths["model_dir"])
+    NAIJA_TTS_ASSETS_READY = True
+
+
 def free_comfyui_models_for_naija_tts() -> None:
     """Release ComfyUI video models before loading the larger Nigerian speech model."""
     if not COMFYUI_URL:
@@ -731,14 +768,7 @@ def preflight_scene_audio(job: dict, job_id: str) -> Path:
     def synthesize_and_measure() -> float:
         has_naija_voice = any(str(line.get("voice") or "").startswith("naija:") for line in dialogue_rows)
         if has_naija_voice:
-            required_paths = {
-                "DRAMA_NAIJA_TTS_MODEL_DIR": os.environ.get("DRAMA_NAIJA_TTS_MODEL_DIR", ""),
-                "DRAMA_NAIJA_TTS_REPO_DIR": os.environ.get("DRAMA_NAIJA_TTS_REPO_DIR", ""),
-                "DRAMA_NAIJA_SPARKVOX_DIR": os.environ.get("DRAMA_NAIJA_SPARKVOX_DIR", ""),
-            }
-            missing = [name for name, value in required_paths.items() if not value or not Path(value).is_dir()]
-            if missing:
-                raise RuntimeError("Nigerian dialogue requested but the local 9jaLingo model is not ready. Missing paths: " + ", ".join(missing))
+            ensure_naija_tts_assets()
             # The TTS subprocess exits after synthesis, releasing its GPU allocation
             # before ComfyUI loads the Wan video model for this scene.
             free_comfyui_models_for_naija_tts()
