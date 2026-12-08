@@ -100,10 +100,10 @@ export async function handler(event) {
     const revisionSceneNumbers = revisionMode
       ? [...new Set([...idea.matchAll(/\bscene\s*#?\s*(\d{1,3})\b/gi)].map(match => Number(match[1])))].filter(number => number >= 1 && number <= 111)
       : [];
-    const revisionIsGlobal = revisionMode && /\b(all scenes|every scene|throughout the episode|entire episode|whole episode|all the way through)\b/i.test(idea);
-    if (revisionMode && !revisionSceneNumbers.length && !revisionIsGlobal) {
-      return json(400, { error: "For a safe revision, name the scene number(s), or explicitly say 'all scenes' or 'throughout the episode' for a global change. The original screenplay is unchanged." });
-    }
+    // A request without a scene number applies across the episode only where
+    // the named element is present. Explicit scene numbers narrow the edit.
+    const revisionIsGlobal = revisionMode && (!revisionSceneNumbers.length
+      || /\b(all scenes|every scene|throughout the episode|entire episode|whole episode|all the way through)\b/i.test(idea));
     if (revisionMode && stableJson(baseScreenplay).length > 180000) {
       return json(413, { error: "The screenplay is too large to revise safely in one request. Nothing was changed." });
     }
@@ -129,7 +129,7 @@ export async function handler(event) {
         "SCREENPLAY REVISION MODE: the user supplied an existing complete screenplay and a new edit instruction. Return the complete revised screenplay JSON, not a summary or patch.",
         "Treat the supplied screenplay as the locked source of truth. Apply the user's requested edit exactly and minimally. Preserve every unaffected scene, event, character, dialogue line, location, shot instruction, wardrobe detail, prop, timing, and continuity fact. Do not rewrite, improve, shorten, expand, reorder or regenerate unrelated content.",
         "Keep the episode number, complete production_bible and complete character_bible byte-for-byte equivalent in meaning to the source. Do not change character identity, appearance, age, voice, wardrobe definitions or the production setting. If the user explicitly requests a change to one of these locked items, do not silently apply it: report that the request conflicts with the current identity/production lock and require an explicit project-level update instead.",
-        "If the instruction names a scene number, edit only that scene unless the user explicitly requests related changes elsewhere. If the instruction says remove an element, ensure it is absent from the revised visual prompts, action and dialogue, not merely described as removed. Preserve all unrelated details.",
+        "If the instruction names a scene number, edit only that scene unless the user explicitly requests related changes elsewhere. If no scene number is named, apply the requested change across the episode only in scenes where the named character, object or element is actually present; leave unrelated scenes unchanged. If the instruction says remove an element, ensure it is absent from the revised visual prompts, action and dialogue, not merely described as removed. Preserve all unrelated details.",
         "If the requested edit cannot be applied without changing protected facts or if the target is ambiguous, return the source screenplay unchanged. Do not guess.",
       ] : []),
       "Reason carefully about plot causality, character motivation, scene geography, emotional progression, pacing, cultural authenticity, continuity, dialogue timing, and a satisfying ending.",
