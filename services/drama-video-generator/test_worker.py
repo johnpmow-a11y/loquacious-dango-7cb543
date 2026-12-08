@@ -247,7 +247,78 @@ class WorkflowSceneDurationTests(unittest.TestCase):
             }, 3)
 
 
+class CharacterReferenceWorkerTests(unittest.TestCase):
+    def test_attaches_project_scoped_reference_to_wan22_load_image(self):
+        project_id = "22222222-2222-4222-8222-222222222222"
+        png_bytes = bytes([137, 80, 78, 71, 13, 10, 26, 10, 1, 2, 3])
+
+        class DownloadResponse:
+            content = png_bytes
+            def raise_for_status(self):
+                return None
+
+        class UploadResponse:
+            def raise_for_status(self):
+                return None
+            def json(self):
+                return {"name": "stanley.png", "subfolder": "aam-references", "type": "input"}
+
+        workflow = {
+            "12": {"class_type": "LoadImage", "inputs": {"image": "{{DRAMA_REFERENCE_IMAGE}}"}},
+            "11": {"class_type": "SaveVideo", "inputs": {"video": ["10", 0]}},
+            "__drama_character_references": [{
+                "character_name": "Stanley",
+                "storage_path": f"admin/drama-character-references/{project_id}/stanley-123.png",
+                "mime_type": "image/png",
+            }],
+        }
+        with patch.object(worker, "api", return_value=[{"movie_project_id": project_id}]) as db_api, \
+             patch.object(worker.SESSION, "get", return_value=DownloadResponse()) as storage_get, \
+             patch.object(worker.requests, "post", return_value=UploadResponse()) as comfy_upload:
+            result = worker.attach_character_reference_image(
+                workflow,
+                {"episode_id": "11111111-1111-4111-8111-111111111111", "scene_number": 4},
+            )
+
+        self.assertNotIn("__drama_character_references", result)
+        self.assertEqual(result["12"]["inputs"]["image"], "aam-references/stanley.png")
+        self.assertEqual(workflow["12"]["inputs"]["image"], "{{DRAMA_REFERENCE_IMAGE}}")
+        db_api.assert_called_once()
+        storage_get.assert_called_once()
+        comfy_upload.assert_called_once()
+
+    def test_rejects_reference_from_another_movie_project(self):
+        project_id = "22222222-2222-4222-8222-222222222222"
+        workflow = {
+            "12": {"class_type": "LoadImage", "inputs": {"image": "{{DRAMA_REFERENCE_IMAGE}}"}},
+            "__drama_character_references": [{
+                "character_name": "Stanley",
+                "storage_path": "admin/drama-character-references/33333333-3333-4333-8333-333333333333/stanley.png",
+                "mime_type": "image/png",
+            }],
+        }
+        with patch.object(worker, "api", return_value=[{"movie_project_id": project_id}]), \
+             patch.object(worker.SESSION, "get") as storage_get:
+            with self.assertRaisesRegex(RuntimeError, "does not belong"):
+                worker.attach_character_reference_image(
+                    workflow,
+                    {"episode_id": "11111111-1111-4111-8111-111111111111", "scene_number": 4},
+                )
+        storage_get.assert_not_called()
+
+
 class WorkflowValidationTests(unittest.TestCase):
+    def test_accepts_project_scoped_reference_metadata(self):
+        worker.validate_api_workflow({
+            "12": {"class_type": "CLIPTextEncode", "inputs": {"text": "{{DRAMA_PROMPT}}"}},
+            "75": {"class_type": "SaveVideo", "inputs": {"video": ["12", 0]}},
+            "__drama_character_references": [{
+                "character_name": "Stanley",
+                "storage_path": "admin/drama-character-references/22222222-2222-4222-8222-222222222222/stanley.png",
+                "mime_type": "image/png",
+            }],
+        })
+
     def test_accepts_comfyui_api_format(self):
         worker.validate_api_workflow({
             "12": {"class_type": "CLIPTextEncode", "inputs": {"text": "{{DRAMA_PROMPT}}"}},
