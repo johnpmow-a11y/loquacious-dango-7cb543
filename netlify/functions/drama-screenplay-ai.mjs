@@ -65,9 +65,15 @@ export async function handler(event) {
       "Do not use placeholders, repeated filler scenes, sudden character personality changes, unexplained time jumps, or resolve major conflicts without setup.",
       "The current render workflow is text-to-video, so write distinct but repeatable visual descriptions; do not claim portrait-locked faces or guaranteed identical generated faces."
     ].join(" ");
+    const continuityContext = body.continuity_context && typeof body.continuity_context === "object"
+      ? JSON.stringify(body.continuity_context).slice(0, 18000)
+      : "";
     const userInput = [
-      "USER'S MOVIE IDEA:",
+      "USER'S MOVIE IDEA OR NEXT-EPISODE DIRECTION:",
       idea,
+      "",
+      "PREVIOUS PROJECT CONTINUITY (preserve established facts, characters, relationships, locations and unresolved plot threads; do not restart the story):",
+      continuityContext || "This is the first episode; establish the story world from the user's idea.",
       "",
       "PRODUCTION SETTINGS:",
       JSON.stringify({ country, language, accent, subtitle_language: subtitles, visual_style: "photorealistic live-action cinematic realism, contemporary 2026 production" }),
