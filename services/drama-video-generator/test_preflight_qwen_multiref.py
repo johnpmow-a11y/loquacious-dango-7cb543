@@ -14,7 +14,10 @@ SPEC.loader.exec_module(preflight)
 
 class QwenMultiReferencePreflightTests(unittest.TestCase):
     def test_declares_three_reference_inputs_and_model_components(self):
-        self.assertEqual(preflight.REQUIRED_NODES[-1], "TextEncodeQwenImageEditPlus")
+        self.assertIn("TextEncodeQwenImageEditPlus", preflight.REQUIRED_NODES)
+        self.assertIn("FluxKontextImageScale", preflight.REQUIRED_NODES)
+        self.assertIn("SaveImage", preflight.REQUIRED_NODES)
+        self.assertGreaterEqual(len(preflight.REQUIRED_NODES), 10)
         self.assertEqual(len(preflight.MODEL_FILES), 3)
         self.assertEqual(
             {path for path, _ in preflight.MODEL_FILES},
