@@ -114,6 +114,14 @@ test('screenplay prompt receives ordered prior-episode continuity and validates 
   assert.match(requestBody.input, /Stanley holds the old letter/);
 });
 
+test('revision mode accepts a natural-language episode-wide edit without requiring scene numbers', async () => {
+  const base = screenplay(106);
+  const { response, requestBody, modelCallCount } = await runWithScreenplay(106, value => value, 'Nigeria', base, 'Remove the background music throughout the episode.');
+  assert.equal(response.statusCode, 200);
+  assert.equal(modelCallCount, 1);
+  assert.match(requestBody.instructions, /If no scene number is named, apply the requested change across the episode/);
+});
+
 test('revision mode rejects an incomplete source screenplay before calling the model', async () => {
   const base = screenplay(106);
   delete base.scenes[4].continuity_notes;
