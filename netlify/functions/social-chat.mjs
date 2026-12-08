@@ -64,6 +64,12 @@ export async function handler(event){
    const d=await r.json().catch(()=>({}));if(!r.ok)return json(502,{error:d.message||'Could not prepare the voice note.'});
    return json(200,{path,token:d.token});
   }
+  if(b.action==='episode_delivery_playback'){
+   const deliveryId=String(b.delivery_id||''),position=b.position_seconds;
+   if(!uuid.test(deliveryId)||typeof position!=='number'||!Number.isFinite(position)||position<0||position>600.5)return json(400,{error:'Choose a valid episode playback position.'});
+   const result=await rpc('aam_customer_record_drama_episode_playback',{p_token:token,p_delivery_id:deliveryId,p_position_seconds:position});
+   return json(200,result);
+  }
   if(b.action==='episode_delivery_decision'){const deliveryId=String(b.delivery_id||''),decision=String(b.decision||''),note=String(b.note||'');if(!uuid.test(deliveryId)||!['approved','changes_requested'].includes(decision)||note.length>2000)return json(400,{error:'Choose a valid episode review response.'});const result=await rpc('aam_customer_decide_drama_episode_delivery',{p_token:token,p_delivery_id:deliveryId,p_decision:decision,p_note:note});let notification={status:'not_attempted'};try{notification=await sendPush({role:'admin',title:decision==='approved'?'Movie Studio episode approved':'Movie Studio changes requested',body:decision==='approved'?'A customer approved a delivered Movie Studio episode.':'A customer requested changes to a delivered Movie Studio episode.',url:'/'});}catch(error){console.warn('Movie Studio customer review notification failed:',error.message);notification={status:'failed'};}return json(200,{...result,notification});}
   if(b.action==='touch'){if(!uuid.test(String(b.conversation_id||'')))return json(400,{error:'Invalid conversation.'});return json(200,await rpc('aam_chat_touch',{p_token:token,p_conversation:b.conversation_id}));}
   if(b.action==='start'){if(!uuid.test(String(b.target_customer_id||'')))return json(400,{error:'Choose a valid profile.'});return json(200,await rpc('aam_chat_start',{p_token:token,p_target:b.target_customer_id}));}
