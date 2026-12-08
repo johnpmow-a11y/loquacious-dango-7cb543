@@ -105,3 +105,21 @@ It returns a name-to-reference mapping in screenplay order and carries the corre
 The official Comfy-Org 2509 template has three distinct image inputs exposed by its image-edit subgraph, and its internal `TextEncodeQwenImageEditPlus` node has `image1`, `image2`, and `image3` sockets. The published workflow is a ComfyUI canvas export with a nested subgraph, not a ready-to-submit API prompt graph. Do not pass the canvas JSON directly to the worker or assume the wrapper node is registered as a runtime node.
 
 Next implementation gate: derive an API-format graph from the official node topology (or a supported ComfyUI subgraph expansion path), then validate it against the actual runtime `/object_info` and `/prompt` validation endpoint in a local non-GPU dry run. The graph must support one, two, and three reference inputs without silently substituting an image or dropping a socket. Only after that should the project build a private staged-frame record and approval state machine. No graph has been generated or run yet.
+
+## API-format graph builder and live schema gate added (not production-enabled)
+
+The branch now contains:
+- `build_qwen_multiref_workflow.py`: creates a ComfyUI API-format prompt graph using one, two, or three separate `LoadImage` nodes. The same image inputs are wired into both the positive and negative `TextEncodeQwenImageEditPlus` nodes, matching the official template topology. The positive prompt maps each reference image to its named character and includes the character-bible identity fields. Optional image2/image3 inputs are omitted when not used; no placeholder portrait is substituted for an absent person.
+- `test_build_qwen_multiref_workflow.py`: checks 1/2/3 image wiring, distinct LoadImage nodes, named identity prompt mapping, and fail-closed invalid input handling.
+- `validate_qwen_api_graph.py`: checks graph node availability, exact input names, required inputs, and node-link integrity against a live ComfyUI `/object_info` response.
+- `validate-qwen-api-graph-live.py`: read-only command that checks one-, two-, and three-reference graphs against a running ComfyUI `/object_info`. It never submits to `/prompt`, loads models, or generates images.
+- The Qwen preflight now checks every graph node used by the builder, not only the model loader and text encoder.
+- CI compiles the new graph builder and validators, and its existing `test_*.py` discovery will collect their unit tests.
+
+Important limit: this is a topology-derived API graph, not yet confirmed against the exact ComfyUI runtime installed in the owner's environment. The live `/object_info` validator must pass there before any generation attempt. It intentionally does not submit a prompt. No GPU run or generation has taken place.
+
+## Opening-frame approval storage migration added (not applied)
+
+`supabase/migrations/202612080001_aam_drama_opening_frame_approvals.sql` creates a private approval record table with project-scoped frame paths, one-to-three reference manifest constraints, scene/episode association, and pending/approved/rejected state requirements. RLS is enabled and direct anon/authenticated access is revoked; server-side service-role functions are intended to own this data.
+
+The migration is committed but has NOT been applied to Supabase. No approval endpoint, admin review UI, or Wan handoff has been enabled yet. The next code stage is to implement server-side registration/list/review actions and ensure the Wan worker accepts only a frame row whose status is approved and whose project/episode/scene/reference manifest matches the queued job.
