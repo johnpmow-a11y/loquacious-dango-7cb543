@@ -55,4 +55,4 @@ The assembled episode must contain actual video and audible audio, pass a full d
 
 ## Current truth
 
-This document defines the required admin behavior and quality gates. It does not claim that the controls are already implemented in the application, that a GPU is connected, or that any episode has been generated. The exact final episode number remains to be confirmed by the owner.
+This document defines the required admin behavior and quality gates. It does not claim that the controls are already implemented in the application, that a GPU is connected, or that any episode has been generated. The exact final episode number remains to be confirmed by the owner. The Admin Movie Studio now includes saved first-release date, first-day batch size, daily batch size, an optional final episode number, and a due-date preview stored in the selected project's settings. These controls preview the schedule only; automatic batch creation, scene generation and daily scheduling are not yet connected.
