@@ -141,6 +141,14 @@ def load_naija_tts():
         raise RuntimeError(f"9jaLingo TTS dependencies are not installed in the worker TTS environment: {exc}") from exc
     requested_device = str(os.environ.get("DRAMA_NAIJA_TTS_DEVICE", "")).strip()
     device = requested_device or ("cuda:0" if torch.cuda.is_available() else "cpu")
+    if device.startswith("cuda"):
+        if not torch.cuda.is_available():
+            raise RuntimeError("9jaLingo was configured for CUDA but no CUDA GPU is available.")
+        free_bytes, total_bytes = torch.cuda.mem_get_info()
+        minimum_free_bytes = 10 * 1024 ** 3
+        if free_bytes < minimum_free_bytes:
+            free_gb = free_bytes / (1024 ** 3)
+            raise RuntimeError(f"9jaLingo needs about 10 GB of free VRAM after ComfyUI is unloaded; only {free_gb:.1f} GB is free. Set DRAMA_NAIJA_TTS_DEVICE=cpu to force CPU inference.")
     tts = NaijaLingoTTS(model_dir=str(model_dir), sparkvox_dir=str(sparkvox_dir), device=device)
     speakers = {str(item.get("speaker_id")): item for item in tts.list_speakers() if isinstance(item, dict) and item.get("speaker_id")}
     return tts, speakers
