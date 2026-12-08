@@ -74,8 +74,6 @@ def validate_scene_manifest(scenes: list, base: Path, target_seconds: float = 60
     if target_seconds <= 0 or tolerance < 0:
         raise ValueError("Target duration must be positive and tolerance cannot be negative.")
     base = base.resolve()
-    if abs(float(target_seconds) - 600.0) <= 0.001 and len(scenes) != 111:
-        raise RuntimeError(f"Every ten-minute episode must contain exactly 111 scenes; found {len(scenes)}.")
     inputs: list[Path] = []
     total_duration = 0.0
     for index, scene in enumerate(scenes, start=1):
@@ -97,6 +95,8 @@ def validate_scene_manifest(scenes: list, base: Path, target_seconds: float = 60
         full_decode(path)
         inputs.append(path)
         total_duration += duration
+    if abs(float(target_seconds) - 600.0) <= 0.001 and len(scenes) != 111:
+        raise RuntimeError(f"Every ten-minute episode must contain exactly 111 scenes; found {len(scenes)}.")
     if abs(total_duration - target_seconds) > tolerance:
         raise RuntimeError(
             f"Scene runtime totals {total_duration:.2f}s; expected {target_seconds:.2f}s "
