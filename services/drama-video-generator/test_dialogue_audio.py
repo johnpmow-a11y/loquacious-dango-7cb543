@@ -44,7 +44,7 @@ class DialogueInputTests(unittest.TestCase):
             path.write_text(json.dumps({
                 "dialogue": [{"speaker": "Unknown Character", "text": "Hello."}]
             }), encoding="utf-8")
-            with self.assertRaisesRegex(ValueError, "explicit Kokoro voice ID"):
+            with self.assertRaisesRegex(ValueError, "supported Kokoro or 9jaLingo voice ID"):
                 module.load_dialogue(path)
 
     def test_assigns_stable_default_voice_to_recurring_character(self):
