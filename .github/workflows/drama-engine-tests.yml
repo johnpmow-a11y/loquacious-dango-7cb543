@@ -57,6 +57,8 @@ jobs:
             services/drama-video-generator/mix-scene-audio.py \
             services/drama-video-generator/finalize-dialogue-scene.py \
             services/drama-video-generator/worker.py \
+            services/drama-video-generator/generate-dialogue-audio.py \
+            services/drama-video-generator/setup-naija-tts.py \
             services/drama-video-generator/scene_cast_resolver.py \
             services/drama-video-generator/build_qwen_multiref_workflow.py \
             services/drama-video-generator/validate_qwen_api_graph.py \
