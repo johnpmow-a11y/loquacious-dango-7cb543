@@ -1030,7 +1030,7 @@ async function adminDramaImportScreenplay(mode='queue'){
    profile.visual_style||script.visual_style||''
   ].filter(Boolean).join(' ');
   if(prompt.length>12000){if(status)status.textContent='Scene '+n+' prompt is too long. Nothing was queued.';return;}
-  prepared.push({scene_number:n,prompt,negative_prompt:String(scene.negative_prompt||'cartoon, anime, CGI, distorted face, duplicate people, extra limbs, flicker, text, watermark'),expected_duration_seconds:duration,dialogue});
+  prepared.push({scene_number:n,prompt,negative_prompt:String(scene.negative_prompt||'cartoon, anime, CGI, distorted face, duplicate people, extra limbs, flicker, text, watermark'),expected_duration_seconds:duration,dialogue,characters:scene.characters});
  }
  button.disabled=true;
  try{
@@ -1074,15 +1074,32 @@ async function adminDramaImportScreenplay(mode='queue'){
   const workflowResponse=await fetch('/wan21-t2v-1.3b-api.json',{cache:'no-store'});
   if(!workflowResponse.ok)throw new Error('The bundled video workflow could not be loaded.');
   const workflow=await workflowResponse.json(),token=sessionStorage.getItem('btAdminToken');
-  let queued=0;
+  const savedReferences=savedProjectData.character_references&&typeof savedProjectData.character_references==='object'?savedProjectData.character_references:{};
+  const hasReferencedScenes=prepared.some(scene=>(scene.characters||[]).some(name=>savedReferences[name]?.storage_path));
+  let referenceWorkflow=null;
+  if(hasReferencedScenes){
+   const referenceResponse=await fetch('/wan22-ti2v-5b-i2v-api.json',{cache:'no-store'});
+   if(!referenceResponse.ok)throw new Error('The Wan 2.2 image-to-video workflow could not be loaded. No scenes were queued.');
+   referenceWorkflow=await referenceResponse.json();
+  }
+  let queued=0,referenceQueued=0;
   for(const scene of prepared){
    if(status)status.textContent='Queueing scene '+scene.scene_number+' of '+prepared.length+'…';
-   const response=await fetch('/.netlify/functions/drama-generation-jobs',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'enqueue',token,episode_id:episodeId,...scene,workflow})});
+   const leadReference=(scene.characters||[]).map(name=>({character_name:name,reference:savedReferences[name]})).find(item=>item.reference?.storage_path);
+   const sceneWorkflow=leadReference?{
+    ...referenceWorkflow,
+    __drama_character_references:[{
+     character_name:leadReference.character_name,
+     storage_path:leadReference.reference.storage_path,
+     mime_type:leadReference.reference.mime_type
+    }]
+   }:workflow;
+   const response=await fetch('/.netlify/functions/drama-generation-jobs',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'enqueue',token,episode_id:episodeId,...scene,workflow:sceneWorkflow})});
    const data=await response.json().catch(()=>({}));
    if(!response.ok)throw new Error('Stopped after '+queued+' scenes. Scene '+scene.scene_number+': '+(data.error||'Queue request failed.')+' Check existing jobs before retrying; duplicates are protected.');
-   queued++;
+   queued++;if(leadReference)referenceQueued++;
   }
-  if(status)status.textContent='All '+queued+' scenes are queued. Production profile: '+profile.country+' · '+profile.language+' · subtitles '+(profile.subtitle_language||profile.language)+'. Generation begins only when the GPU worker is online.';
+  if(status)status.textContent='All '+queued+' scenes are queued. '+referenceQueued+' scenes use a saved lead-character reference image; additional characters remain prompt-conditioned. Production profile: '+profile.country+' · '+profile.language+' · subtitles '+(profile.subtitle_language||profile.language)+'. Generation begins only when the GPU worker is online.';
   toast('Complete screenplay queued for video production.');
   await adminDramaListSceneJobs();await adminDramaEngineStatus();
  }catch(e){if(status)status.textContent=e.message||'Screenplay queue stopped. Check the existing scene jobs before retrying.';toast(e.message||'Could not queue screenplay.');}
