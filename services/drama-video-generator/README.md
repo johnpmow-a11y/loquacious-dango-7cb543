@@ -471,8 +471,10 @@ Example scene shape:
 
 Before planning or queueing, validate the complete episode's runtime.
 Every camera shot needs a `duration_seconds` value from 1 to 30. The planner carries that approved value into `expected_duration_seconds` on the queue row; the worker rejects a rendered shot more than 0.75 seconds away from its target. Apply `supabase/migrations/202612060005_drama_scene_expected_duration.sql` before queueing duration-enforced jobs. Older jobs without this optional field remain processable without that duration check. The normal
-episode target is exactly ten minutes (600 seconds); for example, 120 five-second
-shots total 600 seconds. The validator refuses missing time, scene-number gaps,
+episode target is exactly ten minutes (600 seconds) across exactly 111 scenes;
+the Wan starter workflow produces approximately 5.405 seconds per planned
+scene, and the final assembler normalizes the finished MP4 to 600.000 seconds.
+The validator refuses any other scene count, missing time, scene-number gaps,
 or an episode outside the one-second rounding tolerance:
 
 ```bash
@@ -528,7 +530,7 @@ blindly resubmitting the batch.
 
 ## One-notebook Kaggle GPU runner
 
-The repository includes [`kaggle-drama-gpu-runner.ipynb`](./kaggle-drama-gpu-runner.ipynb), a guided temporary-GPU setup for Kaggle. It runs the read-only NVIDIA/CUDA preflight, installs ComfyUI without replacing Kaggle's PyTorch stack, downloads the public Wan 2.1 starter checkpoints, starts the local API, and submits one short Wan smoke render. The notebook downloads the MP4 and fully decodes its video stream, prepares Kokoro, synthesizes a two-character dialogue sample, then muxes that dialogue onto the Wan test clip and fully decodes both streams in the resulting audiovisual MP4. This is a stronger end-to-end media smoke test, but it is still a technical sample rather than a story episode. Queue processing remains opt-in, limited to one already-queued scene, and requires private Kaggle Secrets named `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY`.
+The repository includes [`kaggle-drama-gpu-runner.ipynb`](./kaggle-drama-gpu-runner.ipynb), a guided temporary-GPU setup for Kaggle. It runs the read-only NVIDIA/CUDA preflight, installs ComfyUI without replacing Kaggle's PyTorch stack, downloads the public Wan 2.1 starter checkpoints, starts the local API, and submits one short Wan smoke render. The notebook downloads the MP4 and fully decodes its video stream, prepares Kokoro, synthesizes a two-character dialogue sample, then muxes that dialogue onto the Wan test clip and fully decodes both streams in the resulting audiovisual MP4. This is a stronger end-to-end media smoke test, but it is still a technical sample rather than a story episode. Queue processing remains opt-in and is capped at one already-queued scene per notebook session; it requires private Kaggle Secrets named `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY`.
 
 A second notebook, [`colab-drama-gpu-runner.ipynb`](./colab-drama-gpu-runner.ipynb), runs the same isolated audiovisual smoke test on Google Colab. It does not connect to Supabase or claim queue jobs. Colab's free GPU access is dynamic and not guaranteed; download its temporary MP4 before the runtime ends.
 
