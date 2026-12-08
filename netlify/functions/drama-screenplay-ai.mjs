@@ -101,12 +101,10 @@ export async function handler(event) {
       ? [...new Set([...idea.matchAll(/\bscene\s*#?\s*(\d{1,3})\b/gi)].map(match => Number(match[1])))].filter(number => number >= 1 && number <= 111)
       : [];
     const revisionIsGlobal = revisionMode && (
-      /\b(all scenes|every scene|throughout the episode|entire episode|whole episode|all the way through)\b/i.test(idea)
+      !revisionSceneNumbers.length
+      || /\b(all scenes|every scene|throughout the episode|entire episode|whole episode|all the way through)\b/i.test(idea)
       || /\b(music|soundtrack|ambience|sound effects|sfx|audio mix)\b/i.test(idea)
     );
-    if (revisionMode && !revisionSceneNumbers.length && !revisionIsGlobal) {
-      return json(400, { error: "For a safe revision, name the scene number(s), or explicitly say 'all scenes' or 'throughout the episode' for a global change. The original screenplay is unchanged." });
-    }
     if (revisionMode && stableJson(baseScreenplay).length > 180000) {
       return json(413, { error: "The screenplay is too large to revise safely in one request. Nothing was changed." });
     }
