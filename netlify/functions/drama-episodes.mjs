@@ -87,6 +87,68 @@ async function signedMedia(path, expiresIn = 3600) {
   return signed?.startsWith('http') ? signed : signed ? `${url}/storage/v1${signed}` : null;
 }
 
+async function listSupabaseBucketUsage() {
+  const { url, key } = config();
+  const pending = [''];
+  const visited = new Set();
+  let objectCount = 0;
+  let totalBytes = 0;
+  let largestObjectBytes = 0;
+  let foldersScanned = 0;
+  const maxFolders = 10000;
+  const pageSize = 1000;
+
+  while (pending.length) {
+    const prefix = pending.shift();
+    if (visited.has(prefix)) continue;
+    visited.add(prefix);
+    foldersScanned++;
+    if (foldersScanned > maxFolders) {
+      throw new Error('Supabase Storage contains too many folders for a complete usage scan.');
+    }
+    for (let offset = 0; offset < 100000; offset += pageSize) {
+      const response = await fetch(`${url}/storage/v1/object/list/${BUCKET}`, {
+        method: 'POST',
+        headers: headers(key, { 'Content-Type': 'application/json' }),
+        body: JSON.stringify({
+          prefix,
+          limit: pageSize,
+          offset,
+          sortBy: { column: 'name', order: 'asc' }
+        }),
+        signal: AbortSignal.timeout(30000)
+      });
+      const rows = await response.json().catch(() => []);
+      if (!response.ok || !Array.isArray(rows)) {
+        throw new Error('Could not list the private Supabase media bucket: ' + (rows?.message || response.status));
+      }
+      for (const item of rows) {
+        if (!item || typeof item.name !== 'string') continue;
+        if (item.id === null && item.metadata === null) {
+          pending.push(prefix ? `${prefix}/${item.name}` : item.name);
+          continue;
+        }
+        const size = Number(item.metadata?.size || item.metadata?.contentLength || 0);
+        if (Number.isFinite(size) && size >= 0) {
+          objectCount++;
+          totalBytes += size;
+          largestObjectBytes = Math.max(largestObjectBytes, size);
+        }
+      }
+      if (rows.length < pageSize) break;
+    }
+  }
+  return {
+    bucket: BUCKET,
+    object_count: objectCount,
+    total_bytes: totalBytes,
+    largest_object_bytes: largestObjectBytes,
+    per_object_limit_bytes: 100 * 1024 * 1024,
+    folders_scanned: foldersScanned,
+    note: 'This is usage in the aam-social-media bucket, not the project-wide storage quota or the separate Cloudflare R2 bucket.'
+  };
+}
+
 export async function handler(event) {
   if (event.httpMethod === 'OPTIONS') return json(204, {});
   if (event.httpMethod !== 'POST') return json(405, { error: 'Method not allowed.' });
@@ -96,6 +158,11 @@ export async function handler(event) {
     if (!await requireAdmin(token)) return json(401, { error: 'Administrator login required.' });
 
     const action = String(body.action || '');
+
+    if (action === 'supabase_usage') {
+      const usage = await listSupabaseBucketUsage();
+      return json(200, { ok: true, usage });
+    }
 
     if (action === 'r2_usage') {
       if (!r2Configured()) return json(409, { error: 'R2 is not configured yet. Supabase remains the active storage.' });
