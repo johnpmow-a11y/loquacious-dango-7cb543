@@ -193,6 +193,48 @@ class ExpectedShotDurationTests(unittest.TestCase):
     def test_legacy_job_without_target_remains_supported(self):
         worker.validate_expected_duration(5.0, None)
 
+class WorkflowSceneDurationTests(unittest.TestCase):
+    def make_workflow(self):
+        return {
+            "latent": {
+                "class_type": "EmptyHunyuanLatentVideo",
+                "inputs": {"width": 480, "height": 832, "length": 81, "batch_size": 1},
+            },
+            "video": {"class_type": "CreateVideo", "inputs": {"fps": 15}},
+        }
+
+    def test_sets_requested_two_to_five_second_clip_lengths(self):
+        expected_frames = {2: 31, 3: 45, 4: 61, 5: 75}
+        for seconds, frames in expected_frames.items():
+            with self.subTest(seconds=seconds):
+                result = worker.apply_scene_duration(self.make_workflow(), seconds)
+                self.assertEqual(result["latent"]["inputs"]["length"], frames)
+
+    def test_supports_ten_second_clip(self):
+        result = worker.apply_scene_duration(self.make_workflow(), 10)
+        self.assertEqual(result["latent"]["inputs"]["length"], 151)
+
+    def test_preserves_episode_shot_duration_at_existing_fps(self):
+        result = worker.apply_scene_duration(self.make_workflow(), 600 / 111)
+        self.assertEqual(result["latent"]["inputs"]["length"], 81)
+
+    def test_does_not_mutate_original_workflow(self):
+        source = self.make_workflow()
+        result = worker.apply_scene_duration(source, 2)
+        self.assertEqual(source["latent"]["inputs"]["length"], 81)
+        self.assertEqual(result["latent"]["inputs"]["length"], 31)
+
+    def test_rejects_invalid_target_duration(self):
+        with self.assertRaisesRegex(RuntimeError, "between 1 and 30"):
+            worker.apply_scene_duration(self.make_workflow(), 0.5)
+
+    def test_rejects_workflow_without_supported_latent_length(self):
+        with self.assertRaisesRegex(RuntimeError, "exactly one supported"):
+            worker.apply_scene_duration({
+                "video": {"class_type": "CreateVideo", "inputs": {"fps": 15}}
+            }, 3)
+
+
 class WorkflowValidationTests(unittest.TestCase):
     def test_accepts_comfyui_api_format(self):
         worker.validate_api_workflow({
