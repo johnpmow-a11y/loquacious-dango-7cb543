@@ -268,13 +268,6 @@ export async function handler(event) {
       changedSceneNumbers = (screenplay.scenes || [])
         .filter(scene => originalScenes.get(Number(scene?.scene_number)) !== stableJson(scene))
         .map(scene => Number(scene.scene_number)).sort((a, b) => a - b);
-      const requestedSceneNumbers = [...new Set([...idea.matchAll(/\\bscene\\s*#?\\s*(\\d{1,3})\\b/gi)].map(match => Number(match[1])))];
-      if (requestedSceneNumbers.length === 1 && changedSceneNumbers.some(number => number !== requestedSceneNumbers[0])) {
-        return json(502, {
-          error: `The requested edit targeted Scene ${requestedSceneNumbers[0]}, but the AI also changed other scenes (${changedSceneNumbers.filter(number => number !== requestedSceneNumbers[0]).join(", ")}). The revision was rejected; the original screenplay remains unchanged.`,
-          changed_scene_numbers: changedSceneNumbers
-        });
-      }
     }
     const charactersForValidation = screenplay?.character_bible?.characters;
     const incompleteCharacter = !charactersForValidation || typeof charactersForValidation !== "object" ||
