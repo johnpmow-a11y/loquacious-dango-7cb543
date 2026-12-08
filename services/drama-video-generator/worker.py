@@ -140,8 +140,12 @@ def validate_api_workflow(workflow: dict) -> None:
             "This is a ComfyUI canvas workflow export, not API format. "
             "Export the workflow using ComfyUI's API format before queueing it."
         )
+    workflow_nodes = {
+        node_id: node for node_id, node in workflow.items()
+        if node_id != "__drama_character_references"
+    }
     invalid = [
-        str(node_id) for node_id, node in workflow.items()
+        str(node_id) for node_id, node in workflow_nodes.items()
         if not isinstance(node, dict)
         or not isinstance(node.get("class_type"), str)
         or not isinstance(node.get("inputs"), dict)
@@ -152,7 +156,7 @@ def validate_api_workflow(workflow: dict) -> None:
             + ", ".join(invalid[:8])
         )
     video_savers = {"SaveVideo", "VHS_VideoCombine", "LTXVSaveVideo"}
-    if not any(node.get("class_type") in video_savers for node in workflow.values()):
+    if not any(node.get("class_type") in video_savers for node in workflow_nodes.values()):
         raise RuntimeError(
             "ComfyUI API workflow has no recognized video-save node "
             "(expected SaveVideo, VHS_VideoCombine, or LTXVSaveVideo). "
@@ -246,6 +250,80 @@ def apply_scene_duration(workflow: dict, expected_duration: Any) -> dict:
     candidates = {4 * lower_k + 1, 4 * (lower_k + 1) + 1}
     selected_frames = min(candidates, key=lambda frames: abs(frames - requested_frames))
     latent_nodes[0]["inputs"]["length"] = selected_frames
+    return result
+
+
+def attach_character_reference_image(workflow: dict, job: dict) -> dict:
+    """Download one approved lead-character reference and attach it to a Wan2.2 LoadImage node."""
+    import copy
+    from io import BytesIO
+
+    result = copy.deepcopy(workflow)
+    references = result.pop("__drama_character_references", None)
+    if references is None:
+        return result
+    if not isinstance(references, list) or len(references) != 1:
+        raise RuntimeError("Wan 2.2 currently accepts exactly one lead-character reference image per scene.")
+    reference = references[0]
+    if not isinstance(reference, dict):
+        raise RuntimeError("Character reference metadata is invalid.")
+    character_name = str(reference.get("character_name") or "").strip()
+    storage_path = str(reference.get("storage_path") or "")
+    mime_type = str(reference.get("mime_type") or "").lower()
+    if not character_name or mime_type not in {"image/jpeg", "image/png", "image/webp"}:
+        raise RuntimeError("Character reference name or image type is invalid.")
+
+    episode_rows = api(
+        f"aam_drama_episodes?select=movie_project_id&id=eq.{quote(str(job['episode_id']))}&limit=1"
+    ).json()
+    if not episode_rows or not episode_rows[0].get("movie_project_id"):
+        raise RuntimeError("The scene's movie project could not be verified for its character reference.")
+    project_id = str(episode_rows[0]["movie_project_id"])
+    expected_prefix = f"admin/drama-character-references/{project_id}/"
+    if not storage_path.startswith(expected_prefix) or ".." in storage_path.split("/"):
+        raise RuntimeError("Character reference storage path does not belong to this movie project.")
+
+    encoded_path = quote(storage_path, safe="/")
+    response = SESSION.get(
+        f"{SUPABASE_URL}/storage/v1/object/authenticated/{BUCKET}/{encoded_path}",
+        timeout=45,
+    )
+    response.raise_for_status()
+    image_bytes = response.content
+    if not image_bytes or len(image_bytes) > 4 * 1024 * 1024:
+        raise RuntimeError("Character reference download is empty or exceeds the 4 MiB limit.")
+    valid_signature = (
+        (mime_type == "image/jpeg" and image_bytes[:3] == b"\\xff\\xd8\\xff")
+        or (mime_type == "image/png" and image_bytes[:8] == bytes([137, 80, 78, 71, 13, 10, 26, 10]))
+        or (mime_type == "image/webp" and image_bytes[:4] == b"RIFF" and image_bytes[8:12] == b"WEBP")
+    )
+    if not valid_signature:
+        raise RuntimeError("Stored character reference image failed its file-signature check.")
+
+    load_nodes = [
+        node for node in result.values()
+        if isinstance(node, dict)
+        and node.get("class_type") == "LoadImage"
+        and isinstance(node.get("inputs"), dict)
+        and node["inputs"].get("image") == "{{DRAMA_REFERENCE_IMAGE}}"
+    ]
+    if len(load_nodes) != 1:
+        raise RuntimeError("Wan 2.2 workflow must contain exactly one DRAMA_REFERENCE_IMAGE LoadImage placeholder.")
+
+    upload = requests.post(
+        f"{COMFYUI_URL}/upload/image",
+        files={"image": (f"{character_name}.png", BytesIO(image_bytes), mime_type)},
+        data={"type": "input", "overwrite": "true"},
+        timeout=90,
+    )
+    upload.raise_for_status()
+    upload_data = upload.json()
+    uploaded_name = str(upload_data.get("name") or "").strip()
+    subfolder = str(upload_data.get("subfolder") or "").strip("/")
+    if not uploaded_name:
+        raise RuntimeError("ComfyUI did not return the uploaded character reference image name.")
+    load_nodes[0]["inputs"]["image"] = f"{subfolder}/{uploaded_name}" if subfolder else uploaded_name
+    print(f"Attached lead-character reference image for {character_name} to scene {job.get('scene_number')}.")
     return result
 
 
@@ -553,6 +631,7 @@ def process(job: dict) -> None:
             str(job.get("negative_prompt") or "").strip(),
         )
         workflow = apply_scene_duration(workflow, job.get("expected_duration_seconds"))
+        workflow = attach_character_reference_image(workflow, job)
         prompt_id = comfy_submit(workflow)
         outputs = comfy_wait(prompt_id, job_id)
 
