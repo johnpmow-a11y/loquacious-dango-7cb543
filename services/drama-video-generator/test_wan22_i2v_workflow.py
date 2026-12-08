@@ -57,6 +57,11 @@ class Wan22ImageToVideoWorkflowTests(unittest.TestCase):
             "wan2.2_vae.safetensors",
         )
 
+    def test_public_browser_workflow_copy_matches_worker_template(self):
+        public_path = ROOT.parent.parent / "public" / "wan22-ti2v-5b-i2v-api.json"
+        public_workflow = json.loads(public_path.read_text(encoding="utf-8"))
+        self.assertEqual(public_workflow, self.workflow)
+
     def test_default_video_graph_uses_wan22_latent_and_24_fps(self):
         nodes = {node["class_type"]: node for node in self.workflow.values()}
         self.assertEqual(nodes["CreateVideo"]["inputs"]["fps"], 24)
