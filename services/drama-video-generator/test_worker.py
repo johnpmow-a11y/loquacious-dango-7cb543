@@ -120,6 +120,41 @@ class AudioLayerWorkerManifestTests(unittest.TestCase):
             self.assertIsNone(worker.build_audio_layers_manifest({}, Path(tmp)))
             self.assertIsNone(worker.build_audio_layers_manifest({"audio_layers": []}, Path(tmp)))
 
+    def test_rejects_invalid_mix_settings_before_video_render(self):
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp) / "assets"
+            root.mkdir()
+            (root / "layer.wav").write_bytes(b"audio")
+            work = Path(tmp) / "work"
+            work.mkdir()
+            invalid_layers = [
+                {"asset": "layer.wav", "kind": "ambience", "volume": 0.6},
+                {"asset": "layer.wav", "kind": "music", "start_seconds": 5.5},
+                {"asset": "layer.wav", "kind": "sfx", "loop": True},
+                {"asset": "layer.wav", "kind": "unknown"},
+                {"asset": "layer.wav", "kind": "music", "volume": float("nan")},
+            ]
+            with patch.dict(os.environ, {"DRAMA_AUDIO_ASSET_ROOT": str(root)}):
+                for layer in invalid_layers:
+                    with self.subTest(layer=layer), self.assertRaises(RuntimeError):
+                        worker.build_audio_layers_manifest(
+                            {"audio_layers": [layer], "expected_duration_seconds": 5.4}, work
+                        )
+
+    def test_rejects_non_boolean_loop_before_video_render(self):
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp) / "assets"
+            root.mkdir()
+            (root / "layer.wav").write_bytes(b"audio")
+            work = Path(tmp) / "work"
+            work.mkdir()
+            with patch.dict(os.environ, {"DRAMA_AUDIO_ASSET_ROOT": str(root)}):
+                with self.assertRaisesRegex(RuntimeError, "loop must be a JSON boolean"):
+                    worker.build_audio_layers_manifest(
+                        {"audio_layers": [{"asset": "layer.wav", "kind": "music", "loop": "yes"}],
+                         "expected_duration_seconds": 5.4}, work
+                    )
+
 
 
 class AutomaticSoundDesignCatalogTests(unittest.TestCase):
