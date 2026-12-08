@@ -199,17 +199,24 @@ def build_plan(script: dict, episode_id: str, workflow: dict, character_bible: d
     for key, value in profile.items():
         if len(value) > 120:
             raise ValueError(f"production_profile.{key} must be 120 characters or fewer.")
-    language_key = profile["language"].lower()
+    language_key = profile["language"].strip().lower()
     voice_families = {
         "english": {"a", "b"}, "spanish": {"e"}, "french": {"f"},
         "hindi": {"h"}, "italian": {"i"}, "japanese": {"j"},
         "mandarin": {"z"}, "chinese": {"z"}, "portuguese": {"p"},
     }
+    naija_language_prefixes = {
+        "hausa": "hau", "hau": "hau",
+        "igbo": "ig", "ibo": "ig", "ig": "ig",
+        "yoruba": "yor", "yor": "yor",
+        "nigerian pidgin": "pcm", "pidgin": "pcm", "pcm": "pcm",
+    }
     language_family = next((prefixes for name, prefixes in voice_families.items() if name in language_key), None)
-    if language_family is None:
+    naija_language_prefix = naija_language_prefixes.get(language_key)
+    if language_family is None and naija_language_prefix is None:
         raise ValueError(
-            f"No installed Kokoro voice family for {profile['language']!r}. "
-            "Available offline languages: English, Spanish, French, Hindi, Italian, Japanese, Mandarin Chinese, and Brazilian Portuguese."
+            f"No installed local voice family for {profile['language']!r}. "
+            "Available offline languages: English, Spanish, French, Hindi, Italian, Japanese, Mandarin Chinese, Brazilian Portuguese, Hausa, Igbo, Yoruba and Nigerian Pidgin."
         )
     seen = set()
     jobs = []
@@ -257,13 +264,22 @@ def build_plan(script: dict, episode_id: str, workflow: dict, character_bible: d
             if not isinstance(speaker_profile, dict):
                 raise ValueError(f"Speaker {speaker!r} has no approved character-bible entry.")
             stable_voice = str(speaker_profile.get("voice") or "").strip()
-            if not QUEUE.VOICE_RE.fullmatch(stable_voice):
-                raise ValueError(f"Character {speaker!r} needs a stable valid Kokoro voice ID in the character bible.")
-            if stable_voice[0] not in language_family:
+            is_kokoro_voice = bool(QUEUE.VOICE_RE.fullmatch(stable_voice))
+            is_naija_voice = bool(QUEUE.NAIJA_VOICE_RE.fullmatch(stable_voice))
+            if not (is_kokoro_voice or is_naija_voice):
+                raise ValueError(f"Character {speaker!r} needs a stable supported Kokoro or 9jaLingo voice ID in the character bible.")
+            if is_kokoro_voice and (language_family is None or stable_voice[0] not in language_family):
                 raise ValueError(
                     f"Character {speaker!r} voice {stable_voice!r} does not match the selected "
                     f"{profile['language']} dialogue language."
                 )
+            if is_naija_voice:
+                voice_prefix = stable_voice.split(":", 2)[1].lower()
+                if naija_language_prefix is None or voice_prefix != naija_language_prefix:
+                    raise ValueError(
+                        f"Character {speaker!r} voice {stable_voice!r} does not match the selected "
+                        f"{profile['language']} dialogue language."
+                    )
             supplied_voice = str(item.get("voice") or "").strip()
             if supplied_voice and supplied_voice != stable_voice:
                 raise ValueError(
