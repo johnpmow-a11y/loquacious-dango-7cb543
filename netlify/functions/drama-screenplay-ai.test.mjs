@@ -36,7 +36,7 @@ function screenplay(episodeNumber = 106) {
   };
 }
 
-async function runWithScreenplay(resultEpisodeNumber) {
+async function runWithScreenplay(resultEpisodeNumber, mutate = value => value) {
   const originalFetch = globalThis.fetch;
   const originalKey = process.env.OPENAI_API_KEY;
   process.env.SUPABASE_URL = 'https://example.supabase.co';
@@ -49,7 +49,7 @@ async function runWithScreenplay(resultEpisodeNumber) {
     }
     if (String(url) === 'https://api.openai.com/v1/responses') {
       requestBody = JSON.parse(options.body);
-      return new Response(JSON.stringify({ output_text: JSON.stringify(screenplay(resultEpisodeNumber)) }), {
+      return new Response(JSON.stringify({ output_text: JSON.stringify(mutate(screenplay(resultEpisodeNumber))) }), {
         status: 200, headers: { 'content-type': 'application/json' }
       });
     }
@@ -107,4 +107,23 @@ test('rejects a screenplay generated for the wrong episode number', async () => 
   const { response } = await runWithScreenplay(1);
   assert.equal(response.statusCode, 502);
   assert.match(JSON.parse(response.body).error, /instead of the selected Episode 106/);
+});
+
+
+test('rejects dialogue speakers who are not in the scene cast', async () => {
+  const { response } = await runWithScreenplay(106, value => {
+    value.scenes[0].dialogue[0].speaker = 'Unlisted Stranger';
+    return value;
+  });
+  assert.equal(response.statusCode, 502);
+  assert.match(JSON.parse(response.body).error, /scene completeness, dialogue, numbering/);
+});
+
+test('rejects scene cast names missing from the character bible', async () => {
+  const { response } = await runWithScreenplay(106, value => {
+    value.scenes[0].characters = ['Stanley', 'Unknown Character'];
+    return value;
+  });
+  assert.equal(response.statusCode, 502);
+  assert.match(JSON.parse(response.body).error, /scene completeness, dialogue, numbering/);
 });
