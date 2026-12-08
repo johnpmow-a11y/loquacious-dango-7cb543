@@ -500,24 +500,44 @@ export async function handler(event) {
         return json(409, { error: 'This episode must pass quality checks and receive explicit visual approval before publication.' });
       }
       if (episode.social_post_id) return json(200, { ok: true, already_published: true, episode });
-      const postRows = await db('aam_social_posts', {
-        method: 'POST',
-        headers: { Prefer: 'resolution=ignore-duplicates,return=representation' },
-        body: JSON.stringify([{
-          id: episode.id,
-          customer_id: null,
-          author_role: 'admin',
-          media_type: 'video',
-          media_path: episode.media_path,
-          caption: `Episode ${episode.episode_number}: ${episode.title}${episode.synopsis ? '\\n' + episode.synopsis : ''}`,
-          comments_enabled: true,
-          moderation_status: 'published',
-          is_locked: false
-        }])
+      // Claim publication before creating the feed post so concurrent admins
+      // cannot publish the same episode or race a state change.
+      const claim = await db(`aam_drama_episodes?id=eq.${episodeId}&status=eq.ready&production_status=eq.approved&social_post_id=is.null`, {
+        method: 'PATCH',
+        headers: { Prefer: 'return=representation' },
+        body: JSON.stringify({ production_status: 'publishing', updated_at: new Date().toISOString() })
       });
-      const post = postRows[0] || (await db(`aam_social_posts?select=*&id=eq.${episode.id}&limit=1`))[0];
-      if (!post) throw new Error('Episode post could not be confirmed after publishing.');
-      const updated = await db(`aam_drama_episodes?id=eq.${episodeId}`, {
+      if (!claim?.length) {
+        return json(409, { error: 'The episode changed before publication could be claimed. Reload the Episode Library and try again.' });
+      }
+      let post;
+      try {
+        const postRows = await db('aam_social_posts', {
+          method: 'POST',
+          headers: { Prefer: 'resolution=ignore-duplicates,return=representation' },
+          body: JSON.stringify([{
+            id: episode.id,
+            customer_id: null,
+            author_role: 'admin',
+            media_type: 'video',
+            media_path: episode.media_path,
+            caption: `Episode ${episode.episode_number}: ${episode.title}${episode.synopsis ? '\\n' + episode.synopsis : ''}`,
+            comments_enabled: true,
+            moderation_status: 'published',
+            is_locked: false
+          }])
+        });
+        post = postRows[0] || (await db(`aam_social_posts?select=*&id=eq.${episode.id}&limit=1`))[0];
+        if (!post) throw new Error('Episode post could not be confirmed after publishing.');
+      } catch (error) {
+        await db(`aam_drama_episodes?id=eq.${episodeId}&status=eq.ready&production_status=eq.publishing`, {
+          method: 'PATCH',
+          headers: { Prefer: 'return=representation' },
+          body: JSON.stringify({ production_status: 'approved', updated_at: new Date().toISOString() })
+        }).catch(() => []);
+        throw error;
+      }
+      const updated = await db(`aam_drama_episodes?id=eq.${episodeId}&status=eq.ready&production_status=eq.publishing`, {
         method: 'PATCH',
         headers: { Prefer: 'return=representation' },
         body: JSON.stringify({
@@ -529,6 +549,9 @@ export async function handler(event) {
           updated_at: new Date().toISOString()
         })
       });
+      if (!updated?.length) {
+        return json(409, { error: 'The feed post was created, but the episode publication record needs administrator reconciliation.' });
+      }
       return json(200, { ok: true, episode: updated[0], post });
     }
 
