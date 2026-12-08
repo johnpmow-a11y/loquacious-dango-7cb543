@@ -588,6 +588,63 @@ def build_audio_layers_manifest(job: dict, work_dir: Path) -> Path | None:
     return manifest
 
 
+def preflight_scene_audio(job: dict, job_id: str) -> Path:
+    """Synthesize and validate dialogue and sound assets before spending GPU time."""
+    import math
+    import subprocess
+    import wave
+
+    dialogue = job.get("dialogue")
+    if not isinstance(dialogue, list) or not dialogue:
+        raise RuntimeError("Scene dialogue is missing; refusing to start video generation.")
+    scene_id = str(job.get("scene_id") or f"scene-{job.get('scene_number', 'unknown')}")
+    if not scene_id.replace("-", "").replace("_", "").isalnum():
+        raise RuntimeError("Scene ID contains unsafe filename characters.")
+    expected = float(job.get("expected_duration_seconds") or 0)
+    if not math.isfinite(expected) or expected <= 0 or expected > 600:
+        raise RuntimeError("Scene target duration is invalid; refusing to start video generation.")
+
+    work_dir = OUT / f"{job_id}.audio"
+    work_dir.mkdir(parents=True, exist_ok=True)
+    dialogue_json = work_dir / "dialogue.json"
+    dialogue_json.write_text(
+        json.dumps({"scene_id": scene_id, "dialogue": dialogue}, ensure_ascii=False, indent=2),
+        encoding="utf-8",
+    )
+    # Resolve every optional sound asset now, before the ComfyUI/GPU workflow.
+    build_audio_layers_manifest(job, work_dir)
+    tts_python = os.environ.get("DRAMA_TTS_PYTHON", sys.executable)
+    generator = Path(__file__).with_name("generate-dialogue-audio.py")
+    subprocess.run(
+        [tts_python, str(generator), "--input", str(dialogue_json), "--output-dir", str(work_dir)],
+        check=True, capture_output=True, text=True, timeout=2400,
+    )
+    dialogue_wav = work_dir / f"{scene_id}.wav"
+    if not dialogue_wav.is_file() or dialogue_wav.stat().st_size < 128:
+        raise RuntimeError("Dialogue preflight did not produce a valid WAV file.")
+    try:
+        with wave.open(str(dialogue_wav), "rb") as audio:
+            frames = audio.getnframes()
+            rate = audio.getframerate()
+            channels = audio.getnchannels()
+            duration = frames / rate if rate else 0
+    except (wave.Error, EOFError) as exc:
+        raise RuntimeError(f"Dialogue preflight produced an unreadable WAV: {exc}") from exc
+    if not math.isfinite(duration) or duration <= 0 or channels < 1:
+        raise RuntimeError("Dialogue preflight produced an invalid audio duration.")
+    if duration > expected + 0.05:
+        raise RuntimeError(
+            f"Dialogue audio is {duration:.2f}s but this scene is only {expected:.2f}s. "
+            "Shorten the dialogue or increase the scene duration before generating video; no GPU render was started."
+        )
+    subtitle = work_dir / f"{scene_id}.srt"
+    timing = work_dir / f"{scene_id}.dialogue-timing.json"
+    if not subtitle.is_file() or not timing.is_file():
+        raise RuntimeError("Dialogue preflight did not produce its subtitle and timing manifests.")
+    print(f"AUDIO_PREFLIGHT_OK scene={scene_id} duration={duration:.2f}s target={expected:.2f}s")
+    return work_dir
+
+
 def finalize_silent_video_with_dialogue(job: dict, silent_video: Path, job_id: str) -> Path:
     """Add locally synthesized dialogue to a ComfyUI shot before acceptance.
 
@@ -755,6 +812,10 @@ def process(job: dict) -> None:
     heartbeat_thread = Thread(target=maintain_lease, args=(job_id, stop_heartbeat, lease_lost), daemon=True)
     heartbeat_thread.start()
     try:
+        # Synthesize speech and resolve optional sound assets before video generation.
+        # This prevents wasting GPU time on dialogue that cannot fit the shot or missing assets.
+        preflight_scene_audio(job, job_id)
+        require_live_lease(lease_lost)
         workflow = job["workflow"]
         validate_api_workflow(workflow)
         workflow = apply_scene_prompts(
