@@ -115,6 +115,45 @@ class AudioLayerWorkerManifestTests(unittest.TestCase):
                     {"audio_layers": [{"asset": "music.wav", "kind": "music"}]}, Path(tmp)
                 )
 
+    def test_explicit_sound_exclusions_override_catalogue_tag_matches(self):
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp) / "assets"
+            root.mkdir()
+            for name in ("music.wav", "ambience.wav", "sfx.wav"):
+                (root / name).write_bytes(b"audio")
+            (root / "catalog.json").write_text(json.dumps({"assets": [
+                {"asset": "music.wav", "kind": "music", "tags": ["music", "background music"]},
+                {"asset": "ambience.wav", "kind": "ambience", "tags": ["ambience", "street ambience"]},
+                {"asset": "sfx.wav", "kind": "sfx", "tags": ["sound effects", "footsteps"]},
+            ]}), encoding="utf-8")
+            work = Path(tmp) / "work"
+            work.mkdir()
+            job = {
+                "prompt": "A young man walks along a busy street. No background music, no ambience and no sound effects.",
+                "expected_duration_seconds": 5.4,
+            }
+            with patch.dict(os.environ, {"DRAMA_AUDIO_ASSET_ROOT": str(root)}):
+                self.assertIsNone(worker.build_audio_layers_manifest(job, work))
+
+    def test_remove_music_keeps_other_matching_audio_categories(self):
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp) / "assets"
+            root.mkdir()
+            for name in ("music.wav", "ambience.wav"):
+                (root / name).write_bytes(b"audio")
+            (root / "catalog.json").write_text(json.dumps({"assets": [
+                {"asset": "music.wav", "kind": "music", "tags": ["music"]},
+                {"asset": "ambience.wav", "kind": "ambience", "tags": ["street ambience"]},
+            ]}), encoding="utf-8")
+            work = Path(tmp) / "work"
+            work.mkdir()
+            job = {"prompt": "Street ambience. Remove music.", "expected_duration_seconds": 5.4}
+            with patch.dict(os.environ, {"DRAMA_AUDIO_ASSET_ROOT": str(root)}):
+                manifest = worker.build_audio_layers_manifest(job, work)
+            self.assertIsNotNone(manifest)
+            payload = json.loads(manifest.read_text(encoding="utf-8"))
+            self.assertEqual([layer["kind"] for layer in payload["layers"]], ["ambience"])
+
     def test_no_layers_keeps_existing_audio_flow(self):
         with TemporaryDirectory() as tmp:
             self.assertIsNone(worker.build_audio_layers_manifest({}, Path(tmp)))
