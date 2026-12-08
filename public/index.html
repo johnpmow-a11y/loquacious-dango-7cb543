@@ -869,6 +869,10 @@ async function adminDramaGenerateFromIdea(){
  if(!currentEpisode){if(status)status.textContent='The selected episode is not in this movie project. Select its correct project before generating.';return;}
  const episodeNumber=Number(currentEpisode.episode_number)||0;
  const archive=(Array.isArray(saved.story_arc_archive)?saved.story_arc_archive:[]).filter(item=>Number(item.episode_number)<episodeNumber).sort((a,b)=>Number(a.episode_number)-Number(b.episode_number)).slice(-20);
+ if(episodeNumber>1&&Number(archive.at(-1)?.episode_number)!==episodeNumber-1){
+  if(status)status.textContent='Continuity safeguard: Episode '+episodeNumber+' cannot be generated yet because the canonical continuity record for Episode '+(episodeNumber-1)+' is missing from this project. Recover or import that episode’s approved screenplay and ending first; the Studio will not invent what happened.';
+  return;
+ }
  const profile={
   country:document.getElementById('dramaProductionCountry')?.value?.trim()||saved.production_profile?.country||'',
   language:document.getElementById('dramaProductionLanguage')?.value?.trim()||'English',
