@@ -573,8 +573,8 @@ def _auto_select_audio_layers(job: dict, asset_root: Path) -> list[dict]:
     # Explicit user exclusions override automatic catalogue matching. Without
     # this guard, the phrase "no music" could accidentally match the music tag.
     exclusions = {
-        "music": r"\b(?:no|without|remove|exclude|avoid|mute|turn off|do not include|don't include|never use)\s+(?:any\s+)?(?:background\s+)?music\b",
-        "ambience": r"\b(?:no|without|remove|exclude|avoid|mute|turn off|do not include|don't include|never use)\s+(?:any\s+)?(?:background\s+)?ambience\b",
+        "music": r"\b(?:no|without|remove|exclude|avoid|mute|turn off|do not include|don't include|never use)\s+(?:any\s+)?(?:the\s+)?(?:background\s+)?music\b",
+        "ambience": r"\b(?:no|without|remove|exclude|avoid|mute|turn off|do not include|don't include|never use)\s+(?:any\s+)?(?:the\s+)?(?:background\s+)?ambience\b",
         "sfx": r"\b(?:no|without|remove|exclude|avoid|mute|turn off|do not include|don't include|never use)\s+(?:any\s+)?(?:sound effects?|sfx)\b",
     }
     suppressed_kinds = {
