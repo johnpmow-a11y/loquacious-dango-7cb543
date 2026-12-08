@@ -2,52 +2,38 @@
 <html lang="en">
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover">
-<meta name="theme-color" content="#101827"><title>AI Studio · All Ads Manager</title>
+<meta name="theme-color" content="#101827"><title>AI Photo Editor · All Ads Manager</title>
 <style>
-*{box-sizing:border-box}html,body{margin:0;min-height:100%;background:#0b1220;color:#f8fafc;font-family:Inter,system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}body{padding-bottom:env(safe-area-inset-bottom)}button,input,textarea,select{font:inherit}button{cursor:pointer}.top{height:62px;padding:0 16px;display:flex;align-items:center;gap:12px;background:#111c2d;border-bottom:1px solid #26354a;position:sticky;top:0;z-index:5}.back{width:40px;height:40px;border:0;border-radius:13px;background:#25344a;color:white;font-size:22px}.brand{font-weight:850;letter-spacing:.2px}.brand small{display:block;color:#91a4bd;font-size:10px;letter-spacing:2px}.wrap{width:min(100%,920px);margin:auto;padding:22px 16px 54px}.intro{padding:18px 2px 22px}.eyebrow{color:#59d5bb;font-size:11px;font-weight:850;letter-spacing:2px}.intro h1{font-size:clamp(28px,6vw,42px);line-height:1.05;margin:8px 0}.intro p{color:#a8b6c9;line-height:1.55;margin:0;max-width:650px}.switch{display:grid;grid-template-columns:1fr 1fr;gap:8px;padding:6px;border:1px solid #2a3b52;border-radius:17px;background:#111c2d;margin:4px 0 16px}.switch button{border:0;border-radius:12px;background:transparent;color:#b9c7d9;padding:13px 8px;font-weight:800}.switch button.active{background:#0c8b72;color:#fff;box-shadow:0 5px 18px #0004}.card{background:#121e30;border:1px solid #2a3b52;border-radius:20px;padding:18px;margin:12px 0}.card h2{font-size:18px;margin:0 0 7px}.muted{color:#9aabc0;font-size:13px;line-height:1.5}.field{display:block;margin:16px 0 7px;color:#dce6f2;font-size:13px;font-weight:750}.control{width:100%;border:1px solid #34465e;border-radius:13px;background:#0b1525;color:white;padding:14px;outline:none}.control:focus{border-color:#31c6a6;box-shadow:0 0 0 3px #31c6a622}.prompt{min-height:170px;resize:vertical;line-height:1.55}.row{display:grid;grid-template-columns:1fr 1fr;gap:10px}.drop{display:block;border:1.5px dashed #49617d;border-radius:16px;padding:18px;text-align:center;background:#0c1728;color:#c6d4e5}.drop strong{display:block;margin-bottom:5px}.drop input{display:none}.preview{display:none;width:100%;max-height:360px;object-fit:contain;border-radius:14px;margin-top:12px;background:#050a12}.actions{display:flex;gap:10px;flex-wrap:wrap;margin-top:18px}.primary,.secondary{border:0;border-radius:13px;padding:14px 18px;font-weight:850}.primary{background:#0b9a7e;color:white;flex:1}.secondary{background:#26364c;color:#e7eff9}.primary:disabled{opacity:.55;cursor:not-allowed}.notice{border:1px solid #6c5728;background:#2a2418;color:#f4d89a;border-radius:14px;padding:13px 14px;font-size:13px;line-height:1.5;margin-top:14px}.status{min-height:22px;color:#71dfc2;font-size:13px;margin-top:10px}.hidden{display:none!important}.foot{color:#8293a9;font-size:11px;text-align:center;padding:20px 0}@media(max-width:520px){.row{grid-template-columns:1fr}.card{padding:15px}.wrap{padding-left:13px;padding-right:13px}}
+*{box-sizing:border-box}html,body{margin:0;min-height:100%;background:#0b1220;color:#f8fafc;font-family:Inter,system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}body{padding-bottom:env(safe-area-inset-bottom)}button,input,textarea,select{font:inherit}button{cursor:pointer}.top{height:62px;padding:0 16px;display:flex;align-items:center;gap:12px;background:#111c2d;border-bottom:1px solid #26354a;position:sticky;top:0;z-index:5}.back{width:40px;height:40px;border:0;border-radius:13px;background:#25344a;color:white;font-size:22px}.brand{font-weight:850;letter-spacing:.2px}.brand small{display:block;color:#91a4bd;font-size:10px;letter-spacing:2px}.wrap{width:min(100%,760px);margin:auto;padding:22px 16px 54px}.intro{padding:18px 2px 22px}.eyebrow{color:#59d5bb;font-size:11px;font-weight:850;letter-spacing:2px}.intro h1{font-size:clamp(28px,6vw,42px);line-height:1.05;margin:8px 0}.intro p{color:#a8b6c9;line-height:1.55;margin:0;max-width:650px}.card{background:#121e30;border:1px solid #2a3b52;border-radius:20px;padding:18px;margin:12px 0}.card h2{font-size:18px;margin:0 0 7px}.muted{color:#9aabc0;font-size:13px;line-height:1.5}.field{display:block;margin:16px 0 7px;color:#dce6f2;font-size:13px;font-weight:750}.control{width:100%;border:1px solid #34465e;border-radius:13px;background:#0b1525;color:white;padding:14px;outline:none}.control:focus{border-color:#31c6a6;box-shadow:0 0 0 3px #31c6a622}.prompt{min-height:170px;resize:vertical;line-height:1.55}.drop{display:block;border:1.5px dashed #49617d;border-radius:16px;padding:18px;text-align:center;background:#0c1728;color:#c6d4e5}.drop strong{display:block;margin-bottom:5px}.drop input{display:none}.preview{display:none;width:100%;max-height:360px;object-fit:contain;border-radius:14px;margin-top:12px;background:#050a12}.actions{display:flex;gap:10px;flex-wrap:wrap;margin-top:18px}.primary,.secondary{border:0;border-radius:13px;padding:14px 18px;font-weight:850}.primary{background:#0b9a7e;color:white;flex:1}.secondary{background:#26364c;color:#e7eff9}.primary:disabled{opacity:.55;cursor:not-allowed}.notice{border:1px solid #6c5728;background:#2a2418;color:#f4d89a;border-radius:14px;padding:13px 14px;font-size:13px;line-height:1.5;margin-top:14px}.status{min-height:22px;color:#71dfc2;font-size:13px;margin-top:10px}.foot{color:#8293a9;font-size:11px;text-align:center;padding:20px 0}@media(max-width:520px){.card{padding:15px}.wrap{padding-left:13px;padding-right:13px}}
 </style>
 </head>
 <body>
 <header class="top"><button class="back" id="back" aria-label="Back to All Ads Manager">‹</button><div class="brand">ALL ADS MANAGER <small>CREATIVE STUDIO</small></div></header>
 <main class="wrap">
-<section class="intro"><span class="eyebrow">CREATE WITHOUT LIMITS</span><h1>AI Studio</h1><p>Describe what you want in your own words. You can write in English, Nigerian Pidgin, Igbo, Yoruba, Hausa or another language. Keep your original instructions—no translation is required.</p></section>
-<div class="switch" role="tablist"><button class="active" id="movieTab" role="tab" aria-selected="true">🎬 Movie Studio</button><button id="photoTab" role="tab" aria-selected="false">✦ Photo Editor</button></div>
-<section class="card" id="moviePanel">
-<h2>Make a movie</h2><p class="muted">Describe the story, characters, setting, action, dialogue, camera style and mood. You can keep it simple or give detailed direction.</p>
-<label class="field" for="moviePrompt">What movie should we create?</label><textarea class="control prompt" id="moviePrompt" maxlength="12000" placeholder="Example: Create an exciting action movie about a young woman protecting her village. Set it in modern-day Lagos, with realistic characters, natural dialogue, dramatic camera movements and a powerful ending…"></textarea>
-<div class="row"><div><label class="field" for="movieDuration">Video length</label><select class="control" id="movieDuration"><option value="15">15 seconds</option><option value="30">30 seconds</option><option value="60">1 minute</option><option value="180">3 minutes</option><option value="300">5 minutes</option></select></div><div><label class="field" for="movieFormat">Screen format</label><select class="control" id="movieFormat"><option value="16:9">Widescreen · 16:9</option><option value="9:16">Portrait · 9:16</option><option value="1:1">Square · 1:1</option></select></div></div>
-<label class="field" for="movieStyle">Visual style (optional)</label><input class="control" id="movieStyle" placeholder="e.g. realistic cinema, animation, documentary">
-<div class="notice">Movie production is managed inside the All Ads Manager Admin Dashboard. This customer screen can save a story idea, but it does not start movie generation.</div>
-<div class="actions"><button class="secondary" id="saveMovie">Save story idea</button><button class="primary" disabled>Admin Dashboard only</button></div><div class="status" id="movieStatus" aria-live="polite"></div>
-</section>
-<section class="card hidden" id="photoPanel">
-<h2>Edit a photo</h2><p class="muted">Upload a photo and describe only the changes you want. Your instructions should specify anything that must stay exactly as it is.</p>
+<section class="intro"><span class="eyebrow">CREATIVE STUDIO</span><h1>AI Photo Editor</h1><p>Upload a photo and describe the changes in your own words. English, Nigerian Pidgin, Igbo, Yoruba, Hausa and other languages are welcome. Tell us clearly what must remain unchanged.</p></section>
+<section class="card" id="photoPanel">
+<h2>Edit a photo</h2><p class="muted">Your original photo is kept private. The administrator starts AI editing only after your payment is confirmed.</p>
 <label class="drop" for="photoFile"><strong>＋ Choose a photo</strong><span class="muted">JPG, PNG or WebP · up to 15 MB</span><input id="photoFile" type="file" accept="image/jpeg,image/png,image/webp"></label><img class="preview" id="photoPreview" alt="Selected photo preview">
-<label class="field" for="photoPrompt">What should be changed?</label><textarea class="control prompt" id="photoPrompt" maxlength="12000" placeholder="Example: Change the background to a modern office. Keep my face, identity, skin tone, hairstyle and body proportions unchanged."></textarea>
+<label class="field" for="photoPrompt">What should be changed?</label><textarea class="control prompt" id="photoPrompt" maxlength="12000" placeholder="Example: Change the background to a modern office and improve the lighting. Keep my face, identity, skin tone, hairstyle and body proportions unchanged."></textarea>
 <label class="field" for="preserve">What must stay unchanged?</label><input class="control" id="preserve" value="My identity, face, skin tone and body proportions">
-<div class="notice">Continue to the existing All Ads Manager payment flow. Your photo is compressed and passed securely to the app; the current Photo Editor price is shown before payment. AI generation is started by the administrator only after payment is confirmed.</div>
+<div class="notice">Your photo is compressed and securely passed to the existing All Ads Manager payment flow. The current Photo Editor price is shown before payment. If the editing service is unavailable, you will not be charged.</div>
 <div class="actions"><button class="secondary" id="clearPhoto">Remove photo</button><button class="primary" id="submitPhoto">Continue to Payment</button></div><div class="status" id="photoStatus" aria-live="polite"></div>
 </section>
-<section class="card"><h2>Your saved briefs</h2><p class="muted">Saved on this device for your reference.</p><div id="savedList" class="muted">No saved briefs yet.</div></section>
-<div class="foot">All Ads Manager · AI Studio</div>
+<div class="foot">All Ads Manager · AI Photo Editor</div>
 </main>
 <script>
 const $=id=>document.getElementById(id);
 const customer=sessionStorage.getItem('btCustomer'),token=sessionStorage.getItem('btToken');
 if(!customer||!token){location.replace('/');}
 $('back').onclick=()=>location.href='/';
-let mode='movie',photoData='';
-function selectMode(next){mode=next;$('movieTab').classList.toggle('active',next==='movie');$('photoTab').classList.toggle('active',next==='photo');$('movieTab').setAttribute('aria-selected',String(next==='movie'));$('photoTab').setAttribute('aria-selected',String(next==='photo'));$('moviePanel').classList.toggle('hidden',next!=='movie');$('photoPanel').classList.toggle('hidden',next!=='photo');}
-$('movieTab').onclick=()=>selectMode('movie');$('photoTab').onclick=()=>selectMode('photo');
-function briefs(){try{return JSON.parse(localStorage.getItem('aamStudioBriefs:'+customer)||'[]')}catch{return[]}}
-function persist(type,prompt,details){const list=briefs();list.unshift({id:Date.now(),type,prompt,details,created_at:new Date().toISOString()});localStorage.setItem('aamStudioBriefs:'+customer,JSON.stringify(list.slice(0,30)));renderSaved();}
-function renderSaved(){const list=briefs();$('savedList').innerHTML=list.length?list.map(x=>'<article style="padding:12px 0;border-bottom:1px solid #2a3b52"><b>'+ (x.type==='movie'?'🎬 Movie brief':'✦ Photo edit brief')+'</b><div style="margin:5px 0;color:#c0ccdc">'+escapeHtml(x.prompt.slice(0,240))+(x.prompt.length>240?'…':'')+'</div><small>'+new Date(x.created_at).toLocaleString()+'</small></article>').join(''):'No saved briefs yet.';}
-function escapeHtml(s){return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
-$('saveMovie').onclick=()=>{const p=$('moviePrompt').value.trim();if(!p)return $('movieStatus').textContent='Describe your movie first.';persist('movie',p,{duration:$('movieDuration').value,format:$('movieFormat').value,style:$('movieStyle').value.trim()});$('movieStatus').textContent='Movie brief saved on this device.';};
-$('photoFile').onchange=e=>{const f=e.target.files?.[0];if(!f)return;if(f.size>15*1024*1024){e.target.value='';return $('photoStatus').textContent='Choose an image smaller than 15 MB.';}if(!/^image\/(jpeg|png|webp)$/.test(f.type)){e.target.value='';return $('photoStatus').textContent='Choose a JPG, PNG or WebP image.';}const r=new FileReader();r.onload=()=>{photoData=String(r.result);$('photoPreview').src=photoData;$('photoPreview').style.display='block';$('photoStatus').textContent='Photo ready in this browser.';};r.readAsDataURL(f);};
+let photoData='';
+$('photoFile').onchange=e=>{
+ const f=e.target.files?.[0];if(!f)return;
+ if(f.size>15*1024*1024){e.target.value='';return $('photoStatus').textContent='Choose an image smaller than 15 MB.';}
+ if(!/^image\/(jpeg|png|webp)$/.test(f.type)){e.target.value='';return $('photoStatus').textContent='Choose a JPG, PNG or WebP image.';}
+ const r=new FileReader();r.onload=()=>{photoData=String(r.result);$('photoPreview').src=photoData;$('photoPreview').style.display='block';$('photoStatus').textContent='Photo ready in this browser.';};r.readAsDataURL(f);
+};
 $('clearPhoto').onclick=()=>{photoData='';$('photoFile').value='';$('photoPreview').removeAttribute('src');$('photoPreview').style.display='none';$('photoStatus').textContent='Photo removed.';};
-
-
 async function compressPhotoDataUrl(dataUrl){
  const image=new Image();
  await new Promise((resolve,reject)=>{image.onload=resolve;image.onerror=()=>reject(new Error('Could not read the selected photo.'));image.src=dataUrl;});
@@ -67,13 +53,11 @@ $('submitPhoto').onclick=async()=>{
  const button=$('submitPhoto');button.disabled=true;button.textContent='Preparing secure photo…';
  try{
   const compressed=await compressPhotoDataUrl(photoData);
-  persist('photo',prompt,{preserve,photoSelected:true});
   sessionStorage.setItem('aamPendingAIPhotoEdit',JSON.stringify({photo_data:compressed,prompt,preserve,created_at:new Date().toISOString()}));
   $('photoStatus').textContent='Photo prepared. Opening the All Ads Manager payment flow…';
   location.href='/';
  }catch(error){$('photoStatus').textContent=error.message||'Could not prepare this photo.';button.disabled=false;button.textContent='Continue to Payment';}
 };
-renderSaved();
 </script>
 <p style="text-align:center;margin:24px 0 10px;font-size:12px"><a href="/third-party-notices.html" style="color:#64748b">Open-source attributions</a></p>
 </body></html>
