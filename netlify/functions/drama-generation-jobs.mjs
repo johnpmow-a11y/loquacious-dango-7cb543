@@ -1,6 +1,8 @@
 import { randomUUID } from 'node:crypto';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+const KOKORO_VOICE = /^[abefhijpz][fm]_[a-z]+$/i;
+const NAIJA_VOICE = /^naija:(?:hau|ig|yor|pcm):[a-z0-9_-]+$/i;
 const json = (statusCode, body) => ({
   statusCode,
   headers: { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' },
@@ -242,7 +244,7 @@ export async function handler(event) {
         const spokenText = String(line.text || '').trim().slice(0, 2500);
         const voice = line.voice == null ? '' : String(line.voice).trim();
         const speed = line.speed == null ? 1 : Number(line.speed);
-        if (!speaker || !spokenText || (voice && !/^[a-z]{2}_[a-z0-9]+$/i.test(voice)) ||
+        if (!speaker || !spokenText || (voice && !KOKORO_VOICE.test(voice) && !NAIJA_VOICE.test(voice)) ||
             !Number.isFinite(speed) || speed < 0.5 || speed > 1.5) {
           return json(400, { error: `Dialogue line ${index + 1} has an invalid speaker, text, voice ID or speaking speed.` });
         }
