@@ -173,7 +173,62 @@ test('administrator can upload a private character reference image to an existin
     });
     const result = JSON.parse(response.body);
     assert.equal(response.statusCode, 200);
-    assert.match(uploadedPath, new RegExp('^admin/drama-character-references/' + projectId + '/hana-.*\\.png  await withMockFetch(2, async inserted => {
+    assert.ok(uploadedPath.startsWith('admin/drama-character-references/' + projectId + '/hana-'));
+    assert.ok(uploadedPath.endsWith('.png'));
+    assert.equal(patchedData.characters.Hana.appearance, existingData.characters.Hana.appearance);
+    assert.equal(patchedData.production_profile.country, 'Japan');
+    assert.equal(patchedData.character_references.Hana.storage_path, uploadedPath);
+    assert.equal(result.character_name, 'Hana');
+    assert.ok(result.playback_url.includes('token=signed'));
+  } finally {
+    globalThis.fetch = originalFetch;
+    if (originalUrl === undefined) delete process.env.SUPABASE_URL;
+    else process.env.SUPABASE_URL = originalUrl;
+    if (originalKey === undefined) delete process.env.SUPABASE_SERVICE_ROLE_KEY;
+    else process.env.SUPABASE_SERVICE_ROLE_KEY = originalKey;
+  }
+});
+
+test('character reference upload rejects image content that does not match its MIME type', async () => {
+  const originalFetch = globalThis.fetch;
+  const originalUrl = process.env.SUPABASE_URL;
+  const originalKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
+  process.env.SUPABASE_URL = 'https://example.supabase.co';
+  process.env.SUPABASE_SERVICE_ROLE_KEY = 'test-service-role-key';
+  let storageCalled = false;
+  globalThis.fetch = async (url) => {
+    const target = String(url);
+    if (target.includes('/rest/v1/admin_sessions')) {
+      return new Response(JSON.stringify([{ token: TOKEN }]), { status: 200 });
+    }
+    if (target.includes('/storage/v1/object/')) storageCalled = true;
+    throw new Error('Unexpected fetch: ' + target);
+  };
+  try {
+    const response = await handler({
+      httpMethod: 'POST',
+      body: JSON.stringify({
+        token: TOKEN,
+        action: 'character_reference_upload',
+        movie_project_id: '22222222-2222-4222-8222-222222222222',
+        character_name: 'Hana',
+        mime_type: 'image/png',
+        image_base64: Buffer.from('not a png').toString('base64')
+      })
+    });
+    assert.equal(response.statusCode, 400);
+    assert.match(JSON.parse(response.body).error, /contents do not match/i);
+    assert.equal(storageCalled, false);
+  } finally {
+    globalThis.fetch = originalFetch;
+    if (originalUrl === undefined) delete process.env.SUPABASE_URL;
+    else process.env.SUPABASE_URL = originalUrl;
+    if (originalKey === undefined) delete process.env.SUPABASE_SERVICE_ROLE_KEY;
+    else process.env.SUPABASE_SERVICE_ROLE_KEY = originalKey;
+  }
+});
+
+test('
     const response = await handler({
       httpMethod: 'POST',
       body: JSON.stringify({
