@@ -1076,7 +1076,7 @@ async function adminDramaImportScreenplay(mode='queue'){
   prepared.push({scene_number:n,prompt,negative_prompt:String(scene.negative_prompt||'cartoon, anime, CGI, distorted face, duplicate people, extra limbs, flicker, text, watermark'),expected_duration_seconds:duration,dialogue,characters:scene.characters});
  }
  button.disabled=true;
- let queuedCount=0,queueSnapshot=null,queueProjectData=null;
+ let queuedCount=0,queueSnapshot=null,queueProjectData=null,allScenesQueued=false;
  try{
   const episodeList=await adminDramaApi({action:'list',movie_project_id:projectId});
   const episodeRow=(episodeList.episodes||[]).find(item=>item.id===episodeId);
@@ -1181,6 +1181,7 @@ async function adminDramaImportScreenplay(mode='queue'){
    if(!response.ok)throw new Error('Stopped after '+queued+' scenes. Scene '+scene.scene_number+': '+(data.error||'Queue request failed.')+' Check existing jobs before retrying; duplicates are protected.');
    queued++;queuedCount=queued;if(approvedFrame)groupFrameQueued++;else if(leadReference)referenceQueued++;
   }
+  allScenesQueued=queuedCount===prepared.length;
   if(queueProjectData&&queueSnapshot){
    const finalArchive=[...(queueProjectData.story_arc_archive||[])];
    const finalIndex=finalArchive.findIndex(item=>Number(item.episode_number)===Number(queueSnapshot.episode_number));
@@ -1195,7 +1196,7 @@ async function adminDramaImportScreenplay(mode='queue'){
   toast('Complete screenplay queued for video production.');
   await adminDramaListSceneJobs();await adminDramaEngineStatus();
  }catch(e){
-  if(queuedCount>0&&queueProjectData&&queueSnapshot){
+  if(queuedCount>0&&!allScenesQueued&&queueProjectData&&queueSnapshot){
    try{
     const partialArchive=[...(queueProjectData.story_arc_archive||[])];
     const partialIndex=partialArchive.findIndex(item=>Number(item.episode_number)===Number(queueSnapshot.episode_number));
@@ -1207,7 +1208,7 @@ async function adminDramaImportScreenplay(mode='queue'){
     }
    }catch(saveError){console.error('Could not save partial screenplay queue state:',saveError);}
   }
-  if(status)status.textContent=(queuedCount>0?'Only '+queuedCount+' scenes were queued. The screenplay is marked partially queued. ':'')+(e.message||'Screenplay queue stopped. Check the existing scene jobs before retrying.');
+  if(status)status.textContent=allScenesQueued?'All '+queuedCount+' scenes were submitted, but the final continuity-status save failed. Check the episode and existing scene jobs before retrying.':(queuedCount>0?'Only '+queuedCount+' scenes were queued. The screenplay is marked partially queued. ':'')+(e.message||'Screenplay queue stopped. Check the existing scene jobs before retrying.');
   toast(e.message||'Could not queue screenplay.');
  }
  finally{button.disabled=false;}
