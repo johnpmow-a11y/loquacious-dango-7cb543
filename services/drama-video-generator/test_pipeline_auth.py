@@ -51,6 +51,12 @@ class SupabasePipelineAuthenticationTests(unittest.TestCase):
         headers = registrar.api_headers("sb_secret_example")
         self.assertEqual(headers["Content-Type"], "application/json")
 
+    def test_finalizer_accepts_new_queued_episodes_and_retrying_rendering_episodes(self):
+        source = (ROOT / "finalize-ready-episodes.py").read_text(encoding="utf-8")
+        self.assertGreaterEqual(source.count("production_status=in.(queued,rendering)"), 2)
+        self.assertIn('"production_status": "assembling"', source)
+        self.assertIn('"production_status": "rendering"', source)
+
 
 if __name__ == "__main__":
     unittest.main()
