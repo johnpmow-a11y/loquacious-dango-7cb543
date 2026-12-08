@@ -405,6 +405,96 @@ class WorkflowValidationTests(unittest.TestCase):
 
 
 
+class ApprovedOpeningFrameWorkerTests(unittest.TestCase):
+    PROJECT_ID = "22222222-2222-4222-8222-222222222222"
+    EPISODE_ID = "11111111-1111-4111-8111-111111111111"
+    FRAME_ID = "33333333-3333-4333-8333-333333333333"
+
+    def workflow(self):
+        return {
+            "12": {"class_type": "LoadImage", "inputs": {"image": "{{DRAMA_APPROVED_OPENING_FRAME}}"}},
+            "11": {"class_type": "SaveVideo", "inputs": {"video": ["10", 0]}},
+            "__drama_approved_opening_frame": {
+                "frame_id": self.FRAME_ID,
+                "scene_characters": ["Stanley", "Amara"],
+            },
+        }
+
+    def frame_row(self, status="approved"):
+        return {
+            "id": self.FRAME_ID,
+            "movie_project_id": self.PROJECT_ID,
+            "episode_id": self.EPISODE_ID,
+            "scene_number": 4,
+            "opening_frame_path": f"admin/drama-opening-frames/{self.PROJECT_ID}/scene-4.png",
+            "reference_manifest": [
+                {
+                    "character_name": name,
+                    "storage_path": f"admin/drama-character-references/{self.PROJECT_ID}/{name.lower()}.png",
+                    "mime_type": "image/png",
+                    "character_bible": {"name": name},
+                }
+                for name in ("Stanley", "Amara")
+            ],
+            "status": status,
+        }
+
+    def test_no_approval_metadata_leaves_legacy_workflow_unchanged(self):
+        source = {"12": {"class_type": "LoadImage", "inputs": {"image": "{{DRAMA_REFERENCE_IMAGE}}"}}}
+        self.assertEqual(worker.attach_approved_opening_frame(source, {}), source)
+
+    def test_rejects_frame_that_is_not_approved(self):
+        class Response:
+            def json(self):
+                return [self_row]
+        self_row = self.frame_row("pending")
+        with patch.object(worker, "api", return_value=Response()):
+            with self.assertRaisesRegex(RuntimeError, "has not received administrator approval"):
+                worker.attach_approved_opening_frame(self.workflow(), {
+                    "episode_id": self.EPISODE_ID, "scene_number": 4
+                })
+
+    def test_attaches_only_approved_project_episode_scene_matched_group_frame(self):
+        png = bytes([137, 80, 78, 71, 13, 10, 26, 10, 1, 2, 3])
+        class JsonResponse:
+            def __init__(self, data): self.data = data
+            def json(self): return self.data
+        class DownloadResponse:
+            content = png
+            def raise_for_status(self): pass
+        class UploadResponse:
+            def raise_for_status(self): pass
+            def json(self): return {"name": "approved.png", "subfolder": "aam-opening-frames"}
+        with patch.object(worker, "api", side_effect=[
+            JsonResponse([self.frame_row()]),
+            JsonResponse([{"movie_project_id": self.PROJECT_ID}]),
+        ]), patch.object(worker.SESSION, "get", return_value=DownloadResponse()), \
+             patch.object(worker.requests, "post", return_value=UploadResponse()) as upload:
+            result = worker.attach_approved_opening_frame(self.workflow(), {
+                "episode_id": self.EPISODE_ID, "scene_number": 4
+            })
+        self.assertNotIn("__drama_approved_opening_frame", result)
+        self.assertEqual(result["12"]["inputs"]["image"], "aam-opening-frames/approved.png")
+        self.assertEqual(upload.call_args.kwargs["files"]["image"][2], "image/png")
+
+    def test_rejects_wrong_scene_before_downloading_frame(self):
+        class Response:
+            def json(self): return [self_row]
+        self_row = self.frame_row()
+        with patch.object(worker, "api", return_value=Response()):
+            with self.assertRaisesRegex(RuntimeError, "different scene number"):
+                worker.attach_approved_opening_frame(self.workflow(), {
+                    "episode_id": self.EPISODE_ID, "scene_number": 5
+                })
+
+    def test_rejects_duplicate_or_empty_scene_cast(self):
+        source = self.workflow()
+        source["__drama_approved_opening_frame"]["scene_characters"] = ["Stanley", "stanley"]
+        with self.assertRaisesRegex(RuntimeError, "empty or duplicated"):
+            worker.attach_approved_opening_frame(source, {})
+
+
+
 if __name__ == "__main__":
     unittest.main()
 
