@@ -13,7 +13,10 @@ test('continuity-only import is exposed and cannot reach GPU queueing', () => {
   assert.ok(html.includes('adminDramaImportScreenplay(&quot;continuity&quot;)'), 'inline handler is safely quoted');
   assert.ok(importer.includes("episodeRow.status==='ready'&&Boolean(episodeRow.media_path)&&Boolean(episodeRow.quality_check_passed_at)&&Boolean(episodeRow.visual_reviewed_at)&&Boolean(episodeRow.approved_at)"), 'canonical import requires stored media, passed QC, visual review and approval evidence');
   assert.ok(importer.includes('if(continuityOnly&&!hasVerifiedApprovedVideo)'), 'unverified or unapproved episodes cannot seed canon');
-  assert.ok(importer.includes("source_status:continuityOnly?'canonical_import':'screenplay_queued'"), 'archive records distinguish canonical imports from queued scripts');
+  assert.ok(importer.includes("source_status:continuityOnly?'canonical_import':'screenplay_prepared'"), 'unsubmitted drafts are not labelled as queued');
+  assert.ok(importer.includes("source_status:'screenplay_queued',production_status:'queued',queued_scene_count:queuedCount"), 'archive is marked queued only after all scene submissions succeed');
+  assert.ok(importer.includes("source_status:'screenplay_partially_queued',production_status:'partially_queued',queued_scene_count:queuedCount"), 'partial submissions are recorded distinctly');
+  assert.ok(importer.includes('allScenesQueued=queuedCount===prepared.length'), 'fully submitted queue is distinguished from partial submission');
   const noRender = importer.indexOf('if(continuityOnly){');
   const gpuWorkflow = importer.indexOf("fetch('/wan21-t2v-1.3b-api.json'");
   const queue = importer.indexOf("fetch('/.netlify/functions/drama-generation-jobs'");
