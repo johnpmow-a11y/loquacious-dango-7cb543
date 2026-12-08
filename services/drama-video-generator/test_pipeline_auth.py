@@ -1,0 +1,56 @@
+import importlib.util
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent
+
+
+def load_script(name, filename):
+    spec = importlib.util.spec_from_file_location(name, ROOT / filename)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+collector = load_script("aam_scene_collector", "collect-ready-episode-scenes.py")
+finalizer = load_script("aam_episode_finalizer", "finalize-ready-episodes.py")
+registrar = load_script("aam_episode_registrar", "register-assembled-episode.py")
+
+
+class SupabasePipelineAuthenticationTests(unittest.TestCase):
+    def test_new_secret_key_is_not_misrepresented_as_a_bearer_jwt(self):
+        for headers in (
+            collector.headers("sb_secret_example"),
+            finalizer.headers("sb_secret_example"),
+            registrar.api_headers("sb_secret_example"),
+        ):
+            with self.subTest(headers=headers):
+                self.assertEqual(headers["apikey"], "sb_secret_example")
+                self.assertNotIn("Authorization", headers)
+
+    def test_legacy_service_role_jwt_keeps_bearer_authentication(self):
+        key = "eyJhbGciOiJIUzI1NiJ9.payload.signature"
+        header_builders = (
+            collector.headers(key),
+            finalizer.headers(key),
+            registrar.api_headers(key),
+        )
+        for headers in header_builders:
+            with self.subTest(headers=headers):
+                self.assertEqual(headers["apikey"], key)
+                self.assertEqual(headers["Authorization"], f"Bearer {key}")
+
+    def test_finalizer_preserves_content_type_and_extra_headers(self):
+        headers = finalizer.headers(
+            "sb_secret_example", {"Prefer": "return=representation"}
+        )
+        self.assertEqual(headers["Content-Type"], "application/json")
+        self.assertEqual(headers["Prefer"], "return=representation")
+
+    def test_registrar_preserves_json_content_type(self):
+        headers = registrar.api_headers("sb_secret_example")
+        self.assertEqual(headers["Content-Type"], "application/json")
+
+
+if __name__ == "__main__":
+    unittest.main()
