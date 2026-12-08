@@ -357,17 +357,17 @@ The Kaggle preflight checks for an NVIDIA GPU with at least 12 GiB VRAM, PyTorch
 
 The existing `install-self-hosted.sh` is NOT a Kaggle installer. It creates a separate Python 3.13 environment, replaces PyTorch with a CUDA 13.0 build, expects 100 GiB free disk, and installs additional nodes. Do not run it in Kaggle.
 
-For a temporary batch worker, use bounded mode only after a compatible ComfyUI workflow and its required model files have been installed and tested:
+For a controlled single-job smoke test, use:
 
 ```bash
 python worker.py --max-jobs 1 --stop-after-seconds 3600
 ```
 
-Both limits are checked between jobs. A job already claimed is allowed to finish; the time limit is not a hard kill timer. If Kaggle terminates the notebook during a job, the queue lease must expire before another worker can reclaim it. Begin with one test job, not production scenes.
+The production Kaggle notebook is configured differently after its model smoke tests pass: it processes multiple queued jobs sequentially, up to the ten-hour session claim deadline, and stops after ten minutes with an empty queue. `DRAMA_MAX_JOBS=0` means no artificial one-job limit; the ten-hour session deadline remains the upper bound. The idle timeout prevents a notebook from wasting the remaining GPU session quota while no scenes are queued. Both deadlines are checked between jobs; a job already claimed is allowed to finish. If Kaggle terminates the notebook during a job, the queue lease must expire before another worker can reclaim it.
 
 If queue access is later enabled, store `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY` only in Kaggle's private notebook Secrets and inject them into the process environment at runtime. Never put secrets in notebook cells, notebook output, datasets, GitHub, or generated media. The service-role key must never be printed. No secret is required for the preflight.
 
-Important current limitation: the starter Wan 2.1 T2V 1.3B workflow produces silent video. The worker now has a conditional dialogue hand-off: silent shots are only accepted when the claimed job includes a non-empty `dialogue` array, and local Kokoro synthesis plus the FFmpeg audio finalizer complete successfully. Jobs without dialogue still fail safely. Apply migrations `202612060004_drama_scene_dialogue_payload.sql`, `202612060005_drama_scene_expected_duration.sql`, and `202612060006_drama_scene_lipsync_status.sql` before using the updated worker. The queue/RPC returns the full row, including dialogue, approved duration, and lip-sync status. Kokoro must be installed in the worker environment or configured through `DRAMA_TTS_PYTHON`. This code path has not yet been exercised on a real generated shot; no render is claimed.
+The notebook now installs both the Wan 2.1 T2V 1.3B model and the Wan 2.2 TI2V-5B hybrid model. It runs a short T2V smoke test and a separate reference-image I2V smoke test, fully decodes both outputs, and only then starts the queue worker. The normal scene route uses Wan 2.1 when no character image is saved and Wan 2.2 TI2V when a scene has a saved lead-character reference. Wan video models produce silent footage; the worker only accepts a scene when the claimed job includes non-empty dialogue and local Kokoro synthesis plus the FFmpeg audio finalizer complete successfully. Jobs without dialogue fail safely. Apply migrations `202612060004_drama_scene_dialogue_payload.sql`, `202612060005_drama_scene_expected_duration.sql`, and `202612060006_drama_scene_lipsync_status.sql` before using the updated worker. The queue/RPC returns the full row, including dialogue, approved duration and lip-sync status. Kokoro must be installed in the worker environment or configured through `DRAMA_TTS_PYTHON`. The notebook has not been run on an allocated GPU, so no real render, speed benchmark or successful I2V result is claimed.
 
 
 ## Kaggle quota planning
