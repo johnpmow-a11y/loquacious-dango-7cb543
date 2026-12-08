@@ -1236,13 +1236,13 @@ async function adminDramaImportScreenplay(mode='queue'){
  const voiceFamilies={english:['a','b'],spanish:['e'],french:['f'],hindi:['h'],italian:['i'],japanese:['j'],mandarin:['z'],chinese:['z'],portuguese:['p']};
  const naijaVoiceFamilies={'hausa':'hau','igbo':'ig','yoruba':'yor','nigerian pidgin':'pcm','pidgin':'pcm'};
  const languageKey=String(profile.language||'').toLowerCase();
- const languageEntry=Object.entries(voiceFamilies).find(([name])=>languageKey.includes(name));
+ const languageEntries=Object.entries(voiceFamilies).filter(([name])=>languageKey.includes(name));
+ const languagePrefixes=new Set(languageEntries.flatMap(([,prefixes])=>prefixes));
  const naijaEntries=Object.entries(naijaVoiceFamilies).filter(([name])=>languageKey.includes(name));
  const naijaCodes=new Set(naijaEntries.map(([,code])=>code));
- if(!languageEntry&&!naijaEntries.length){if(status)status.textContent='This language can be understood by Studio AI, but no installed spoken-voice family is configured yet. Offline voices currently include eight Kokoro language families plus Hausa, Igbo, Yoruba and Nigerian Pidgin through the optional 9jaLingo model.';return;}
- const allowedVoicePrefixes=languageEntry?.[1]||[];
+ if(!languageEntries.length&&!naijaEntries.length){if(status)status.textContent='This language can be understood by Studio AI, but no installed spoken-voice family is configured yet. Offline voices currently include eight Kokoro language families plus Hausa, Igbo, Yoruba and Nigerian Pidgin through the optional 9jaLingo model.';return;}
  const voicePattern=/^(?:[abefhijpz][fm]_[a-z]+|naija:(?:hau|ig|yor|pcm):[A-Za-z0-9_-]+)$/i;
- const voiceAllowed=voice=>{const value=String(voice||'');const match=value.match(/^naija:(hau|ig|yor|pcm):[A-Za-z0-9_-]+$/i);if(match)return naijaCodes.has(match[1].toLowerCase());return !!languageEntry&&voicePattern.test(value)&&allowedVoicePrefixes.includes(value[0].toLowerCase());};
+ const voiceAllowed=voice=>{const value=String(voice||'');const match=value.match(/^naija:(hau|ig|yor|pcm):[A-Za-z0-9_-]+$/i);if(match)return naijaCodes.has(match[1].toLowerCase());return voicePattern.test(value)&&languagePrefixes.has(value[0].toLowerCase());};
  const total=scenes.reduce((sum,x)=>sum+Number(x?.duration_seconds||0),0);
  const ordered=[...scenes].sort((a,b)=>Number(a?.scene_number)-Number(b?.scene_number));
  if(scenes.length!==111||ordered.some((x,i)=>Number(x.scene_number)!==i+1)||Math.abs(total-600)>0.05){
