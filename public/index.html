@@ -812,7 +812,7 @@ async function adminDramaRetryScene(jobId){
   const response=await fetch('/.netlify/functions/drama-generation-jobs',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'retry',token,job_id:jobId})});
   const data=await response.json().catch(()=>({}));
   if(!response.ok)throw new Error(data.error||'Could not retry this scene.');
-  if(box)box.textContent='Scene returned to the queue. Worker wake '+(data.worker_wake_confirmed?'confirmed':'not confirmed')+'. Check engine status before assuming rendering has started.';
+  if(box)box.textContent='Scene returned to the queue. Converter service ping '+(data.converter_wake_confirmed?'confirmed':'not confirmed')+'. This does not confirm a GPU worker; check Engine Status for the live worker and ComfyUI heartbeat.';
   toast('Failed scene returned to the queue.');
   await adminDramaListSceneJobs();await adminDramaEngineStatus();
  }catch(error){if(box)box.textContent=error.message||'Could not retry scene.';toast(error.message||'Could not retry scene.');}
