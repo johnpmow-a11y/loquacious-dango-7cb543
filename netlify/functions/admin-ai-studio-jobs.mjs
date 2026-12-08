@@ -13,9 +13,26 @@ export async function handler(event){try{
  let query='aam_ai_studio_jobs?select=id,customer_id,studio_type,status,prompt,provider,model,provider_job_id,input_media_path,output_media_path,output_media_url,error_message,metadata,created_at,started_at,completed_at,updated_at&order=created_at.desc&limit=100';
  if(status)query+='&status=eq.'+encodeURIComponent(status);
  if(type)query+='&studio_type=eq.'+encodeURIComponent(type);
- const jobs=await db(query);
- const ids=[...new Set(jobs.map(x=>x.customer_id).filter(Boolean))];
+ const registryJobs=await db(query);
+ const dramaJobs=type==='photo'?[]:await db('aam_drama_generation_jobs?select=id,episode_id,scene_number,scene_label,status,prompt,output_media_path,last_error,worker_id,attempt_count,max_attempts,lip_sync_status,created_at,started_at,finished_at,updated_at&order=created_at.desc&limit=100');
+ const episodeIds=[...new Set(dramaJobs.map(x=>x.episode_id).filter(Boolean))];
+ const episodes=episodeIds.length?await db('aam_drama_episodes?select=id,episode_number,title&id=in.('+episodeIds.map(encodeURIComponent).join(',')+')'):[];
+ const episodeMap=Object.fromEntries(episodes.map(x=>[x.id,x]));
+ const mappedDramaJobs=dramaJobs.map(job=>{
+  const episode=episodeMap[job.episode_id]||{};
+  const status=job.status==='ready'?'completed':job.status==='running'?'processing':job.status;
+  return {
+   id:job.id,customer_id:null,customer_name:'Episode '+String(episode.episode_number||'?').padStart(3,'0')+' · '+String(episode.title||'Movie project')+' · Scene '+String(job.scene_number||'?').padStart(3,'0'),
+   studio_type:'movie',status,prompt:job.prompt||'',provider:'All Ads Manager GPU worker',model:'ComfyUI video workflow',
+   provider_job_id:job.worker_id||null,input_media_path:null,output_media_path:job.output_media_path||null,output_media_url:null,
+   error_message:job.last_error||null,metadata:{episode_id:job.episode_id,scene_number:job.scene_number,scene_label:job.scene_label,lip_sync_status:job.lip_sync_status,attempt_count:job.attempt_count,max_attempts:job.max_attempts,worker_id:job.worker_id},
+   created_at:job.created_at,started_at:job.started_at,completed_at:job.finished_at,updated_at:job.updated_at
+  };
+ }).filter(job=>(!status||job.status===status));
+ const ids=[...new Set(registryJobs.map(x=>x.customer_id).filter(Boolean))];
  const customers=ids.length?await db('customers?select=id,name&id=in.('+ids.map(encodeURIComponent).join(',')+')'):[];
  const names=Object.fromEntries(customers.map(x=>[x.id,x.name||'Customer']));
- return json(200,{ok:true,jobs:jobs.map(x=>({...x,customer_name:names[x.customer_id]||'Deleted customer'})),limit:100,registry_ready:true,generation_pipeline_connected:false});
+ const jobs=[...registryJobs.map(x=>({...x,customer_name:names[x.customer_id]||'Deleted customer'})),...mappedDramaJobs]
+  .sort((a,b)=>Date.parse(b.created_at||0)-Date.parse(a.created_at||0)).slice(0,100);
+ return json(200,{ok:true,jobs,limit:100,registry_ready:true,movie_scene_queue_included:true,generation_pipeline_connected:false});
  }catch(error){console.error('AI Studio admin jobs:',error.message);return json(500,{error:error.message||'Could not load AI Studio jobs.'});}}
