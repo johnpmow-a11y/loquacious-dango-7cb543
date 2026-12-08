@@ -140,6 +140,28 @@ test('rejects a repair that changes an established character identity lock', asy
   assert.match(JSON.parse(response.body).error, /after one bounded repair attempt/);
 });
 
+test('rejects a repair that changes any production-bible detail', async () => {
+  const { response, modelCallCount } = await runWithScreenplay(106, (value, call) => {
+    if (call === 1) delete value.scenes[12].continuity_notes;
+    else value.production_bible.setting_region_or_city = 'A different region';
+    return value;
+  });
+  assert.equal(response.statusCode, 502);
+  assert.equal(modelCallCount, 2);
+  assert.match(JSON.parse(response.body).error, /after one bounded repair attempt/);
+});
+
+test('rejects a repair that changes character visual details outside the identity anchor', async () => {
+  const { response, modelCallCount } = await runWithScreenplay(106, (value, call) => {
+    if (call === 1) delete value.scenes[12].continuity_notes;
+    else value.character_bible.characters.Stanley.skin_tone = 'A different skin tone';
+    return value;
+  });
+  assert.equal(response.statusCode, 502);
+  assert.equal(modelCallCount, 2);
+  assert.match(JSON.parse(response.body).error, /after one bounded repair attempt/);
+});
+
 test('rejects scenes missing continuity notes', async () => {
   const { response } = await runWithScreenplay(106, value => {
     delete value.scenes[12].continuity_notes;
