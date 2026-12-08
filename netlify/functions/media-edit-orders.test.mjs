@@ -83,7 +83,7 @@ test('Movie Studio screenplay generation uses background execution and polls its
  assert.match(flow,/aamMovieStudioScreenplayJobFingerprint/);
  assert.match(flow,/Another screenplay request is still processing/);
  assert.match(flow,/same request to resume/);
- assert.match(flow,/10\*60\*1000/);
+ assert.match(flow,/13\*60\*1000/);
 });
 
 test('AI Photo Editor preserves a pending request until private upload and payment handoff succeed',()=>{
