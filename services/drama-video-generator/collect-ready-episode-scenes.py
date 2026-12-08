@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
 import os
 import re
 import tempfile
@@ -105,7 +106,7 @@ def validate_jobs(jobs: list[dict], episode_id: str | None = None) -> list[dict]
         elif not isinstance(path, str) or not (path.startswith("admin/drama-generated/") or path.startswith("r2://")):
             raise RuntimeError(f"Scene {expected:03d} has no valid private output media path.")
         duration = job.get("output_duration_seconds")
-        if isinstance(duration, bool) or not isinstance(duration, (int, float)) or duration <= 0:
+        if isinstance(duration, bool) or not isinstance(duration, (int, float)) or not math.isfinite(float(duration)) or duration <= 0:
             raise RuntimeError(f"Scene {expected:03d} has no valid measured duration.")
     if len(ordered) != 111:
         raise RuntimeError(f"Every episode must contain exactly 111 ready scenes; found {len(ordered)}.")
