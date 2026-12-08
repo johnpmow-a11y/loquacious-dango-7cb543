@@ -13,7 +13,7 @@
 <section class="intro"><span class="eyebrow">CREATIVE STUDIO</span><h1>AI Photo Editor</h1><p>Upload a photo and describe the changes in your own words. English, Nigerian Pidgin, Igbo, Yoruba, Hausa and other languages are welcome. Tell us clearly what must remain unchanged.</p></section>
 <section class="card" id="photoPanel">
 <h2>Edit a photo</h2><p class="muted">Your original photo is kept private. The administrator starts AI editing only after your payment is confirmed.</p>
-<label class="drop" for="photoFile"><strong>＋ Choose a photo</strong><span class="muted">JPG, PNG or WebP · up to 15 MB</span><input id="photoFile" type="file" accept="image/jpeg,image/png,image/webp"></label><img class="preview" id="photoPreview" alt="Selected photo preview">
+<label class="drop" for="photoFile"><strong>＋ Choose a photo</strong><span class="muted">Photos from your phone · up to 15 MB</span><input id="photoFile" type="file" accept="image/*"></label><img class="preview" id="photoPreview" alt="Selected photo preview">
 <label class="field" for="photoPrompt">What should be changed?</label><textarea class="control prompt" id="photoPrompt" maxlength="12000" placeholder="Example: Change the background to a modern office and improve the lighting. Keep my face, identity, skin tone, hairstyle and body proportions unchanged."></textarea>
 <label class="field" for="preserve">What must stay unchanged?</label><input class="control" id="preserve" value="My identity, face, skin tone and body proportions">
 <div class="notice">Your photo is compressed and securely passed to the existing All Ads Manager payment flow. The current Photo Editor price is shown before payment. If the editing service is unavailable, you will not be charged.</div>
@@ -30,7 +30,7 @@ let photoData='';
 $('photoFile').onchange=e=>{
  const f=e.target.files?.[0];if(!f)return;
  if(f.size>15*1024*1024){e.target.value='';return $('photoStatus').textContent='Choose an image smaller than 15 MB.';}
- if(!/^image\/(jpeg|png|webp)$/.test(f.type)){e.target.value='';return $('photoStatus').textContent='Choose a JPG, PNG or WebP image.';}
+ if(!String(f.type||'').startsWith('image/')){e.target.value='';return $('photoStatus').textContent='Choose an image file.';}
  const r=new FileReader();r.onload=()=>{photoData=String(r.result);$('photoPreview').src=photoData;$('photoPreview').style.display='block';$('photoStatus').textContent='Photo ready in this browser.';};r.readAsDataURL(f);
 };
 $('clearPhoto').onclick=()=>{photoData='';$('photoFile').value='';$('photoPreview').removeAttribute('src');$('photoPreview').style.display='none';$('photoStatus').textContent='Photo removed.';};
