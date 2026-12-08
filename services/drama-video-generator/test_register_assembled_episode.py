@@ -12,6 +12,47 @@ register = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(register)
 
 
+class RegistrationOwnershipTests(unittest.TestCase):
+    def test_requires_draft_episode_with_active_assembling_claim(self):
+        register.validate_registration_state({"status": "draft", "production_status": "assembling"})
+
+    def test_rejects_quality_check_episode_replacement(self):
+        with self.assertRaisesRegex(RuntimeError, "active assembling state"):
+            register.validate_registration_state({"status": "ready", "production_status": "quality_check"})
+
+    def test_rejects_unclaimed_draft_episode(self):
+        with self.assertRaisesRegex(RuntimeError, "active assembling state"):
+            register.validate_registration_state({"status": "draft", "production_status": "queued"})
+
+    def test_accepts_episode_scoped_supabase_scene_path(self):
+        register.validate_scene_storage_path(
+            "admin/drama-generated/00000000-0000-4000-8000-000000000001/scene-001-job.mp4",
+            "00000000-0000-4000-8000-000000000001", 1,
+        )
+
+    def test_rejects_another_episodes_supabase_scene_path(self):
+        with self.assertRaisesRegex(RuntimeError, "private scene storage"):
+            register.validate_scene_storage_path(
+                "admin/drama-generated/00000000-0000-4000-8000-000000000002/scene-001-job.mp4",
+                "00000000-0000-4000-8000-000000000001", 1,
+            )
+
+    def test_accepts_episode_scoped_r2_scene_path(self):
+        with patch.dict("os.environ", {"R2_BUCKET_NAME": "private-drama"}):
+            register.validate_scene_storage_path(
+                "r2://private-drama/admin/drama-generated/00000000-0000-4000-8000-000000000001/scene-001-job.mp4",
+                "00000000-0000-4000-8000-000000000001", 1,
+            )
+
+    def test_rejects_unscoped_r2_scene_path(self):
+        with patch.dict("os.environ", {"R2_BUCKET_NAME": "private-drama"}):
+            with self.assertRaisesRegex(RuntimeError, "private scene storage"):
+                register.validate_scene_storage_path(
+                    "r2://private-drama/other-episode/scene-001-job.mp4",
+                    "00000000-0000-4000-8000-000000000001", 1,
+                )
+
+
 class AssembledEpisodeRegistrationTests(unittest.TestCase):
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()
