@@ -79,7 +79,7 @@ begin
     where id = v_row.id
     returning * into v_row;
   else
-    v_elapsed := greatest(0, pg_catalog.extract(epoch from (v_now - v_row.playback_last_reported_at)));
+    v_elapsed := greatest(0, pg_catalog.date_part('epoch', (v_now - v_row.playback_last_reported_at)));
     v_delta := p_position_seconds - v_row.playback_last_position_seconds;
     if v_delta > v_elapsed + 2.0 then
       raise exception 'Episode playback cannot skip ahead';
