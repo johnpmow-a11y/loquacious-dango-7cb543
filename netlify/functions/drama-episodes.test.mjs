@@ -228,6 +228,51 @@ test('character reference upload rejects image content that does not match its M
   }
 });
 
+test('administrator can inspect total private Supabase media bucket usage', async () => {
+  const originalFetch = globalThis.fetch;
+  const originalUrl = process.env.SUPABASE_URL;
+  const originalKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
+  process.env.SUPABASE_URL = 'https://example.supabase.co';
+  process.env.SUPABASE_SERVICE_ROLE_KEY = 'test-service-role-key';
+  const prefixes = [];
+  globalThis.fetch = async (url, options = {}) => {
+    const target = String(url);
+    if (target.includes('/rest/v1/admin_sessions')) {
+      return new Response(JSON.stringify([{ token: TOKEN }]), { status: 200 });
+    }
+    if (target.includes('/storage/v1/object/list/aam-social-media')) {
+      const body = JSON.parse(options.body);
+      prefixes.push(body.prefix);
+      const rows = body.prefix === ''
+        ? [{ name: 'admin', id: null, metadata: null }, { name: 'root.png', id: 'obj-root', metadata: { size: 100 } }]
+        : body.prefix === 'admin'
+          ? [{ name: 'drama', id: null, metadata: null }]
+          : [{ name: 'scene.mp4', id: 'obj-video', metadata: { size: 2048 } }, { name: 'ref.png', id: 'obj-ref', metadata: { size: 512 } }];
+      return new Response(JSON.stringify(rows), { status: 200 });
+    }
+    throw new Error('Unexpected fetch: ' + target);
+  };
+  try {
+    const response = await handler({
+      httpMethod: 'POST',
+      body: JSON.stringify({ token: TOKEN, action: 'supabase_usage' })
+    });
+    const result = JSON.parse(response.body);
+    assert.equal(response.statusCode, 200);
+    assert.equal(result.usage.bucket, 'aam-social-media');
+    assert.equal(result.usage.object_count, 3);
+    assert.equal(result.usage.total_bytes, 2660);
+    assert.equal(result.usage.largest_object_bytes, 2048);
+    assert.deepEqual(prefixes, ['', 'admin', 'admin/drama']);
+  } finally {
+    globalThis.fetch = originalFetch;
+    if (originalUrl === undefined) delete process.env.SUPABASE_URL;
+    else process.env.SUPABASE_URL = originalUrl;
+    if (originalKey === undefined) delete process.env.SUPABASE_SERVICE_ROLE_KEY;
+    else process.env.SUPABASE_SERVICE_ROLE_KEY = originalKey;
+  }
+});
+
 test('episode creation refuses skipped numbers', async () => {
   await withMockFetch(2, async inserted => {
     const response = await handler({
