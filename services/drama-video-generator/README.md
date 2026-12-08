@@ -122,15 +122,24 @@ and does not start a GPU session. The accompanying tests validate the model
 file names, image input connection, prompt placeholders and duration control.
 
 Important: this is an alternate workflow and model installer, not the active
-production default. The current Kaggle notebook still installs the Wan 2.1
-T2V 1.3B model. The new Wan 2.2 workflow has not yet been installed or
-executed on the project's actual GPU host, and character reference uploads
-are not yet passed from the Studio queue into its LoadImage node. The official
-Wan 2.2 model card's own inference instructions call for at least 24 GB VRAM;
-ComfyUI's offloading workflow may behave differently, but the actual Kaggle
-GPU, VRAM and render speed must be measured before adopting it. Model files
-total roughly 17 GB before ComfyUI, temporary downloads, caches and outputs,
-which is why the installer uses a 28 GiB free-space preflight.
+production default. The Kaggle notebook now installs both the existing Wan 2.1 T2V 1.3B model
+and the alternate Wan 2.2 TI2V-5B files. The ordinary scene workflow remains
+Wan 2.1 T2V; scenes with a saved reference for a character use the Wan 2.2
+I2V graph. The queue carries one project-scoped lead-character reference;
+the worker downloads it from the private bucket, verifies the movie-project
+path and image signature, uploads it to ComfyUI's input folder and replaces
+the LoadImage placeholder. If a scene contains multiple referenced characters,
+only the first character in that scene's screenplay character list is used as
+the start-frame reference for now. Other characters remain locked by the
+detailed text prompt, not by separate image conditioning. The reference upload,
+queue validation, worker handoff and workflow structure have automated tests,
+but the I2V graph has not yet been executed on the project's actual GPU host.
+The official Wan 2.2 model card's own inference instructions call for at least
+24 GB VRAM; ComfyUI's offloading workflow may behave differently, but the
+actual Kaggle GPU, VRAM and render speed must be measured before production
+adoption. Model files total roughly 17 GB before ComfyUI, temporary downloads,
+caches and outputs, which is why the installer uses a 28 GiB free-space
+preflight.
 
 Official references:
 - Wan 2.2 TI2V-5B model card: https://huggingface.co/Wan-AI/Wan2.2-TI2V-5B
