@@ -626,7 +626,7 @@ async function adminDramaUploadCharacterReference(){
    current.character_references[characterName]={...result.reference,playback_url:result.playback_url};
    localStorage.setItem('aamMovieStudioProjectData:'+projectId,JSON.stringify(current));
   }
-  if(status)status.textContent='Private reference saved for '+characterName+'. It is linked to this project and will be selected as a scene's starting-frame reference when that character is first in the scene's character list.';
+  if(status)status.textContent='Private reference saved for '+characterName+'. It is linked to this project and will be selected as a scene’s starting-frame reference when that character is first in the scene’s character list.';
   adminDramaRenderCharacterReferences();
  }catch(error){if(status)status.textContent=error.message||'Could not save the character reference image.';}
  finally{if(button){button.disabled=false;button.textContent='Save Private Character Reference';}}
