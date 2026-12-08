@@ -48,9 +48,10 @@ test('provider key save encrypts the secret and never returns it to the browser'
 
 test('provider settings GET exposes configured status and last four characters only', async () => {
   const originalFetch = globalThis.fetch;
-  const old = { url: process.env.SUPABASE_URL, key: process.env.SUPABASE_SERVICE_ROLE_KEY };
+  const old = { url: process.env.SUPABASE_URL, key: process.env.SUPABASE_SERVICE_ROLE_KEY, openai: process.env.OPENAI_API_KEY };
   process.env.SUPABASE_URL = 'https://example.supabase.co';
   process.env.SUPABASE_SERVICE_ROLE_KEY = 'test-service-role-key';
+  process.env.OPENAI_API_KEY = 'sk-openai-env-1234';
   globalThis.fetch = async (url) => {
     const target = String(url);
     if (target.includes('/rest/v1/admin_sessions')) return new Response(JSON.stringify([{ token }]), { status: 200 });
@@ -65,11 +66,16 @@ test('provider settings GET exposes configured status and last four characters o
     assert.equal(response.statusCode, 200);
     assert.equal(result.providers.find(x => x.provider === 'fal').configured, true);
     assert.equal(result.providers.find(x => x.provider === 'fal').key_last_four, '9876');
+    const openai = result.providers.find(x => x.provider === 'openai');
+    assert.equal(openai.configured, true);
+    assert.equal(openai.key_last_four, '1234');
+    assert.equal(openai.source, 'server_environment');
     assert.equal(response.body.includes('private-ciphertext'), false);
   } finally {
     globalThis.fetch = originalFetch;
     if (old.url === undefined) delete process.env.SUPABASE_URL; else process.env.SUPABASE_URL = old.url;
     if (old.key === undefined) delete process.env.SUPABASE_SERVICE_ROLE_KEY; else process.env.SUPABASE_SERVICE_ROLE_KEY = old.key;
+    if (old.openai === undefined) delete process.env.OPENAI_API_KEY; else process.env.OPENAI_API_KEY = old.openai;
   }
 });
 test('OpenAI screenplay key is verified, encrypted and never returned to the browser', async () => {
