@@ -145,19 +145,30 @@ export async function handler(event) {
       if (!scene || typeof scene !== "object" || Array.isArray(scene)) return true;
       const duration = Number(scene.duration_seconds);
       const dialogue = scene.dialogue;
+      const sceneCharacters = scene.characters;
+      const validSceneCharacters = Array.isArray(sceneCharacters)
+        && sceneCharacters.length > 0
+        && sceneCharacters.every(name => typeof name === "string"
+          && name.trim()
+          && Object.hasOwn(characters, name.trim()))
+        && new Set(sceneCharacters.map(name => String(name).trim().toLocaleLowerCase("en-US"))).size === sceneCharacters.length;
+      const sceneCharacterSet = validSceneCharacters
+        ? new Set(sceneCharacters.map(name => name.trim()))
+        : new Set();
       return Number(scene.scene_number) !== index + 1
         || !Number.isFinite(duration)
         || Math.abs(duration - sceneDuration) > 0.01
         || !String(scene.location || "").trim()
         || !String(scene.action || "").trim()
         || !String(scene.time_of_day || "").trim()
-        || !Array.isArray(scene.characters)
-        || scene.characters.length === 0
+        || !validSceneCharacters
         || !Array.isArray(dialogue)
         || dialogue.length === 0
         || dialogue.some(line => !line || typeof line !== "object"
           || !String(line.speaker || "").trim()
-          || !String(line.text || "").trim());
+          || !String(line.text || "").trim()
+          || !sceneCharacterSet.has(String(line.speaker || "").trim())
+          || !Object.hasOwn(characters, String(line.speaker || "").trim()));
     });
     const total = ordered.reduce((sum, scene) => sum + Number(scene.duration_seconds), 0);
     if (malformedScene || !Number.isFinite(total) || Math.abs(total - 600) > 0.1) {
