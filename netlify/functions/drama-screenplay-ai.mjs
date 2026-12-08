@@ -224,6 +224,20 @@ export async function handler(event) {
         return json(502, { error: "The revision attempted to change the episode number, production bible or character identity lock. The original screenplay is unchanged; please narrow the edit request." });
       }
     }
+    let changedSceneNumbers = [];
+    if (revisionMode) {
+      const originalScenes = new Map((baseScreenplay.scenes || []).map(scene => [Number(scene?.scene_number), stableJson(scene)]));
+      changedSceneNumbers = (screenplay.scenes || [])
+        .filter(scene => originalScenes.get(Number(scene?.scene_number)) !== stableJson(scene))
+        .map(scene => Number(scene.scene_number)).sort((a, b) => a - b);
+      const requestedSceneNumbers = [...new Set([...idea.matchAll(/\\bscene\\s*#?\\s*(\\d{1,3})\\b/gi)].map(match => Number(match[1])))];
+      if (requestedSceneNumbers.length === 1 && changedSceneNumbers.some(number => number !== requestedSceneNumbers[0])) {
+        return json(502, {
+          error: `The requested edit targeted Scene ${requestedSceneNumbers[0]}, but the AI also changed other scenes (${changedSceneNumbers.filter(number => number !== requestedSceneNumbers[0]).join(", ")}). The revision was rejected; the original screenplay remains unchanged.`,
+          changed_scene_numbers: changedSceneNumbers
+        });
+      }
+    }
     const charactersForValidation = screenplay?.character_bible?.characters;
     const incompleteCharacter = !charactersForValidation || typeof charactersForValidation !== "object" ||
       Object.values(charactersForValidation).some(character =>
@@ -303,7 +317,15 @@ export async function handler(event) {
     if (sceneValidationError) {
       return json(502, { error: `Studio AI screenplay failed preflight after one bounded repair attempt: ${sceneValidationError} Nothing was queued.` });
     }
-    return json(200, { ok: true, model, screenplay });
+    return json(200, {
+      ok: true, model, screenplay,
+      ...(revisionMode ? {
+        changed_scene_numbers: changedSceneNumbers,
+        revision_summary: changedSceneNumbers.length
+          ? `Updated ${changedSceneNumbers.length} scene(s): ${changedSceneNumbers.join(", ")}.`
+          : "No scene changes were detected; the source screenplay is unchanged."
+      } : {})
+    });
   } catch (error) {
     const message = String(error?.message || "Studio AI request failed.");
     return json(/administrator login required/i.test(message) ? 401 : 502, { error: message.slice(0, 1000) });
