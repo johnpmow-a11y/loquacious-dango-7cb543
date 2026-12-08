@@ -91,7 +91,7 @@ test('OpenAI screenplay key is verified, encrypted and never returned to the bro
     if (target.includes('/rest/v1/admin_sessions')) return new Response(JSON.stringify([{ token }]), { status: 200 });
     if (target === 'https://api.openai.com/v1/models') {
       assert.equal(options.headers.Authorization, 'Bearer ' + secret);
-      return new Response(JSON.stringify({ data: [] }), { status: 200 });
+      return new Response(JSON.stringify({ data: [{ id: 'gpt-6.2-astra' }] }), { status: 200 });
     }
     if (target.includes('/rest/v1/aam_ai_studio_provider_secrets') && options.method === 'POST') {
       stored = JSON.parse(options.body);
