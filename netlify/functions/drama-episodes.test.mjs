@@ -784,3 +784,82 @@ test('episode approval uses an atomic quality-check state transition', async () 
     else process.env.SUPABASE_SERVICE_ROLE_KEY = originalKey;
   }
 });
+
+
+test('administrator can deliver a ready episode to one customer chat', async () => {
+  const originalFetch = globalThis.fetch;
+  const originalUrl = process.env.SUPABASE_URL;
+  const originalKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
+  process.env.SUPABASE_URL = 'https://example.supabase.co';
+  process.env.SUPABASE_SERVICE_ROLE_KEY = 'test-service-role-key';
+  const episodeId = '22222222-2222-4222-8222-222222222222';
+  const customerId = '33333333-3333-4333-8333-333333333333';
+  let rpcArgs = null;
+  globalThis.fetch = async (url, options = {}) => {
+    const target = String(url);
+    if (target.includes('/rest/v1/admin_sessions')) {
+      return new Response(JSON.stringify([{ token: TOKEN }]), { status: 200 });
+    }
+    if (target.includes('/rest/v1/rpc/aam_platform_deliver_drama_episode')) {
+      rpcArgs = JSON.parse(options.body);
+      return new Response(JSON.stringify({
+        ok: true, already_delivered: true,
+        conversation_id: '44444444-4444-4444-8444-444444444444',
+        delivery_id: '55555555-5555-4555-8555-555555555555',
+        message_id: '66666666-6666-4666-8666-666666666666'
+      }), { status: 200 });
+    }
+    throw new Error('Unexpected fetch: ' + target);
+  };
+  try {
+    const response = await handler({
+      httpMethod: 'POST',
+      body: JSON.stringify({
+        token: TOKEN, action: 'deliver_chat',
+        episode_id: episodeId, customer_id: customerId
+      })
+    });
+    const result = JSON.parse(response.body);
+    assert.equal(response.statusCode, 200);
+    assert.equal(result.delivery.conversation_id, '44444444-4444-4444-8444-444444444444');
+    assert.equal(result.delivery.already_delivered, true);
+    assert.deepEqual(rpcArgs, { p_episode_id: episodeId, p_customer_id: customerId });
+  } finally {
+    globalThis.fetch = originalFetch;
+    if (originalUrl === undefined) delete process.env.SUPABASE_URL;
+    else process.env.SUPABASE_URL = originalUrl;
+    if (originalKey === undefined) delete process.env.SUPABASE_SERVICE_ROLE_KEY;
+    else process.env.SUPABASE_SERVICE_ROLE_KEY = originalKey;
+  }
+});
+
+test('administrator chat delivery rejects malformed customer and episode IDs', async () => {
+  const originalFetch = globalThis.fetch;
+  const originalUrl = process.env.SUPABASE_URL;
+  const originalKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
+  process.env.SUPABASE_URL = 'https://example.supabase.co';
+  process.env.SUPABASE_SERVICE_ROLE_KEY = 'test-service-role-key';
+  globalThis.fetch = async url => {
+    if (String(url).includes('/rest/v1/admin_sessions')) {
+      return new Response(JSON.stringify([{ token: TOKEN }]), { status: 200 });
+    }
+    throw new Error('Unexpected fetch: ' + url);
+  };
+  try {
+    const response = await handler({
+      httpMethod: 'POST',
+      body: JSON.stringify({
+        token: TOKEN, action: 'deliver_chat',
+        episode_id: 'not-an-id', customer_id: 'also-not-an-id'
+      })
+    });
+    assert.equal(response.statusCode, 400);
+    assert.match(JSON.parse(response.body).error, /valid episode and customer/i);
+  } finally {
+    globalThis.fetch = originalFetch;
+    if (originalUrl === undefined) delete process.env.SUPABASE_URL;
+    else process.env.SUPABASE_URL = originalUrl;
+    if (originalKey === undefined) delete process.env.SUPABASE_SERVICE_ROLE_KEY;
+    else process.env.SUPABASE_SERVICE_ROLE_KEY = originalKey;
+  }
+});
