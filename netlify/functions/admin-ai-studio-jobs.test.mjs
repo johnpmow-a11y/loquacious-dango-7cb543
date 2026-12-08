@@ -18,10 +18,18 @@ test('admin monitor combines customer Studio jobs with Movie Studio scene jobs',
       return new Response(JSON.stringify([{ token }]), { status: 200 });
     }
     if (target.includes('/rest/v1/aam_ai_studio_jobs')) {
-      return new Response(JSON.stringify([{
-        id: 'photo-job-1', customer_id: 'customer-1', studio_type: 'photo', status: 'queued',
-        prompt: 'Remove the background.', created_at: '2026-12-08T10:00:00Z'
-      }]), { status: 200 });
+      return new Response(JSON.stringify([
+        {
+          id: 'photo-job-1', customer_id: 'customer-1', studio_type: 'photo', status: 'queued',
+          prompt: 'Remove the background.', created_at: '2026-12-08T10:00:00Z'
+        },
+        {
+          id: 'screenplay-job-1', customer_id: null, studio_type: 'movie', status: 'processing',
+          prompt: 'A Lagos family comedy.', provider: 'openai', model: 'gpt-6.2-astra',
+          metadata: { kind: 'screenplay', mode: 'generation', request_body: { private_input: true }, result: { screenplay: { scenes: [1] } } },
+          created_at: '2026-12-08T10:30:00Z'
+        }
+      ]), { status: 200 });
     }
     if (target.includes('/rest/v1/aam_drama_generation_jobs')) {
       return new Response(JSON.stringify([{
@@ -36,7 +44,10 @@ test('admin monitor combines customer Studio jobs with Movie Studio scene jobs',
       return new Response(JSON.stringify([{ id: 'episode-1', episode_number: 2, title: 'The Return' }]), { status: 200 });
     }
     if (target.includes('/rest/v1/aam_ai_studio_provider_secrets')) {
-      return new Response(JSON.stringify([{ provider: 'genflo', key_last_four: '9876', updated_at: '2026-12-08T12:00:00Z' }]), { status: 200 });
+      return new Response(JSON.stringify([
+        { provider: 'genflo', key_last_four: '9876', updated_at: '2026-12-08T12:00:00Z' },
+        { provider: 'openai', key_last_four: '4321', updated_at: '2026-12-08T12:05:00Z' }
+      ]), { status: 200 });
     }
     if (target.includes('/rest/v1/aam_provider_api_keys')) {
       return new Response(JSON.stringify([]), { status: 200 });
@@ -54,7 +65,7 @@ test('admin monitor combines customer Studio jobs with Movie Studio scene jobs',
     const result = JSON.parse(response.body);
     assert.equal(response.statusCode, 200);
     assert.equal(result.movie_scene_queue_included, true);
-    assert.equal(result.jobs.length, 2);
+    assert.equal(result.jobs.length, 3);
     const scene = result.jobs.find(job => job.id === 'scene-job-1');
     assert.equal(scene.studio_type, 'movie');
     assert.equal(scene.status, 'completed');
@@ -64,6 +75,11 @@ test('admin monitor combines customer Studio jobs with Movie Studio scene jobs',
     assert.equal(result.photo_generation_pipeline_integrated, true);
     assert.equal(result.photo_generation_provider_configured, true);
     assert.equal(result.provider_status.genflo.key_last_four, '9876');
+    assert.equal(result.provider_status.openai.configured, true);
+    assert.equal(result.provider_status.openai.key_last_four, '4321');
+    const screenplayJob = result.jobs.find(job => job.id === 'screenplay-job-1');
+    assert.equal(screenplayJob.metadata.request_body, undefined);
+    assert.equal(screenplayJob.metadata.result, undefined);
   } finally {
     globalThis.fetch = originalFetch;
     if (oldUrl === undefined) delete process.env.SUPABASE_URL; else process.env.SUPABASE_URL = oldUrl;
