@@ -105,6 +105,22 @@ The starter local model is Wan 2.1 T2V 1.3B. Its ComfyUI-repackaged checkpoint i
 
 LTX-2.5 remains the higher-capability path because its native workflow supports synchronized audio, but it needs a larger GPU (32 GB+ VRAM recommended) and its model repository has gated access terms. For the isolated Wan 2.1 smoke test, reserve at least 20 GiB free scratch space: the three selected checkpoints total about 9.8 GB before ComfyUI dependencies, generated media, and temporary files. For repeated production rendering, retain around 100 GB or more for model files, caches, scene outputs, and working space. A real GPU test render and audio validation are mandatory before production scenes are queued. The bundled workflow is now the default for both the episode planner and single-scene enqueue command; an alternate API-format workflow can still be supplied explicitly. The Wan starter graph uses 81 frames at 15 fps (5.4 seconds per generated shot), so 111 approved shots total 599.4 seconds before the final assembler pads the final frame/audio to exactly 600.000 seconds. The workflow is not claimed to be GPU-tested until an actual render succeeds.
 
+### Variable-length individual clips
+
+The Individual Scene Writer accepts a requested shot duration from 1 to 30
+seconds. The worker applies that duration to the Wan latent video node before
+submitting the workflow: it reads the workflow FPS and chooses the nearest
+supported Wan temporal frame count (4n+1), rather than always rendering the
+bundled 81-frame/approximately 5.4-second default. The output is checked
+against the requested duration (±0.75 seconds). Common 2-, 3-, 4-, 5- and
+10-second requests are covered by worker regression tests. Because Wan's
+frame-count structure is discrete, the delivered duration may differ by a
+small fraction of a second. This individual-scene workflow still requires an
+existing episode draft and stores the clip as a scene job; it is not yet a
+separate standalone-clip library. The full episode rule remains exactly 111
+scenes and 600 seconds.
+
+
 ## Offline character dialogue (Kokoro-82M)
 
 The separate Kokoro speech engine creates local character dialogue WAV files without a paid speech API or a dedicated video GPU. Its upstream model is Apache-2.0 licensed. The standalone installer is `install-local-tts.sh`; it creates its own environment, installs the speech dependencies, and pre-downloads the model and voice presets into a local Hugging Face cache. It does not depend on the Wan video GPU installer.
