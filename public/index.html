@@ -674,8 +674,7 @@ async function startPendingAIPhotoEdit(){
   const availabilityResponse=await fetch('/.netlify/functions/media-edit-orders?action=check_media_edit_availability&token='+encodeURIComponent(customerToken),{cache:'no-store'});
   const availability=await availabilityResponse.json().catch(()=>({}));
   if(!availabilityResponse.ok||!availability.available){
-   sessionStorage.removeItem('aamPendingAIPhotoEdit');
-   toast('AI Photo Editor is temporarily unavailable. Please try again later.');
+   toast('AI Photo Editor is temporarily unavailable. Your photo and instructions are saved; please try again later.');
    profile();return true;
   }
   let photoPath=String(pending.photo_path||'');
