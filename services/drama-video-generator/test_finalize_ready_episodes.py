@@ -43,6 +43,16 @@ class ReadySceneBatchTests(unittest.TestCase):
         jobs[70]["status"] = "running"
         self.assertFalse(finalizer.ready_scene_batch(jobs))
 
+    def test_rejects_boolean_scene_duration(self):
+        jobs = ready_jobs()
+        jobs[0]["output_duration_seconds"] = True
+        self.assertFalse(finalizer.ready_scene_batch(jobs))
+
+    def test_rejects_non_finite_scene_duration(self):
+        jobs = ready_jobs()
+        jobs[0]["output_duration_seconds"] = float("nan")
+        self.assertFalse(finalizer.ready_scene_batch(jobs))
+
     def test_rejects_runtime_outside_ten_minute_tolerance(self):
         jobs = ready_jobs()
         jobs[0]["output_duration_seconds"] = 8.0
