@@ -99,3 +99,9 @@ The resolver is a pure validation layer for a future scene manifest. It preserve
 - the reference manifest contains a character who is not in the scene.
 
 It returns a name-to-reference mapping in screenplay order and carries the corresponding character-bible record forward for prompt construction. This helper is not yet called by the active worker and does not create images, approve frames, or queue Wan jobs. The current single-reference path remains unchanged. Production integration must wait for a tested Qwen API-format graph, a project-scoped frame staging/approval lifecycle, and tests proving rejected frames cannot reach Wan.
+
+## Official Qwen workflow inspection
+
+The official Comfy-Org 2509 template has three distinct image inputs exposed by its image-edit subgraph, and its internal `TextEncodeQwenImageEditPlus` node has `image1`, `image2`, and `image3` sockets. The published workflow is a ComfyUI canvas export with a nested subgraph, not a ready-to-submit API prompt graph. Do not pass the canvas JSON directly to the worker or assume the wrapper node is registered as a runtime node.
+
+Next implementation gate: derive an API-format graph from the official node topology (or a supported ComfyUI subgraph expansion path), then validate it against the actual runtime `/object_info` and `/prompt` validation endpoint in a local non-GPU dry run. The graph must support one, two, and three reference inputs without silently substituting an image or dropping a socket. Only after that should the project build a private staged-frame record and approval state machine. No graph has been generated or run yet.
