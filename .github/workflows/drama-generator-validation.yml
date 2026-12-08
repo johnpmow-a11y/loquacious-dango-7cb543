@@ -49,17 +49,19 @@ jobs:
           python - <<'PY'
           import re
           from pathlib import Path
-          html = Path("public/index.html").read_text(encoding="utf-8")
-          blocks = re.findall(r'<script\b([^>]*)>([\s\S]*?)</script>', html, re.I)
+          html_paths = [Path("public/index.html"), Path("public/ai-studio.html")]
           index = 0
-          for attributes, source in blocks:
-              if not source.strip() or "src=" in attributes or "type=" in attributes:
-                  continue
-              Path(f"/tmp/aam-inline-{index}.js").write_text(source, encoding="utf-8")
-              index += 1
+          for html_path in html_paths:
+              html = html_path.read_text(encoding="utf-8")
+              blocks = re.findall(r'<script\b([^>]*)>([\s\S]*?)</script>', html, re.I)
+              for attributes, source in blocks:
+                  if not source.strip() or "src=" in attributes or "type=" in attributes:
+                      continue
+                  Path(f"/tmp/aam-inline-{index}.js").write_text(source, encoding="utf-8")
+                  index += 1
           if not index:
-              raise SystemExit("No executable inline scripts found in public/index.html")
-          print(f"Extracted {index} inline JavaScript blocks.")
+              raise SystemExit("No executable inline scripts found in the All Ads Manager pages")
+          print(f"Extracted {index} inline JavaScript blocks from the Admin Dashboard and AI Studio pages.")
           PY
           for file in /tmp/aam-inline-*.js; do node --check "$file"; done
       - name: Check episode and social feed R2 playback syntax
