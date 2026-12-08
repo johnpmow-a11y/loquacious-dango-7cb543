@@ -11,7 +11,8 @@ test('continuity-only import is exposed and cannot reach GPU queueing', () => {
   assert.notEqual(start, -1, 'screenplay importer exists');
   assert.ok(html.includes('id="dramaImportContinuity"'), 'separate no-render import control exists');
   assert.ok(html.includes('adminDramaImportScreenplay(&quot;continuity&quot;)'), 'inline handler is safely quoted');
-  assert.ok(importer.includes("continuityOnly&&!(episodeRow.status==='ready'&&['approved','published'].includes(String(episodeRow.production_status||'').toLowerCase()))"), 'only ready and approved/published episodes may seed canon');
+  assert.ok(importer.includes("episodeRow.status==='ready'&&Boolean(episodeRow.media_path)&&Boolean(episodeRow.quality_check_passed_at)&&Boolean(episodeRow.visual_reviewed_at)&&Boolean(episodeRow.approved_at)"), 'canonical import requires stored media, passed QC, visual review and approval evidence');
+  assert.ok(importer.includes('if(continuityOnly&&!hasVerifiedApprovedVideo)'), 'unverified or unapproved episodes cannot seed canon');
   assert.ok(importer.includes("source_status:continuityOnly?'canonical_import':'screenplay_queued'"), 'archive records distinguish canonical imports from queued scripts');
   const noRender = importer.indexOf('if(continuityOnly){');
   const gpuWorkflow = importer.indexOf("fetch('/wan21-t2v-1.3b-api.json'");
