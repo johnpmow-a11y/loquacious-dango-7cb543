@@ -12,7 +12,7 @@ export async function handler(event){
   if(!parsed||typeof parsed!=='object'||Array.isArray(parsed))
    return json(502,{error:'DanSMS returned an unexpected country-list response.'});
   const source=parsed.countries&&typeof parsed.countries==='object'?parsed.countries:parsed;
-  const countries=Object.entries(source).filter(([id,value])=>/^\\d{1,5}$/.test(id)&&value&&typeof value==='object'||/^\\d{1,5}$/.test(id)&&typeof value==='string')
+  const countries=Object.entries(source).filter(([id,value])=>/^\d{1,5}$/.test(id)&&value&&typeof value==='object'||/^\d{1,5}$/.test(id)&&typeof value==='string')
    .map(([id,value])=>({id,name:typeof value==='string'?value:String(value.name||value.eng||value.country||value.title||value.name_en||('Country '+id))}))
    .sort((a,b)=>a.name.localeCompare(b.name));
   if(!countries.length)return json(502,{error:'DanSMS responded, but no numeric country IDs were found.',raw_shape:Object.keys(parsed).slice(0,20)});
