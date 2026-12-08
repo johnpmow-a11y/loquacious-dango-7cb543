@@ -153,11 +153,12 @@ export async function handler(event) {
           converter = { reachable: false };
         }
       }
-      const [jobs, controls, workers, tenSecondSamples] = await Promise.all([
+      const [jobs, controls, workers, tenSecondSamples, jobCounts] = await Promise.all([
         db('aam_drama_generation_jobs?select=id,episode_id,scene_number,scene_label,status,lip_sync_status,attempt_count,max_attempts,last_error,created_at,updated_at&order=created_at.desc&limit=50'),
         db('aam_drama_engine_control?select=is_paused,pause_reason,updated_at&id=eq.1&limit=1'),
         db('aam_drama_worker_heartbeats?select=worker_id,status,last_seen_at,comfyui_reachable&order=last_seen_at.desc&limit=10'),
-        db('aam_drama_generation_jobs?select=id,expected_duration_seconds,started_at,finished_at,status&status=eq.ready&expected_duration_seconds=gte.9.25&expected_duration_seconds=lte.10.75&order=finished_at.desc&limit=30')
+        db('aam_drama_generation_jobs?select=id,expected_duration_seconds,started_at,finished_at,status&status=eq.ready&expected_duration_seconds=gte.9.25&expected_duration_seconds=lte.10.75&order=finished_at.desc&limit=30'),
+        db('rpc/aam_drama_generation_job_counts', { method: 'POST', body: '{}' })
       ]);
       if (!controls?.length) throw new Error('Drama engine control row is missing. Apply the pause/resume database migration first.');
       const now = Date.now();
@@ -179,7 +180,10 @@ export async function handler(event) {
         converter_reachable: converter.reachable
       };
       const counts = { queued: 0, running: 0, ready: 0, failed: 0, cancelled: 0 };
-      for (const job of jobs || []) if (Object.hasOwn(counts, job.status)) counts[job.status]++;
+      for (const row of jobCounts || []) {
+        if (Object.hasOwn(counts, row.job_status)) counts[row.job_status] = Number(row.job_count) || 0;
+      }
+      const totalJobs = Object.values(counts).reduce((sum, value) => sum + value, 0);
       const measuredTenSecondJobs = (tenSecondSamples || []).map(job => {
         const started = Date.parse(job.started_at);
         const finished = Date.parse(job.finished_at);
@@ -206,6 +210,8 @@ export async function handler(event) {
         engine,
         engine_control: controls[0],
         counts,
+        total_jobs: totalJobs,
+        recent_jobs_limit: 50,
         capacity,
         jobs: jobs || []
       });
