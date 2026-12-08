@@ -549,16 +549,66 @@ def validate_media(path: Path, *, require_audio: bool = True, require_subtitles:
     return duration, str(audio.get("codec_name", "none")) if audio else "none"
 
 
+def _auto_select_audio_layers(job: dict, asset_root: Path) -> list[dict]:
+    """Select only explicitly tagged, locally installed assets matching this scene."""
+    catalog_path = Path(os.environ.get("DRAMA_AUDIO_CATALOG", str(asset_root / "catalog.json"))).expanduser().resolve()
+    try:
+        catalog_path.relative_to(asset_root)
+    except ValueError as exc:
+        raise RuntimeError("DRAMA_AUDIO_CATALOG must be inside DRAMA_AUDIO_ASSET_ROOT.") from exc
+    if not catalog_path.is_file():
+        return []
+    try:
+        catalog = json.loads(catalog_path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as exc:
+        raise RuntimeError(f"Could not read sound-design catalog: {exc}") from exc
+    entries = catalog.get("assets") if isinstance(catalog, dict) else None
+    if not isinstance(entries, list):
+        raise RuntimeError("Sound-design catalog must contain an assets array.")
+    context_fields = ("action", "location", "time_of_day", "genre", "scene_type", "setting", "cultural_grounding")
+    context = " ".join(str(job.get(key) or "") for key in context_fields).casefold()
+    selected = []
+    used_kinds = set()
+    for entry in entries:
+        if not isinstance(entry, dict):
+            raise RuntimeError("Every sound-design catalog asset must be an object.")
+        kind = str(entry.get("kind") or "")
+        tags = entry.get("tags")
+        if kind not in ("ambience", "music", "sfx") or not isinstance(tags, list) or not tags:
+            raise RuntimeError("Each catalog asset needs a valid kind and non-empty tags array.")
+        normalized_tags = [str(tag).strip().casefold() for tag in tags if str(tag).strip()]
+        matched = [tag for tag in normalized_tags if re.search(r"(?<!\\w)" + re.escape(tag) + r"(?!\\w)", context)]
+        if not matched or kind in used_kinds:
+            continue
+        asset = str(entry.get("asset") or "").strip()
+        if not asset:
+            raise RuntimeError("Matched sound-design catalog asset has no asset path.")
+        selected.append({
+            "asset": asset,
+            "kind": kind,
+            "start_seconds": entry.get("start_seconds", 0),
+            "volume": entry.get("volume", 0.12 if kind != "sfx" else 0.65),
+            "loop": entry.get("loop", kind in ("ambience", "music")),
+            "_score": len(matched),
+        })
+        used_kinds.add(kind)
+    selected.sort(key=lambda item: (-item.pop("_score"), ("ambience", "music", "sfx").index(item["kind"])))
+    return selected[:3]
+
+
 def build_audio_layers_manifest(job: dict, work_dir: Path) -> Path | None:
-    """Resolve assigned sound-design assets from the worker's trusted asset directory."""
+    """Resolve explicit layers or scene-aware catalog matches from trusted local assets."""
     layers = job.get("audio_layers")
+    asset_root_value = os.environ.get("DRAMA_AUDIO_ASSET_ROOT", "").strip()
     if layers is None:
-        return None
+        if not asset_root_value or job.get("audio_design_auto") is False:
+            return None
+        asset_root = Path(asset_root_value).expanduser().resolve()
+        layers = _auto_select_audio_layers(job, asset_root)
     if not isinstance(layers, list):
         raise RuntimeError("Queued audio_layers must be an array.")
     if not layers:
         return None
-    asset_root_value = os.environ.get("DRAMA_AUDIO_ASSET_ROOT", "").strip()
     if not asset_root_value:
         raise RuntimeError("Audio layers were queued but DRAMA_AUDIO_ASSET_ROOT is not configured.")
     asset_root = Path(asset_root_value).expanduser().resolve()
