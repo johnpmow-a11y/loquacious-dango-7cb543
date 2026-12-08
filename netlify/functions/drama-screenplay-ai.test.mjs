@@ -36,7 +36,7 @@ function screenplay(episodeNumber = 106) {
   };
 }
 
-async function runWithScreenplay(resultEpisodeNumber, mutate = value => value, requestedCountry = 'Nigeria') {
+async function runWithScreenplay(resultEpisodeNumber, mutate = value => value, requestedCountry = 'Nigeria', baseScreenplay = null) {
   const originalFetch = globalThis.fetch;
   const originalKey = process.env.OPENAI_API_KEY;
   process.env.SUPABASE_URL = 'https://example.supabase.co';
@@ -65,7 +65,8 @@ async function runWithScreenplay(resultEpisodeNumber, mutate = value => value, r
       httpMethod: 'POST',
       body: JSON.stringify({
         token: ADMIN_TOKEN,
-        story_idea: 'Continue Stanley\'s story from the previous episode without restarting it.',
+        story_idea: baseScreenplay ? 'In Scene 12, change the shirt to blue. Keep everything else exactly the same.' : 'Continue Stanley\'s story from the previous episode without restarting it.',
+        ...(baseScreenplay ? { base_screenplay: baseScreenplay } : {}),
         production_profile: { country: requestedCountry, language: 'English', accent: 'Nigerian English', subtitle_language: 'English' },
         continuity_context: {
           episode_number: 106,
@@ -111,6 +112,36 @@ test('screenplay prompt receives ordered prior-episode continuity and validates 
   assert.match(result.screenplay.character_bible.characters.Stanley.identity_anchor, /short black coily hair/);
   assert.match(requestBody.input, /The Final Page/);
   assert.match(requestBody.input, /Stanley holds the old letter/);
+});
+
+test('revision mode supplies the source screenplay and exact minimal-change rules', async () => {
+  const base = screenplay(106);
+  const { response, requestBody } = await runWithScreenplay(106, value => value, 'Nigeria', base);
+  assert.equal(response.statusCode, 200);
+  assert.match(requestBody.instructions, /SCREENPLAY REVISION MODE/);
+  assert.match(requestBody.instructions, /Apply the user's requested edit exactly and minimally/);
+  assert.match(requestBody.input, /In Scene 12, change the shirt to blue/);
+  assert.match(requestBody.input, /COMPLETE SOURCE SCREENPLAY TO REVISE/);
+});
+
+test('revision mode rejects changes to the locked character bible', async () => {
+  const base = screenplay(106);
+  const { response } = await runWithScreenplay(106, value => {
+    value.character_bible.characters.Stanley.wardrobe_items = 'red jacket';
+    return value;
+  }, 'Nigeria', base);
+  assert.equal(response.statusCode, 502);
+  assert.match(JSON.parse(response.body).error, /attempted to change the episode number, production bible or character identity lock/);
+});
+
+test('revision mode rejects changes to the locked production bible', async () => {
+  const base = screenplay(106);
+  const { response } = await runWithScreenplay(106, value => {
+    value.production_bible.setting_region_or_city = 'A different region';
+    return value;
+  }, 'Nigeria', base);
+  assert.equal(response.statusCode, 502);
+  assert.match(JSON.parse(response.body).error, /attempted to change the episode number, production bible or character identity lock/);
 });
 
 test('rejects a screenplay generated for the wrong episode number', async () => {
