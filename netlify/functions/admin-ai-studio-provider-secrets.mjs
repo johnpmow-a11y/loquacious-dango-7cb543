@@ -59,7 +59,7 @@ export async function handler(event){
    let legacyGenflo=null;try{const legacy=await db('aam_provider_api_keys?select=api_key,updated_at&provider=eq.genflo&limit=1');legacyGenflo=legacy[0]||null;}catch{}
    const envGenflo=String(process.env.GENFLO_API_KEY||'').trim();
    const envOpenAI=String(process.env.OPENAI_API_KEY||'').trim();
-   return json(200,{ok:true,providers:['genflo','fal','openai'].map(provider=>{
+   return json(200,{ok:true,encryption_key_ready:/^[a-f0-9]{64}$/i.test(String(process.env.AAM_STUDIO_SECRETS_ENCRYPTION_KEY||'')),providers:['genflo','fal','openai'].map(provider=>{
     const row=rows.find(x=>x.provider===provider),legacy=provider==='genflo'?legacyGenflo:null,envKey=provider==='genflo'?envGenflo:provider==='openai'?envOpenAI:'';
     return {provider,configured:!!(row||legacy?.api_key||envKey),key_last_four:row?.key_last_four||(legacy?.api_key?String(legacy.api_key).slice(-4):envKey?envKey.slice(-4):null),updated_at:row?.updated_at||legacy?.updated_at||null,source:row?'encrypted_settings':legacy?.api_key?'legacy_private_settings':envKey?'server_environment':null};
    })});
