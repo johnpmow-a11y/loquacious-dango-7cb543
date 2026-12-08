@@ -67,7 +67,7 @@ class EpisodeManifestTests(unittest.TestCase):
         with patch.object(MODULE, "probe", return_value=(600.0 / 111, {}, {})), patch.object(MODULE, "full_decode"):
             paths, duration = MODULE.validate_scene_manifest(scenes, self.base)
         self.assertEqual(len(paths), 111)
-        self.assertEqual(duration, 600.0)
+        self.assertAlmostEqual(duration, 600.0, places=6)
 
     def test_rejects_short_episode(self):
         scenes = [{"scene": number, "file": "one.mp4"} for number in range(1, 112)]
