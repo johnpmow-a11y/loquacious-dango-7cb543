@@ -252,6 +252,10 @@ class CharacterReferenceWorkerTests(unittest.TestCase):
         project_id = "22222222-2222-4222-8222-222222222222"
         png_bytes = bytes([137, 80, 78, 71, 13, 10, 26, 10, 1, 2, 3])
 
+        class ProjectResponse:
+            def json(self):
+                return [{"movie_project_id": project_id}]
+
         class DownloadResponse:
             content = png_bytes
             def raise_for_status(self):
@@ -272,7 +276,7 @@ class CharacterReferenceWorkerTests(unittest.TestCase):
                 "mime_type": "image/png",
             }],
         }
-        with patch.object(worker, "api", return_value=[{"movie_project_id": project_id}]) as db_api, \
+        with patch.object(worker, "api", return_value=ProjectResponse()) as db_api, \
              patch.object(worker.SESSION, "get", return_value=DownloadResponse()) as storage_get, \
              patch.object(worker.requests, "post", return_value=UploadResponse()) as comfy_upload:
             result = worker.attach_character_reference_image(
