@@ -28,7 +28,7 @@
 <div class="notice">Continue to the existing All Ads Manager payment flow. Your photo is compressed and passed securely to the app; the current Photo Editor price is shown before payment. AI generation is started by the administrator only after payment is confirmed.</div>
 <div class="actions"><button class="secondary" id="clearPhoto">Remove photo</button><button class="primary" id="submitPhoto">Continue to Payment</button></div><div class="status" id="photoStatus" aria-live="polite"></div>
 </section>
-<section class="card"><h2>Your saved briefs</h2><p class="muted">Saved on this device so you can return to your ideas while the generation connection is completed.</p><div id="savedList" class="muted">No saved briefs yet.</div></section>
+<section class="card"><h2>Your saved briefs</h2><p class="muted">Saved on this device for your reference.</p><div id="savedList" class="muted">No saved briefs yet.</div></section>
 <div class="foot">All Ads Manager · AI Studio</div>
 </main>
 <script>
@@ -46,7 +46,7 @@ function escapeHtml(s){return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':
 $('saveMovie').onclick=()=>{const p=$('moviePrompt').value.trim();if(!p)return $('movieStatus').textContent='Describe your movie first.';persist('movie',p,{duration:$('movieDuration').value,format:$('movieFormat').value,style:$('movieStyle').value.trim()});$('movieStatus').textContent='Movie brief saved on this device.';};
 $('photoFile').onchange=e=>{const f=e.target.files?.[0];if(!f)return;if(f.size>15*1024*1024){e.target.value='';return $('photoStatus').textContent='Choose an image smaller than 15 MB.';}if(!/^image\/(jpeg|png|webp)$/.test(f.type)){e.target.value='';return $('photoStatus').textContent='Choose a JPG, PNG or WebP image.';}const r=new FileReader();r.onload=()=>{photoData=String(r.result);$('photoPreview').src=photoData;$('photoPreview').style.display='block';$('photoStatus').textContent='Photo ready in this browser.';};r.readAsDataURL(f);};
 $('clearPhoto').onclick=()=>{photoData='';$('photoFile').value='';$('photoPreview').removeAttribute('src');$('photoPreview').style.display='none';$('photoStatus').textContent='Photo removed.';};
-$('savePhoto').onclick=()=>{const p=$('photoPrompt').value.trim();if(!photoData)return $('photoStatus').textContent='Choose a photo first.';if(!p)return $('photoStatus').textContent='Describe the edit first.';persist('photo',p,{preserve:$('preserve').value,photoSelected:true});$('photoStatus').textContent='Editing brief saved. The image itself has not been uploaded.';};
+
 
 async function compressPhotoDataUrl(dataUrl){
  const image=new Image();
