@@ -13,6 +13,19 @@ SPEC.loader.exec_module(MODULE)
 
 
 class SubtitlePreservationTests(unittest.TestCase):
+    def test_rejects_mixed_subtitle_stream_counts_before_concat(self):
+        with patch.object(MODULE, "subtitle_stream_count", side_effect=[0, 1, 0]):
+            with self.assertRaisesRegex(RuntimeError, "subtitle stream counts do not match"):
+                MODULE.validate_subtitle_topology([Path("one.mp4"), Path("two.mp4"), Path("three.mp4")])
+
+    def test_accepts_consistent_subtitle_stream_counts(self):
+        with patch.object(MODULE, "subtitle_stream_count", side_effect=[1, 1, 1]):
+            self.assertEqual(MODULE.validate_subtitle_topology([Path("one.mp4"), Path("two.mp4"), Path("three.mp4")]), 1)
+
+    def test_accepts_all_scenes_without_subtitles(self):
+        with patch.object(MODULE, "subtitle_stream_count", side_effect=[0, 0]):
+            self.assertEqual(MODULE.validate_subtitle_topology([Path("one.mp4"), Path("two.mp4")]), 0)
+
     def test_detects_subtitle_streams(self):
         completed = type("Completed", (), {"returncode": 0, "stdout": '{"streams":[{"index":2},{"index":3}]}', "stderr": ""})()
         with patch.object(MODULE.subprocess, "run", return_value=completed):
