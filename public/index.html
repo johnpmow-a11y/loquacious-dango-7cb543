@@ -1119,12 +1119,29 @@ async function adminDramaQueueScene(){
   const workflowResponse=await fetch('/wan21-t2v-1.3b-api.json',{cache:'no-store'});
   if(!workflowResponse.ok)throw new Error('The bundled video workflow could not be loaded.');
   const workflow=await workflowResponse.json();
+  const projectId=localStorage.getItem('aamMovieStudioProjectId')||'';
+  let projectData={};try{projectData=JSON.parse(localStorage.getItem('aamMovieStudioProjectData:'+projectId)||'{}');}catch{}
+  const savedReferences=projectData.character_references&&typeof projectData.character_references==='object'?projectData.character_references:{};
+  const leadReference=dialogue.map(line=>String(line.speaker||'').trim()).map(name=>({character_name:name,reference:savedReferences[name]})).find(item=>item.reference?.storage_path);
+  let sceneWorkflow=workflow;
+  if(leadReference){
+   const referenceResponse=await fetch('/wan22-ti2v-5b-i2v-api.json',{cache:'no-store'});
+   if(!referenceResponse.ok)throw new Error('The Wan 2.2 image-to-video workflow could not be loaded.');
+   sceneWorkflow={
+    ...await referenceResponse.json(),
+    __drama_character_references:[{
+     character_name:leadReference.character_name,
+     storage_path:leadReference.reference.storage_path,
+     mime_type:leadReference.reference.mime_type
+    }]
+   };
+  }
   if(status)status.textContent='Submitting the scene to the private queue…';
   const token=sessionStorage.getItem('btAdminToken');
-  const response=await fetch('/.netlify/functions/drama-generation-jobs',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'enqueue',token,episode_id:episodeId,scene_number:sceneNumber,prompt,negative_prompt:negative,expected_duration_seconds:duration,dialogue,workflow})});
+  const response=await fetch('/.netlify/functions/drama-generation-jobs',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'enqueue',token,episode_id:episodeId,scene_number:sceneNumber,prompt,negative_prompt:negative,expected_duration_seconds:duration,dialogue,workflow:sceneWorkflow})});
   const data=await response.json().catch(()=>({}));
   if(!response.ok)throw new Error(data.error||'Could not queue this scene.');
-  if(status)status.textContent='Scene queued. Converter service ping '+(data.converter_wake_confirmed?'confirmed':'not confirmed')+'. This does not confirm a GPU worker; check Engine Status for the live worker and ComfyUI heartbeat.';
+  if(status)status.textContent='Scene queued'+(leadReference?' with a lead-character reference image for '+leadReference.character_name:'')+'. Converter service ping '+(data.converter_wake_confirmed?'confirmed':'not confirmed')+'. This does not confirm a GPU worker; check Engine Status for the live worker and ComfyUI heartbeat.';
   toast('Scene added to the private generation queue.');
   await adminDramaListSceneJobs();
   await adminDramaEngineStatus();
