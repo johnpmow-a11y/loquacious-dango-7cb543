@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 
 const source=readFileSync(new URL('./media-edit-orders.mjs',import.meta.url),'utf8');
+const appSource=readFileSync(new URL('../../public/index.html',import.meta.url),'utf8');
 
 test('paid photo and video orders use the encrypted Studio Genflo key first',()=>{
  assert.match(source,/aam_ai_studio_provider_secrets\?select=ciphertext,iv,auth_tag&provider=eq\.genflo/);
@@ -42,6 +43,12 @@ test('Photo Editor availability check is customer-safe and runs before payment',
  assert.match(source,/verifyGenfloKeyForGeneration/);
  assert.match(source,/response\.status===404\|\|response\.ok/);
  assert.match(source,/available:verified/);
+});
+
+
+test('customer-facing photo and video forms check provider readiness before upload and payment',()=>{
+ assert.match(appSource,/check_media_edit_availability/);
+ assert.match(appSource,/AI editing is temporarily unavailable/);
 });
 
 test('customer order responses hide unapproved provider task IDs and output URLs',()=>{
