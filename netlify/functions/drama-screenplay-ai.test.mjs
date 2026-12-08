@@ -89,6 +89,11 @@ test('screenplay prompt receives ordered prior-episode continuity and validates 
   assert.equal(result.screenplay.episode_number, 106);
   assert.match(requestBody.instructions, /SERIES CONTINUITY IS MANDATORY/);
   assert.match(requestBody.instructions, /PRODUCTION BIBLE IS REQUIRED/);
+  assert.match(requestBody.instructions, /AUTOMATIC CULTURAL WORLD-BUILDING/);
+  assert.match(requestBody.instructions, /COUNTRY-SPECIFIC ENVIRONMENT/);
+  assert.match(requestBody.instructions, /SIGNAGE AND WRITTEN DETAILS/);
+  assert.match(requestBody.instructions, /GENRE AND PLACE INTELLIGENCE/);
+  assert.match(requestBody.instructions, /SCENE-TO-SCENE WORLD CONTINUITY/);
   assert.match(requestBody.instructions, /CHARACTER DESIGN LOCK/);
   assert.match(requestBody.instructions, /INTELLIGENT BRIEF INTERPRETATION/);
   assert.equal(result.screenplay.production_bible.setting_country, 'Nigeria');
