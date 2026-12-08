@@ -199,7 +199,7 @@ test('admin queues a scene with ordered dialogue and an approved target duration
     assert.equal(inserted.expected_duration_seconds, 5.06);
     assert.deepEqual(inserted.dialogue, [{ speaker: 'Stanley', text: 'We need to find the original register.', voice: 'am_michael', speed: 1 }]);
     assert.equal(result.job.scene_number, 1);
-    assert.equal(result.worker_wake_confirmed, false);
+    assert.equal(result.converter_wake_confirmed, false);
   } finally {
     globalThis.fetch = originalFetch;
     if (originalConverterUrl === undefined) delete process.env.DRAMA_VIDEO_CONVERTER_URL;
@@ -300,7 +300,7 @@ test('retry queues a failed scene only after the conditional database update suc
     assert.equal(response.statusCode, 200);
     assert.equal(patched.status, 'queued');
     assert.equal(result.job.status, 'queued');
-    assert.equal(result.worker_wake_requested, false);
+    assert.equal(result.converter_wake_requested, false);
   } finally {
     globalThis.fetch = originalFetch;
     if (originalConverterUrl === undefined) delete process.env.DRAMA_VIDEO_CONVERTER_URL;
