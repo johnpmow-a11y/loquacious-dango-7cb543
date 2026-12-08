@@ -91,6 +91,8 @@ def validate_jobs(jobs: list[dict]) -> list[dict]:
         duration = job.get("output_duration_seconds")
         if isinstance(duration, bool) or not isinstance(duration, (int, float)) or duration <= 0:
             raise RuntimeError(f"Scene {expected:03d} has no valid measured duration.")
+    if len(ordered) != 111:
+        raise RuntimeError(f"Every episode must contain exactly 111 ready scenes; found {len(ordered)}.")
     return ordered
 
 
