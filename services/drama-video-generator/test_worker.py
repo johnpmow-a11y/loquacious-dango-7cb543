@@ -594,7 +594,11 @@ class SceneAudioPreflightTests(unittest.TestCase):
     def _mock_tts(self, seconds):
         import json
         import wave
+        durations = seconds if isinstance(seconds, list) else [seconds]
+        calls = {"count": 0}
         def run(command, **kwargs):
+            duration = durations[min(calls["count"], len(durations) - 1)]
+            calls["count"] += 1
             output_dir = Path(command[command.index("--output-dir") + 1])
             scene_id = "scene-1"
             wav_path = output_dir / f"{scene_id}.wav"
@@ -602,23 +606,21 @@ class SceneAudioPreflightTests(unittest.TestCase):
                 audio.setnchannels(1)
                 audio.setsampwidth(2)
                 audio.setframerate(16000)
-                audio.writeframes(b"\\x00\\x00" * int(16000 * seconds))
+                audio.writeframes(b"\\x00\\x00" * int(16000 * duration))
             (output_dir / f"{scene_id}.srt").write_text(
                 "1\\n00:00:00,000 --> 00:00:00,500\\nHello\\n",
                 encoding="utf-8",
             )
             (output_dir / f"{scene_id}.dialogue-timing.json").write_text(
-                json.dumps({"scene_id": scene_id, "duration_seconds": seconds}),
+                json.dumps({"scene_id": scene_id, "duration_seconds": duration}),
                 encoding="utf-8",
             )
             return None
         return run
 
     def test_synthesizes_and_validates_dialogue_before_render(self):
-        import json
-        import wave
-        with TemporaryDirectory() as tmp, patch.object(worker, "OUT", Path(tmp)), \
-             patch.dict(os.environ, {"DRAMA_TTS_PYTHON": "python"}), \
+        with TemporaryDirectory() as tmp, patch.object(worker, "OUT", Path(tmp)), \\
+             patch.dict(os.environ, {"DRAMA_TTS_PYTHON": "python"}), \\
              patch("subprocess.run", side_effect=self._mock_tts(1.25)) as run_tts:
             result = worker.preflight_scene_audio({
                 "scene_id": "scene-1",
@@ -636,10 +638,27 @@ class SceneAudioPreflightTests(unittest.TestCase):
             self.assertIn("--input", command)
             self.assertIn("--output-dir", command)
 
+    def test_corrects_dialogue_speed_once_and_persists_the_safe_speed(self):
+        job = {
+            "scene_id": "scene-1",
+            "scene_number": 1,
+            "expected_duration_seconds": 5.4,
+            "dialogue": [{"speaker": "Stanley", "text": "We should go now.", "voice": "am_michael", "speed": 1.0}],
+            "audio_layers": []
+        }
+        with TemporaryDirectory() as tmp, patch.object(worker, "OUT", Path(tmp)), \\
+             patch.dict(os.environ, {"DRAMA_TTS_PYTHON": "python"}), \\
+             patch("subprocess.run", side_effect=self._mock_tts([7.0, 5.2])) as run_tts, \\
+             patch.object(worker, "update_job") as persist:
+            worker.preflight_scene_audio(job, "job-speed")
+            self.assertEqual(run_tts.call_count, 2)
+            self.assertGreater(job["dialogue"][0]["speed"], 1.0)
+            self.assertLessEqual(job["dialogue"][0]["speed"], 1.5)
+            persist.assert_called_once_with("job-speed", {"dialogue": job["dialogue"]})
+
     def test_rejects_overlong_dialogue_before_gpu_render(self):
-        import wave
-        with TemporaryDirectory() as tmp, patch.object(worker, "OUT", Path(tmp)), \
-             patch.dict(os.environ, {"DRAMA_TTS_PYTHON": "python"}), \
+        with TemporaryDirectory() as tmp, patch.object(worker, "OUT", Path(tmp)), \\
+             patch.dict(os.environ, {"DRAMA_TTS_PYTHON": "python"}), \\
              patch("subprocess.run", side_effect=self._mock_tts(2.0)):
             with self.assertRaisesRegex(RuntimeError, "no GPU render was started"):
                 worker.preflight_scene_audio({
@@ -651,8 +670,8 @@ class SceneAudioPreflightTests(unittest.TestCase):
                 }, "job-2")
 
     def test_missing_sound_asset_fails_before_tts_or_gpu_render(self):
-        with TemporaryDirectory() as tmp, patch.object(worker, "OUT", Path(tmp)), \
-             patch.dict(os.environ, {"DRAMA_AUDIO_ASSET_ROOT": str(Path(tmp) / "empty-assets")}), \
+        with TemporaryDirectory() as tmp, patch.object(worker, "OUT", Path(tmp)), \\
+             patch.dict(os.environ, {"DRAMA_AUDIO_ASSET_ROOT": str(Path(tmp) / "empty-assets")}), \\
              patch("subprocess.run") as run_tts:
             with self.assertRaisesRegex(RuntimeError, "asset is missing"):
                 worker.preflight_scene_audio({
