@@ -1,4 +1,5 @@
 import { createHmac, randomUUID } from 'node:crypto';
+import { buildOpeningFrameReviewPatch, validateOpeningFrameManifest, validateOpeningFramePath } from './drama-opening-frame-approval.mjs';
 import { isR2Path, signR2Get, signR2Put, encodeR2Path, r2Configured, listR2Objects, decodeR2Path, deleteR2Object } from './_lib/r2-storage.mjs';
 
 const BUCKET = 'aam-social-media';
@@ -210,6 +211,97 @@ export async function handler(event) {
       });
       if (!rows?.length) return json(404, { error: 'Movie project was not found.' });
       return json(200, { ok: true, project: rows[0] });
+    }
+
+    if (action === 'opening_frame_register') {
+      const movieProjectId = String(body.movie_project_id || '');
+      const episodeId = body.episode_id ? String(body.episode_id) : null;
+      const sceneNumber = Number(body.scene_number);
+      const framePath = String(body.opening_frame_path || '');
+      const scenePrompt = String(body.scene_prompt || '').trim();
+      const negativePrompt = String(body.negative_prompt || '');
+      const seed = body.generation_seed === undefined || body.generation_seed === null
+        ? null : Number(body.generation_seed);
+      if (!UUID.test(movieProjectId) || (episodeId && !UUID.test(episodeId)) ||
+          !Number.isInteger(sceneNumber) || sceneNumber < 1 || sceneNumber > 111 ||
+          !validateOpeningFramePath(movieProjectId, framePath) ||
+          !scenePrompt || scenePrompt.length > 8000 || negativePrompt.length > 2000 ||
+          (seed !== null && (!Number.isSafeInteger(seed) || seed < 0))) {
+        return json(400, { error: 'Provide a valid project, optional episode, scene number, project-scoped PNG frame path, prompt and seed.' });
+      }
+      const projects = await db(`aam_movie_studio_projects?select=id,project_data&id=eq.${movieProjectId}&limit=1`);
+      if (!projects?.length) return json(404, { error: 'Movie project was not found.' });
+      if (episodeId) {
+        const episodes = await db(`aam_drama_episodes?select=id,movie_project_id&id=eq.${episodeId}&limit=1`);
+        if (!episodes?.length || episodes[0].movie_project_id !== movieProjectId) {
+          return json(409, { error: 'The selected episode does not belong to this movie project.' });
+        }
+      }
+      const projectData = projects[0].project_data && typeof projects[0].project_data === 'object'
+        ? projects[0].project_data : {};
+      const manifest = validateOpeningFrameManifest(movieProjectId, body.reference_manifest, projectData);
+      const playbackUrl = await signedMedia(framePath);
+      if (!playbackUrl) return json(409, { error: 'The private opening-frame image could not be verified in storage.' });
+      const inserted = await db('aam_drama_opening_frames', {
+        method: 'POST',
+        headers: { Prefer: 'return=representation' },
+        body: JSON.stringify([{
+          movie_project_id: movieProjectId,
+          ...(episodeId ? { episode_id: episodeId } : {}),
+          scene_number: sceneNumber,
+          opening_frame_path: framePath,
+          reference_manifest: manifest,
+          scene_prompt: scenePrompt,
+          negative_prompt: negativePrompt,
+          workflow_version: String(body.workflow_version || 'qwen-image-edit-2509-api-v1').slice(0, 100),
+          generation_seed: seed,
+          status: 'pending'
+        }])
+      });
+      return json(200, { ok: true, frame: { ...inserted[0], playback_url: playbackUrl } });
+    }
+
+    if (action === 'opening_frame_list') {
+      const movieProjectId = String(body.movie_project_id || '');
+      const status = String(body.status || 'pending');
+      if (!UUID.test(movieProjectId) || !['pending', 'approved', 'rejected'].includes(status)) {
+        return json(400, { error: 'Choose a valid movie project and opening-frame status.' });
+      }
+      const frames = await db(`aam_drama_opening_frames?select=*&movie_project_id=eq.${movieProjectId}&status=eq.${status}&order=created_at.desc&limit=100`);
+      const withPlayback = await Promise.all(frames.map(async frame => ({
+        ...frame,
+        playback_url: await signedMedia(frame.opening_frame_path).catch(() => null)
+      })));
+      return json(200, { ok: true, frames: withPlayback });
+    }
+
+    if (action === 'opening_frame_review') {
+      const frameId = String(body.frame_id || '');
+      const decision = String(body.decision || '');
+      if (!UUID.test(frameId) || !['approve', 'reject'].includes(decision)) {
+        return json(400, { error: 'Choose a valid opening frame and approve or reject decision.' });
+      }
+      const frames = await db(`aam_drama_opening_frames?select=*&id=eq.${frameId}&limit=1`);
+      const frame = frames[0];
+      if (!frame) return json(404, { error: 'Opening frame was not found.' });
+      if (frame.status !== 'pending') return json(409, { error: 'Only a pending opening frame can be reviewed.' });
+      if (!validateOpeningFramePath(frame.movie_project_id, frame.opening_frame_path)) {
+        return json(409, { error: 'The opening frame is not stored under its selected movie project.' });
+      }
+      const projects = await db(`aam_movie_studio_projects?select=id,project_data&id=eq.${frame.movie_project_id}&limit=1`);
+      if (!projects?.length) return json(409, { error: 'The opening frame’s movie project no longer exists.' });
+      const projectData = projects[0].project_data && typeof projects[0].project_data === 'object'
+        ? projects[0].project_data : {};
+      validateOpeningFrameManifest(frame.movie_project_id, frame.reference_manifest, projectData);
+      const now = new Date().toISOString();
+      const patch = buildOpeningFrameReviewPatch(frame, decision, body.rejection_reason, now);
+      const updated = await db(`aam_drama_opening_frames?id=eq.${frameId}&status=eq.pending`, {
+        method: 'PATCH',
+        headers: { Prefer: 'return=representation' },
+        body: JSON.stringify(patch)
+      });
+      if (!updated?.length) return json(409, { error: 'The opening frame was already reviewed. Refresh the review list.' });
+      return json(200, { ok: true, frame: updated[0] });
     }
 
     if (action === 'character_reference_upload') {
