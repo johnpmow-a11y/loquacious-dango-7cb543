@@ -88,6 +88,20 @@ jobs:
           if missing_auth:
               raise SystemExit(f"Kaggle Supabase preflight is missing required authentication handling: {missing_auth}")
           print("Kaggle Supabase preflight supports both sb_secret_ API keys and legacy service-role JWTs.")
+          required_i2v = [
+              "download-wan22-ti2v-models.py",
+              "wan22-ti2v-5b-i2v-api.json",
+              "wan22-i2v-smoke-test.mp4",
+              "WAN 2.2 IMAGE-TO-VIDEO VERIFIED:",
+          ]
+          missing_i2v = [item for item in required_i2v if item not in kaggle_source]
+          if missing_i2v:
+              raise SystemExit(f"Kaggle runner is missing Wan 2.2 image-to-video setup or smoke-test gates: {missing_i2v}")
+          worker_start = kaggle_source.find("Starting the remote queue worker")
+          i2v_test = kaggle_source.find("WAN 2.2 IMAGE-TO-VIDEO VERIFIED:")
+          if worker_start < 0 or i2v_test < 0 or i2v_test > worker_start:
+              raise SystemExit("Kaggle runner must complete the Wan 2.2 image-to-video smoke test before starting the queue worker.")
+          print("Kaggle runner installs Wan 2.2 TI2V and gates worker startup on a fully decoded image-to-video test.")
           PY
       - name: Check Colab notebook runtime paths and final MP4 handoff
         run: |
