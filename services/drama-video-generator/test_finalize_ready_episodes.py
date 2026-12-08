@@ -76,6 +76,8 @@ class AutomaticFinalizationTests(unittest.TestCase):
              patch.object(finalizer, "finalize_one", return_value=True) as finalize:
             self.assertEqual(finalizer.run(1, EPISODE_ID), 1)
         self.assertIn(f"id=eq.{EPISODE_ID}", fetch_db.call_args_list[0].args[2])
+        recovery_filter = patch_db.call_args_list[0].args[2]
+        self.assertIn("status=eq.draft&production_status=eq.assembling", recovery_filter)
         finalize.assert_called_once()
 
     def test_failed_episode_does_not_trigger_many_assemblies_in_one_pass(self):
@@ -99,6 +101,7 @@ class AutomaticFinalizationTests(unittest.TestCase):
         self.assertEqual(patch_db.call_count, 2)
         reset = patch_db.call_args.args[3]
         self.assertEqual(reset["production_status"], "rendering")
+        self.assertIn("&status=eq.draft&production_status=eq.assembling", patch_db.call_args.args[2])
         self.assertIn("test assembly failure", reset["last_error"])
 
 
