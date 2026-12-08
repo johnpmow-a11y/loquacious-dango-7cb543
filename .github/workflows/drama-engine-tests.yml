@@ -53,6 +53,7 @@ jobs:
             services/drama-video-generator/scene_cast_resolver.py
             services/drama-video-generator/build_qwen_multiref_workflow.py
             services/drama-video-generator/validate_qwen_api_graph.py
+            services/drama-video-generator/validate-qwen-api-graph-live.py
       - name: Verify exact ten-minute episode timing
         run: python services/drama-video-generator/test-production-timing.py
       - name: Validate Kaggle and Colab GPU notebooks JSON and Python cells
