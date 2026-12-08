@@ -72,3 +72,41 @@ test('provider settings GET exposes configured status and last four characters o
     if (old.key === undefined) delete process.env.SUPABASE_SERVICE_ROLE_KEY; else process.env.SUPABASE_SERVICE_ROLE_KEY = old.key;
   }
 });
+test('OpenAI screenplay key is verified, encrypted and never returned to the browser', async () => {
+  const originalFetch = globalThis.fetch;
+  const old = { url: process.env.SUPABASE_URL, key: process.env.SUPABASE_SERVICE_ROLE_KEY, encryption: process.env.AAM_STUDIO_SECRETS_ENCRYPTION_KEY };
+  process.env.SUPABASE_URL = 'https://example.supabase.co';
+  process.env.SUPABASE_SERVICE_ROLE_KEY = 'test-service-role-key';
+  process.env.AAM_STUDIO_SECRETS_ENCRYPTION_KEY = encryptionKey;
+  const secret = 'sk-test-openai-secret-9876';
+  let stored = null;
+  globalThis.fetch = async (url, options = {}) => {
+    const target = String(url);
+    if (target.includes('/rest/v1/admin_sessions')) return new Response(JSON.stringify([{ token }]), { status: 200 });
+    if (target === 'https://api.openai.com/v1/models') {
+      assert.equal(options.headers.Authorization, 'Bearer ' + secret);
+      return new Response(JSON.stringify({ data: [] }), { status: 200 });
+    }
+    if (target.includes('/rest/v1/aam_ai_studio_provider_secrets') && options.method === 'POST') {
+      stored = JSON.parse(options.body);
+      return new Response(null, { status: 204 });
+    }
+    throw new Error('Unexpected fetch: ' + target);
+  };
+  try {
+    const response = await handler({ httpMethod: 'POST', body: JSON.stringify({ token, provider: 'openai', action: 'save', api_key: secret }) });
+    const result = JSON.parse(response.body);
+    assert.equal(response.statusCode, 200);
+    assert.equal(result.provider, 'openai');
+    assert.equal(result.key_last_four, '9876');
+    assert.equal(result.secret_returned, false);
+    assert.equal(stored.provider, 'openai');
+    assert.notEqual(stored.ciphertext, secret);
+    assert.equal(response.body.includes(secret), false);
+  } finally {
+    globalThis.fetch = originalFetch;
+    if (old.url === undefined) delete process.env.SUPABASE_URL; else process.env.SUPABASE_URL = old.url;
+    if (old.key === undefined) delete process.env.SUPABASE_SERVICE_ROLE_KEY; else process.env.SUPABASE_SERVICE_ROLE_KEY = old.key;
+    if (old.encryption === undefined) delete process.env.AAM_STUDIO_SECRETS_ENCRYPTION_KEY; else process.env.AAM_STUDIO_SECRETS_ENCRYPTION_KEY = old.encryption;
+  }
+});
