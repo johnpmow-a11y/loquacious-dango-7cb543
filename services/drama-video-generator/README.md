@@ -34,6 +34,30 @@ The bundled offline Kokoro voice presets include language families for English (
 4. It downloads the generated video and always requires an ordered `dialogue` array in the queue job. The local Kokoro finalizer creates the dialogue track and mixes it with any source-video audio at reduced volume, plus optional supplied ambience, music and timed effects when a valid local audio-layer manifest is provided. It then normalizes the finished scene to H.264/yuv420p MP4 with AAC audio, fully decodes it, and uploads the result to the private project bucket.
 5. The episode is not considered finished merely because individual scene jobs are ready. Editing, stitching, dialogue review, full playback, and publication remain separate steps.
 
+## Studio AI screenplay generation
+
+The Movie Studio includes a server-side natural-language screenplay endpoint at
+`/.netlify/functions/drama-screenplay-ai`. It authenticates the administrator
+session, sends the user's story idea and production settings to the OpenAI
+Responses API, requests JSON output, and rejects responses that do not contain
+a character bible, exactly 111 consecutive scenes, and approximately 600
+seconds of total scene duration. The admin UI then passes the generated
+screenplay through the existing voice, character, subtitle and queue
+validation before enqueueing scenes.
+
+Configure `OPENAI_API_KEY` as a private Netlify environment variable and,
+optionally, `DRAMA_SCREENPLAY_MODEL` to select the API model. The default
+model is `gpt-6.2-astra`. Never expose the API key in browser code or commit it
+to the repository. API usage is billed separately by the model provider.
+The endpoint does not silently fall back to a pretend local AI if the key is
+missing; it returns a clear configuration error.
+
+The one-prompt flow currently expects an episode draft to have been created
+and selected before screenplay generation. It generates and queues scene jobs;
+it does not make a completed movie appear instantly. Actual video creation
+still depends on an online GPU worker, a working ComfyUI model host, and
+successful assembly. Review the resulting episode before approval or release.
+
 ## Worker sound-design layer integration
 
 A queued scene may include an optional `audio_layers` array. Each item uses
