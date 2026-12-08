@@ -271,9 +271,9 @@ def apply_scene_prompts(workflow: dict, prompt: str, negative_prompt: str) -> di
 def apply_scene_duration(workflow: dict, expected_duration: Any) -> dict:
     """Set Wan latent frames from the approved clip duration instead of using a fixed 5.4s shot.
 
-    Wan's temporal latent length uses 4n+1 frames. The nearest valid frame
-    count is selected at the workflow's CreateVideo FPS; the final media
-    validator checks the resulting duration against the requested target.
+    Wan's temporal latent length uses 4n+1 frames. Select the nearest valid frame
+    count, then set CreateVideo FPS to make the encoded duration match the
+    requested target exactly rather than accumulating per-scene drift.
     """
     import copy
     if expected_duration is None:
@@ -317,7 +317,18 @@ def apply_scene_duration(workflow: dict, expected_duration: Any) -> dict:
     lower_k = max(1, int(math.floor((requested_frames - 1) / 4)))
     candidates = {4 * lower_k + 1, 4 * (lower_k + 1) + 1}
     selected_frames = min(candidates, key=lambda frames: abs(frames - requested_frames))
+
+    # Keep Wan's required 4n+1 latent frame count, then derive the output FPS
+    # from the chosen frame count and requested duration. Leaving the template
+    # FPS unchanged makes Wan 2.2's 129-frame clip 5.375s instead of 5.405s;
+    # repeated across an episode, that prevents the 600s assembly gate passing.
+    effective_fps = selected_frames / target
+    if not math.isfinite(effective_fps) or not 1 <= effective_fps <= 60:
+        raise RuntimeError("The selected Wan frame count cannot represent the requested duration at a supported FPS.")
     latent_nodes[0]["inputs"]["length"] = selected_frames
+    for node in result.values():
+        if isinstance(node, dict) and node.get("class_type") == "CreateVideo":
+            node.setdefault("inputs", {})["fps"] = effective_fps
     return result
 
 
