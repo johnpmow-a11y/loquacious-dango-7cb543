@@ -17,16 +17,16 @@
 <label class="field" for="moviePrompt">What movie should we create?</label><textarea class="control prompt" id="moviePrompt" maxlength="12000" placeholder="Example: Create an exciting action movie about a young woman protecting her village. Set it in modern-day Lagos, with realistic characters, natural dialogue, dramatic camera movements and a powerful ending…"></textarea>
 <div class="row"><div><label class="field" for="movieDuration">Video length</label><select class="control" id="movieDuration"><option value="15">15 seconds</option><option value="30">30 seconds</option><option value="60">1 minute</option><option value="180">3 minutes</option><option value="300">5 minutes</option></select></div><div><label class="field" for="movieFormat">Screen format</label><select class="control" id="movieFormat"><option value="16:9">Widescreen · 16:9</option><option value="9:16">Portrait · 9:16</option><option value="1:1">Square · 1:1</option></select></div></div>
 <label class="field" for="movieStyle">Visual style (optional)</label><input class="control" id="movieStyle" placeholder="e.g. realistic cinema, animation, documentary">
-<div class="notice">Customer-side movie submission is not connected yet. The existing Movie Studio production controls remain inside the All Ads Manager Admin Dashboard. This screen saves your brief only.</div>
-<div class="actions"><button class="secondary" id="saveMovie">Save project brief</button><button class="primary" disabled>Movie generation being connected</button></div><div class="status" id="movieStatus" aria-live="polite"></div>
+<div class="notice">Movie production is managed inside the All Ads Manager Admin Dashboard. This customer screen can save a story idea, but it does not start movie generation.</div>
+<div class="actions"><button class="secondary" id="saveMovie">Save story idea</button><button class="primary" disabled>Admin Dashboard only</button></div><div class="status" id="movieStatus" aria-live="polite"></div>
 </section>
 <section class="card hidden" id="photoPanel">
 <h2>Edit a photo</h2><p class="muted">Upload a photo and describe only the changes you want. Your instructions should specify anything that must stay exactly as it is.</p>
 <label class="drop" for="photoFile"><strong>＋ Choose a photo</strong><span class="muted">JPG, PNG or WebP · up to 15 MB</span><input id="photoFile" type="file" accept="image/jpeg,image/png,image/webp"></label><img class="preview" id="photoPreview" alt="Selected photo preview">
 <label class="field" for="photoPrompt">What should be changed?</label><textarea class="control prompt" id="photoPrompt" maxlength="12000" placeholder="Example: Change the background to a modern office. Keep my face, identity, skin tone, hairstyle and body proportions unchanged."></textarea>
 <label class="field" for="preserve">What must stay unchanged?</label><input class="control" id="preserve" value="My identity, face, skin tone and body proportions">
-<div class="notice">The photo-editing service is not connected yet. Your image stays in this browser while you prepare the editing instructions; it is not uploaded or charged.</div>
-<div class="actions"><button class="secondary" id="clearPhoto">Remove photo</button><button class="primary" id="savePhoto">Save editing brief</button></div><div class="status" id="photoStatus" aria-live="polite"></div>
+<div class="notice">Continue to the existing All Ads Manager payment flow. Your photo is compressed and passed securely to the app; the current Photo Editor price is shown before payment. AI generation is started by the administrator only after payment is confirmed.</div>
+<div class="actions"><button class="secondary" id="clearPhoto">Remove photo</button><button class="primary" id="submitPhoto">Continue to Payment</button></div><div class="status" id="photoStatus" aria-live="polite"></div>
 </section>
 <section class="card"><h2>Your saved briefs</h2><p class="muted">Saved on this device so you can return to your ideas while the generation connection is completed.</p><div id="savedList" class="muted">No saved briefs yet.</div></section>
 <div class="foot">All Ads Manager · AI Studio</div>
@@ -47,6 +47,32 @@ $('saveMovie').onclick=()=>{const p=$('moviePrompt').value.trim();if(!p)return $
 $('photoFile').onchange=e=>{const f=e.target.files?.[0];if(!f)return;if(f.size>15*1024*1024){e.target.value='';return $('photoStatus').textContent='Choose an image smaller than 15 MB.';}if(!/^image\/(jpeg|png|webp)$/.test(f.type)){e.target.value='';return $('photoStatus').textContent='Choose a JPG, PNG or WebP image.';}const r=new FileReader();r.onload=()=>{photoData=String(r.result);$('photoPreview').src=photoData;$('photoPreview').style.display='block';$('photoStatus').textContent='Photo ready in this browser.';};r.readAsDataURL(f);};
 $('clearPhoto').onclick=()=>{photoData='';$('photoFile').value='';$('photoPreview').removeAttribute('src');$('photoPreview').style.display='none';$('photoStatus').textContent='Photo removed.';};
 $('savePhoto').onclick=()=>{const p=$('photoPrompt').value.trim();if(!photoData)return $('photoStatus').textContent='Choose a photo first.';if(!p)return $('photoStatus').textContent='Describe the edit first.';persist('photo',p,{preserve:$('preserve').value,photoSelected:true});$('photoStatus').textContent='Editing brief saved. The image itself has not been uploaded.';};
+
+async function compressPhotoDataUrl(dataUrl){
+ const image=new Image();
+ await new Promise((resolve,reject)=>{image.onload=resolve;image.onerror=()=>reject(new Error('Could not read the selected photo.'));image.src=dataUrl;});
+ const maxSide=1600,scale=Math.min(1,maxSide/Math.max(image.naturalWidth,image.naturalHeight));
+ const canvas=document.createElement('canvas');canvas.width=Math.max(1,Math.round(image.naturalWidth*scale));canvas.height=Math.max(1,Math.round(image.naturalHeight*scale));
+ const ctx=canvas.getContext('2d');if(!ctx)throw new Error('Photo compression is unavailable in this browser.');
+ ctx.drawImage(image,0,0,canvas.width,canvas.height);
+ let quality=.82,blob=await new Promise(resolve=>canvas.toBlob(resolve,'image/jpeg',quality));
+ while(blob&&blob.size>2800000&&quality>.58){quality-=.07;blob=await new Promise(resolve=>canvas.toBlob(resolve,'image/jpeg',quality));}
+ if(!blob||blob.size>3200000)throw new Error('This photo is too large to prepare safely. Choose a smaller image.');
+ return await new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(String(reader.result));reader.onerror=()=>reject(new Error('Could not prepare the photo for upload.'));reader.readAsDataURL(blob);});
+}
+$('submitPhoto').onclick=async()=>{
+ const prompt=$('photoPrompt').value.trim(),preserve=$('preserve').value.trim();
+ if(!photoData)return $('photoStatus').textContent='Choose a photo first.';
+ if(!prompt)return $('photoStatus').textContent='Describe the photo edit first.';
+ const button=$('submitPhoto');button.disabled=true;button.textContent='Preparing secure photo…';
+ try{
+  const compressed=await compressPhotoDataUrl(photoData);
+  persist('photo',prompt,{preserve,photoSelected:true});
+  sessionStorage.setItem('aamPendingAIPhotoEdit',JSON.stringify({photo_data:compressed,prompt,preserve,created_at:new Date().toISOString()}));
+  $('photoStatus').textContent='Photo prepared. Opening the All Ads Manager payment flow…';
+  location.href='/';
+ }catch(error){$('photoStatus').textContent=error.message||'Could not prepare this photo.';button.disabled=false;button.textContent='Continue to Payment';}
+};
 renderSaved();
 </script>
 </body></html>
