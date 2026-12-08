@@ -318,10 +318,17 @@ def apply_scene_duration(workflow: dict, expected_duration: Any) -> dict:
     candidates = {4 * lower_k + 1, 4 * (lower_k + 1) + 1}
     selected_frames = min(candidates, key=lambda frames: abs(frames - requested_frames))
 
+    # Retain the workflow's known-good temporal length when the requested clip
+    # is close to its default duration. In particular, the official Wan 2.2
+    # 5B template uses 121 frames; keep that tested length for a 5.405s scene
+    # and encode at 121 / 5.405 FPS instead of stretching the model to 129.
+    template_frames = int(latent_nodes[0]["inputs"]["length"])
+    if abs(target - template_frames / fps) <= 0.5:
+        selected_frames = template_frames
+
     # Keep Wan's required 4n+1 latent frame count, then derive the output FPS
-    # from the chosen frame count and requested duration. Leaving the template
-    # FPS unchanged makes Wan 2.2's 129-frame clip 5.375s instead of 5.405s;
-    # repeated across an episode, that prevents the 600s assembly gate passing.
+    # from the chosen frame count and requested duration so episode duration
+    # does not drift when Wan 2.1 and Wan 2.2 scenes are mixed.
     effective_fps = selected_frames / target
     if not math.isfinite(effective_fps) or not 1 <= effective_fps <= 60:
         raise RuntimeError("The selected Wan frame count cannot represent the requested duration at a supported FPS.")
