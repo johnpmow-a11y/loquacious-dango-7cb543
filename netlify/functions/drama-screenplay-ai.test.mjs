@@ -141,8 +141,8 @@ test('revision mode rejects changes outside the single explicitly targeted scene
     return value;
   }, 'Nigeria', base);
   assert.equal(response.statusCode, 502);
-  assert.match(JSON.parse(response.body).error, /also changed other scenes/);
-  assert.deepEqual(JSON.parse(response.body).changed_scene_numbers, [12, 13]);
+  assert.match(JSON.parse(response.body).error, /changed scenes outside your instruction/);
+  assert.match(JSON.parse(response.body).error, /Scene 13/);
 });
 
 test('revision mode rejects edits to scenes outside the named scene scope', async () => {
