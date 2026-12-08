@@ -39,11 +39,16 @@ OUT.mkdir(parents=True, exist_ok=True)
 
 WORKER_HEARTBEAT = Path(os.environ.get("DRAMA_WORKER_HEARTBEAT", "/tmp/aam-drama-worker-heartbeat"))
 
+def supabase_auth_headers(api_key: str) -> dict[str, str]:
+    """Use Supabase secret API keys as apikey only; legacy service-role JWTs also need Bearer auth."""
+    headers = {"apikey": api_key}
+    if not api_key.startswith("sb_secret_"):
+        headers["Authorization"] = f"Bearer {api_key}"
+    return headers
+
+
 SESSION = requests.Session()
-SESSION.headers.update({
-    "apikey": SERVICE_KEY,
-    "Authorization": f"Bearer {SERVICE_KEY}",
-})
+SESSION.headers.update(supabase_auth_headers(SERVICE_KEY))
 
 
 def api(path: str, *, method: str = "GET", **kwargs: Any) -> requests.Response:
