@@ -657,3 +657,33 @@ The Netlify `social-feed` function now recognizes `r2://<bucket>/<object-key>` m
 ### Admin storage controls
 
 The Admin Drama Studio includes a private R2 usage panel. It reports total object count and total bytes under the `admin/` prefix, while displaying up to 250 object entries for inspection. The deletion picker is limited to generated episode media under `admin/episodes/` and `admin/drama-generated/`. The server requires an administrator session, verifies the object belongs to the configured bucket, and refuses deletion while an episode, social post, or post thumbnail still references the exact `r2://` path. No automatic cleanup or migration is performed. Supabase remains the default and existing media is not migrated or deleted.
+
+
+## Qwen multi-character opening-frame runner (opt-in; not yet smoke-tested)
+
+The `qwen_opening_frame_runner.py` command prepares **one still opening frame** for a selected episode scene using one to three saved project character references. It is not a video renderer. The command validates the graph against the live ComfyUI `/object_info` schema before it uploads references or submits a Qwen job. It then validates the returned PNG, stores it under the private `aam-social-media` bucket, and registers it as `pending` for administrator visual review. Only a later explicit approval allows a matching Wan scene to consume it.
+
+**Do not run this command until all of these prerequisites are true:**
+
+1. The owner has explicitly applied `supabase/migrations/202612080001_aam_drama_opening_frame_approvals.sql` to the existing Supabase project.
+2. The latest `drama-episodes` Netlify function containing `opening_frame_register` has been deployed by the owner.
+3. The selected project has a saved character bible and a private reference image for every character passed to the command (one to three characters).
+4. A GPU host is already available with ComfyUI, the Qwen-Image-Edit-2509 node classes and all three model files installed. Run the read-only `preflight-qwen-multiref.py` and `validate-qwen-api-graph-live.py` first.
+5. The private runtime environment contains `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, `COMFYUI_URL`, `DRAMA_EPISODES_FUNCTION_URL` (the deployed `/.netlify/functions/drama-episodes` endpoint), and a current `DRAMA_ADMIN_TOKEN`. Never paste these secrets into a notebook cell, GitHub file, chat, or log.
+
+Example invocation after prerequisites are met:
+
+```bash
+python qwen_opening_frame_runner.py \\
+  --project-id "<saved-project-uuid>" \\
+  --episode-id "<saved-episode-uuid>" \\
+  --scene-number 3 \\
+  --characters "Stanley" "Amara" \\
+  --prompt "Stanley and Amara stand together outside the family home at dawn; preserve their individual faces, clothing and proportions." \\
+  --negative-prompt "No collage, no split screen, no duplicated people, no merged faces." \\
+  --seed 362225868152841
+```
+
+The command creates only one pending still frame. It does not approve it, queue a Wan job, render a video, publish an episode, or deploy anything. The administrator must inspect the pending frame in the Studio and explicitly approve or reject it. A matching approved frame is then selected by the existing scene queue path. The first live run still needs a visual quality check and a separate short Wan video smoke test; successful API submission alone does not prove character consistency in motion.
+
+No model downloads, GPU startup, database migration, or generation is performed by installing or importing this script.
