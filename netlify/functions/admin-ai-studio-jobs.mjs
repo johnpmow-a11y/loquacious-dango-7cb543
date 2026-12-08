@@ -41,7 +41,7 @@ export async function handler(event){try{
  const falConfigured=!!falRow;
  const openaiConfigured=!!(openaiRow||openaiEnv);
  const safeRegistryJobs=registryJobs.map(job=>{const metadata=job.metadata&&typeof job.metadata==='object'?job.metadata:{};const {request_body,result,...safeMetadata}=metadata;return {...job,metadata:safeMetadata};});
- const safeJobs=[...safeRegistryJobs.map(x=>({...x,customer_name:names[x.customer_id]||'Deleted customer'})),...mappedDramaJobs]
+ const safeJobs=[...safeRegistryJobs.map(x=>({...x,customer_name:x.customer_id?(names[x.customer_id]||'Deleted customer'):(x.metadata?.kind==='screenplay'?'Admin screenplay':'Admin job')})),...mappedDramaJobs]
   .sort((a,b)=>Date.parse(b.created_at||0)-Date.parse(a.created_at||0)).slice(0,100);
  return json(200,{ok:true,jobs:safeJobs,limit:100,registry_ready:true,movie_scene_queue_included:true,generation_pipeline_connected:false,photo_generation_pipeline_integrated:true,photo_generation_provider_configured:genfloConfigured,photo_generation_provider:'genflo',provider_status:{genflo:{configured:genfloConfigured,key_last_four:genfloRow?.key_last_four||(legacyGenflo?.api_key?String(legacyGenflo.api_key).slice(-4):genfloEnv.slice(-4)||null),updated_at:genfloRow?.updated_at||legacyGenflo?.updated_at||null},fal:{configured:falConfigured,key_last_four:falRow?.key_last_four||null,updated_at:falRow?.updated_at||null},openai:{configured:openaiConfigured,key_last_four:openaiRow?.key_last_four||openaiEnv.slice(-4)||null,updated_at:openaiRow?.updated_at||null}}});
  }catch(error){console.error('AI Studio admin jobs:',error.message);return json(500,{error:error.message||'Could not load AI Studio jobs.'});}}
