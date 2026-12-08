@@ -592,6 +592,8 @@ class BundledWanModelConsistencyTests(unittest.TestCase):
 
 class SceneAudioPreflightTests(unittest.TestCase):
     def _mock_tts(self, seconds):
+        import json
+        import wave
         def run(command, **kwargs):
             output_dir = Path(command[command.index("--output-dir") + 1])
             scene_id = "scene-1"
