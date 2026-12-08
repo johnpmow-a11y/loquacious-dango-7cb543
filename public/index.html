@@ -1109,6 +1109,39 @@ function adminDramaReleaseDateForEpisode(plan,episodeNumber){
  if(episodeNumber>initial)date.setDate(date.getDate()+Math.floor((episodeNumber-initial-1)/daily)+1);
  return date;
 }
+async function adminDramaRunScreenplayJob(requestBody,status,progressText){
+ const token=sessionStorage.getItem('btAdminToken')||'';
+ const startResponse=await fetch('/.netlify/functions/drama-screenplay-ai-start',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({...requestBody,token})});
+ const started=await startResponse.json().catch(()=>({}));
+ if(!startResponse.ok||!started.job_id)throw new Error(started.error||'The screenplay job could not be started.');
+ const jobId=String(started.job_id);
+ localStorage.setItem('aamMovieStudioScreenplayJobId',jobId);
+ const backgroundResponse=await fetch('/.netlify/functions/drama-screenplay-ai-background',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({token,job_id:jobId})});
+ if(!backgroundResponse.ok){
+  const errorBody=await backgroundResponse.json().catch(()=>({}));
+  throw new Error(errorBody.error||'The background screenplay worker could not be started. Your job reference is '+jobId+'.');
+ }
+ if(status)status.textContent=progressText||'Studio AI is developing your screenplay…';
+ const deadline=Date.now()+10*60*1000;
+ while(Date.now()<deadline){
+  await new Promise(resolve=>setTimeout(resolve,4000));
+  const url='/.netlify/functions/drama-screenplay-ai-status?token='+encodeURIComponent(token)+'&job_id='+encodeURIComponent(jobId);
+  const response=await fetch(url,{cache:'no-store'});
+  const job=await response.json().catch(()=>({}));
+  if(!response.ok)throw new Error(job.error||'Could not check screenplay generation status. Your job reference is '+jobId+'.');
+  if(job.status==='completed'){
+   localStorage.removeItem('aamMovieStudioScreenplayJobId');
+   return job;
+  }
+  if(job.status==='failed'){
+   localStorage.removeItem('aamMovieStudioScreenplayJobId');
+   throw new Error(job.error||'Studio AI could not complete the screenplay.');
+  }
+  if(status)status.textContent=(progressText||'Studio AI is developing your screenplay…')+' Status: '+String(job.status||'processing')+'.';
+ }
+ throw new Error('Your screenplay is still processing. Job reference '+jobId+' is saved in the Studio; wait a little longer before starting another request.');
+}
+
 async function adminDramaGenerateFromIdea(){
  const idea=document.getElementById('dramaStoryIdea')?.value?.trim()||'';
  const status=document.getElementById('dramaImportStatus'),button=document.getElementById('dramaStudioAIButton');
@@ -1167,9 +1200,8 @@ async function adminDramaGenerateFromIdea(){
  button.disabled=true;button.textContent='Studio AI is developing your story…';
  if(status)status.textContent='Building the story, character bible and 111 production scenes. This may take a few minutes.';
  try{
-  const response=await fetch('/.netlify/functions/drama-screenplay-ai',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({token:sessionStorage.getItem('btAdminToken'),story_idea:idea,production_profile:profile,continuity_context:{episode_number:episodeNumber,previous_episodes:archive.slice(-3),characters:saved.characters||{},production_profile:saved.production_profile||{},continuity_notes:saved.continuity_notes||'',last_episode_direction:saved.last_episode_direction||''}})});
-  const data=await response.json().catch(()=>({}));
-  if(!response.ok||!data.ok)throw new Error(data.error||'Studio AI could not prepare the screenplay.');
+  const data=await adminDramaRunScreenplayJob({story_idea:idea,production_profile:profile,continuity_context:{episode_number:episodeNumber,previous_episodes:archive.slice(-3),characters:saved.characters||{},production_profile:saved.production_profile||{},continuity_notes:saved.continuity_notes||'',last_episode_direction:saved.last_episode_direction||''}},status,'Studio AI is developing your story and 111 production scenes…');
+  if(!data.ok||!data.screenplay)throw new Error(data.error||'Studio AI could not prepare the screenplay.');
   const screenplay=data.screenplay;
   const box=document.getElementById('dramaFullScreenplay');
   if(box)box.value=JSON.stringify(screenplay,null,2);
@@ -1200,12 +1232,11 @@ async function adminDramaReviseScreenplay(){
  button.disabled=true;button.textContent='Applying your exact changes…';
  if(status)status.textContent='Revising only the requested details and protecting the existing story, characters and setting…';
  try{
-  const response=await fetch('/.netlify/functions/drama-screenplay-ai',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({
-   token:sessionStorage.getItem('btAdminToken'),story_idea:idea,base_screenplay:base,movie_project_id:projectId,episode_id:episodeId,production_profile:profile,
+  const data=await adminDramaRunScreenplayJob({
+   story_idea:idea,base_screenplay:base,movie_project_id:projectId,episode_id:episodeId,production_profile:profile,
    continuity_context:{episode_number:Number(base.episode_number),previous_episodes:[],characters:base.character_bible?.characters||{},production_profile:saved.production_profile||{}}
-  })});
-  const data=await response.json().catch(()=>({}));
-  if(!response.ok||!data.ok)throw new Error(data.error||'The requested revision could not be safely applied.');
+  },status,'Applying your exact changes while protecting the approved screenplay…');
+  if(!data.ok||!data.screenplay)throw new Error(data.error||'The requested revision could not be safely applied.');
   const revised=data.screenplay;
   const stableScene=value=>Array.isArray(value)?'['+value.map(stableScene).join(',')+']':value&&typeof value==='object'?'{'+Object.keys(value).sort().map(key=>JSON.stringify(key)+':'+stableScene(value[key])).join(',')+'}':JSON.stringify(value);
   const originalScenes=new Map((base.scenes||[]).map(scene=>[Number(scene.scene_number),stableScene(scene)]));
