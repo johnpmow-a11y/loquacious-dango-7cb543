@@ -79,12 +79,13 @@ async function startChat(id){try{const d=await api('/.netlify/functions/social-c
 function chatMessageHtml(m){
  const delivery=m.episode_delivery;
  const episodeVideo=m.message_type==='video'&&m.media_url;
+ const serverCompleted=Boolean(delivery?.playback_completed_at);
  const videoMarkup=episodeVideo
-  ?'<video class="aam-social-chat-media" controls playsinline preload="metadata"'+(delivery&&delivery.decision==='pending'?' data-episode-delivery-video="'+esc(delivery.id)+'"':'')+' src="'+esc(m.media_url)+'"></video>'+(delivery?'<button class="aam-social-btn secondary" onclick="AAMSocial.saveChatVideo(&quot;'+esc(m.media_url)+'&quot;)">Save Video</button>':'')
+  ?'<video class="aam-social-chat-media" controls playsinline preload="metadata"'+(delivery&&delivery.decision==='pending'?' data-episode-delivery-video="'+esc(delivery.id)+'" data-episode-review-server-completed="'+(serverCompleted?'true':'false')+'"':'')+' src="'+esc(m.media_url)+'"></video>'+(delivery?'<button class="aam-social-btn secondary" onclick="AAMSocial.saveChatVideo(&quot;'+esc(m.media_url)+'&quot;)">Save Video</button>':'')
   :'';
  const mediaMarkup=m.message_type==='voice'&&m.media_url?'<audio controls preload="none" src="'+esc(m.media_url)+'"></audio>':m.message_type==='image'&&m.media_url?'<img class="aam-social-chat-media" loading="lazy" src="'+esc(m.media_url)+'" alt="Shared image">':episodeVideo?videoMarkup:m.message_type==='shared_post'?'<button class="aam-social-btn secondary" onclick="AAMSocial.viewSharedPost(&quot;'+esc(m.shared_post_id||'')+'&quot;)">View shared post</button>':'';
- const reviewMarkup=delivery?(delivery.decision==='pending'?'<div class="aam-social-actions"><button class="aam-social-btn" data-episode-approve="'+esc(delivery.id)+'" disabled onclick="AAMSocial.decideEpisodeDelivery(&quot;'+esc(delivery.id)+'&quot;,&quot;approved&quot;,&quot;'+esc(m.id)+'&quot;)">Watch full video to approve</button><button class="aam-social-btn secondary" onclick="AAMSocial.decideEpisodeDelivery(&quot;'+esc(delivery.id)+'&quot;,&quot;changes_requested&quot;,&quot;'+esc(m.id)+'&quot;)">Request Changes</button></div>':'<p><strong>Review: '+(delivery.decision==='approved'?'Approved':'Changes requested')+'</strong>'+(delivery.decision_note?'<br>'+esc(delivery.decision_note):'')+'</p>'):'';
- return '<div class="aam-social-message '+(m.sender_id===customer()?'mine':'')+'" data-message-id="'+esc(m.id)+'" data-episode-decision="'+esc(delivery?.decision||'')+'"><strong>'+esc(m.creator?.display_name||'Friend')+'</strong><p>'+esc(m.body||((m.message_type==='voice')?'Voice note':'Media message'))+'</p><small>'+new Date(m.created_at).toLocaleString()+'</small>'+(m.sender_id===customer()?(m.read_by?.length?'<small class="aam-read">READ</small>':'<i class="aam-unread-dot"></i>'):'')+mediaMarkup+reviewMarkup+'</div>';
+ const reviewMarkup=delivery?(delivery.decision==='pending'?'<div class="aam-social-actions"><button class="aam-social-btn" data-episode-approve="'+esc(delivery.id)+'" '+(serverCompleted?'':'disabled')+' onclick="AAMSocial.decideEpisodeDelivery(&quot;'+esc(delivery.id)+'&quot;,&quot;approved&quot;,&quot;'+esc(m.id)+'&quot;)">'+(serverCompleted?'Approve Episode':'Watch full video to approve')+'</button><button class="aam-social-btn secondary" onclick="AAMSocial.decideEpisodeDelivery(&quot;'+esc(delivery.id)+'&quot;,&quot;changes_requested&quot;,&quot;'+esc(m.id)+'&quot;)">Request Changes</button></div>':'<p><strong>Review: '+(delivery.decision==='approved'?'Approved':'Changes requested')+'</strong>'+(delivery.decision_note?'<br>'+esc(delivery.decision_note):'')+'</p>'):'';
+ return '<div class="aam-social-message '+(m.sender_id===customer()?'mine':'')+'" data-message-id="'+esc(m.id)+'" data-episode-decision="'+esc(delivery?.decision||'')+'" data-episode-playback-completed="'+(serverCompleted?'true':'false')+'"><strong>'+esc(m.creator?.display_name||'Friend')+'</strong><p>'+esc(m.body||((m.message_type==='voice')?'Voice note':'Media message'))+'</p><small>'+new Date(m.created_at).toLocaleString()+'</small>'+(m.sender_id===customer()?(m.read_by?.length?'<small class="aam-read">READ</small>':'<i class="aam-unread-dot"></i>'):'')+mediaMarkup+reviewMarkup+'</div>';
 }
 async function saveChatVideo(url){
  try{
@@ -107,18 +108,50 @@ function bindEpisodeReviewPlayback(root=document){
  videos.forEach(video=>{
   if(video.dataset.episodeReviewBound==='true')return;
   video.dataset.episodeReviewBound='true';
-  let maxWatched=0;
+  let maxWatched=0,lastProgressAt=0,progressInFlight=false,pendingFinalPosition=null;
+  let serverCompleted=video.dataset.episodeReviewServerCompleted==='true';
+  const approveButton=()=>video.closest('[data-message-id]')?.querySelector('[data-episode-approve]');
   const complete=()=>{
-   const duration=Number(video.duration);
-   if(!Number.isFinite(duration)||duration<=0||maxWatched<duration-2.5)return;
+   if(!serverCompleted)return;
    video.dataset.episodeReviewCompleted='true';
-   const button=video.closest('[data-message-id]')?.querySelector('[data-episode-approve]');
+   const button=approveButton();
    if(button){button.disabled=false;button.textContent='Approve Episode';}
+   const message=video.closest('[data-message-id]');
+   if(message)message.dataset.episodePlaybackCompleted='true';
   };
+  const sendProgress=async(position,force=false)=>{
+   if(progressInFlight){if(force)pendingFinalPosition=position;return;}
+   if(!force&&(video.paused||video.ended||Date.now()-lastProgressAt<4500))return;
+   lastProgressAt=Date.now();
+   progressInFlight=true;
+   try{
+    const result=await api('/.netlify/functions/social-chat','POST',{
+     action:'episode_delivery_playback',
+     delivery_id:video.dataset.episodeDeliveryVideo,
+     position_seconds:Math.min(600.5,Math.max(0,Number(position)||0))
+    });
+    if(result.playback_completed){
+     serverCompleted=true;
+     video.dataset.episodeReviewServerCompleted='true';
+     complete();
+    }
+   }catch(error){
+    video.dataset.episodeReviewProgressError='true';
+   }finally{
+    progressInFlight=false;
+    if(pendingFinalPosition!==null){
+     const finalPosition=pendingFinalPosition;
+     pendingFinalPosition=null;
+     sendProgress(finalPosition,true);
+    }
+   }
+  };
+  if(serverCompleted)complete();
   video.addEventListener('timeupdate',()=>{
    const current=Number(video.currentTime)||0;
    if(current>maxWatched+2.5){video.currentTime=maxWatched;return;}
    maxWatched=Math.max(maxWatched,current);
+   sendProgress(current);
    complete();
   });
   video.addEventListener('seeking',()=>{
@@ -128,7 +161,9 @@ function bindEpisodeReviewPlayback(root=document){
    const duration=Number(video.duration);
    if(Number.isFinite(duration)&&duration>0&&maxWatched>=duration-2.5){
     maxWatched=duration;
+    sendProgress(duration,true);
     complete();
+    if(!serverCompleted)notice('The video finished, but secure playback verification is still pending. Keep the chat open and replay if your connection was interrupted.');
    }
   });
  });
@@ -163,7 +198,8 @@ async function refreshChatMessages(id){
     continue;
    }
    const nextDecision=m.episode_delivery?.decision||'';
-   if(m.episode_delivery&&existing.dataset.episodeDecision!==nextDecision){
+   const nextPlaybackCompleted=m.episode_delivery?.playback_completed_at?'true':'false';
+   if(m.episode_delivery&&(existing.dataset.episodeDecision!==nextDecision||existing.dataset.episodePlaybackCompleted!==nextPlaybackCompleted)){
     const wrapper=document.createElement('div');
     wrapper.innerHTML=chatMessageHtml(m);
     const replacement=wrapper.firstElementChild;
