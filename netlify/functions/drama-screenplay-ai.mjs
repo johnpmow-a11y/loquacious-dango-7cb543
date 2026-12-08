@@ -55,7 +55,7 @@ export async function handler(event) {
       "Turn the user's plain-language idea into a complete, coherent, original, production-ready ten-minute live-action episode. Do not merely summarize the idea.",
       "Reason carefully about plot causality, character motivation, scene geography, emotional progression, pacing, cultural authenticity, continuity, dialogue timing, and a satisfying ending.",
       "The setting must reflect contemporary 2026 life unless the user explicitly requests another period. Avoid stereotypes and invented cultural facts.",
-      "Return one JSON object only, with title, synopsis, continuity_notes, production_profile, character_bible.characters, and scenes.",
+      "Return one JSON object only, with episode_number, title, synopsis, continuity_notes, production_profile, character_bible.characters, and scenes.",
       "Exactly 111 scenes are required. Every scene duration_seconds must be 600/111 (5.4054054054 approximately); total must be 600 seconds. Number scenes consecutively 1 through 111.",
       "Every scene needs scene_number, duration_seconds, location, action, characters array, time_of_day, continuity_notes and dialogue array. Each scene must have at least one dialogue line; every dialogue speaker must be listed in that scene and in the character bible.",
       "Keep dialogue concise enough to speak naturally within 5.4 seconds. Include subtitle_text on every dialogue line when subtitle language differs from spoken language.",
@@ -106,6 +106,11 @@ export async function handler(event) {
     catch { return json(502, { error: "Studio AI response was not valid JSON. Please retry; no scenes were queued." }); }
     const scenes = screenplay?.scenes;
     const characters = screenplay?.character_bible?.characters;
+    const requestedEpisodeNumber = Number(body.continuity_context?.episode_number);
+    if (Number.isInteger(requestedEpisodeNumber) && requestedEpisodeNumber > 0
+        && Number(screenplay?.episode_number) !== requestedEpisodeNumber) {
+      return json(502, { error: `Studio AI returned Episode ${String(screenplay?.episode_number ?? "unknown")} instead of the selected Episode ${requestedEpisodeNumber}. Nothing was queued.` });
+    }
     if (!Array.isArray(scenes) || scenes.length !== 111 || !characters || typeof characters !== "object") {
       return json(502, { error: "Studio AI did not return the required 111 scenes and character bible. Nothing was queued." });
     }
