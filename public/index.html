@@ -748,7 +748,7 @@ async function adminDramaPanel(){
    let started=false, seeking=false, failed=false;
    const fail=message=>{failed=true;window.aamDramaPlaybackVerified.delete(id);if(publish)publish.style.display='none';if(approve)approve.style.display='none';if(state)state.textContent=message;};
    video.addEventListener('playing',()=>{
-    if(video.currentTime>1.5){fail('Playback must begin at the start of the episode. Replay from the beginning without skipping.');return;}
+    if(!started&&video.currentTime>1.5){fail('Playback must begin at the start of the episode. Replay from the beginning without skipping.');return;}
     if(video.muted||video.volume===0){fail('Sound is muted. Turn sound on and replay the episode before publishing.');return;}
     started=true;
     if(state)state.textContent='Picture and sound playback in progress. Let the entire episode finish without skipping.';
