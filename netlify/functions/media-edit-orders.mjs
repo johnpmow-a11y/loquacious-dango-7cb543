@@ -142,7 +142,7 @@ async function genfloRefreshTask(row,reference){
 
 export async function handler(event){try{
 if(event.httpMethod==='GET'){const q=event.queryStringParameters||{},token=String(q.token||'');
- if(q.action==='check_photo_editor_availability'){
+ if(q.action==='check_media_edit_availability'){
   if(!await getSession(token,false))return json(401,{error:'Please log in again.'});
   try{const key=await genfloKey();const verified=await verifyGenfloKeyForGeneration(key);return json(200,{ok:true,available:verified});}catch{return json(200,{ok:true,available:false});}
  }
