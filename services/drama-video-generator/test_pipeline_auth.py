@@ -66,10 +66,10 @@ class SupabasePipelineAuthenticationTests(unittest.TestCase):
         latent_node = next(node for node in workflow.values() if node.get("class_type") == "EmptyHunyuanLatentVideo")
         fps = video_node["inputs"]["fps"]
         frames = latent_node["inputs"]["length"]
-        self.assertEqual(fps, 15)
+        self.assertAlmostEqual(fps, 14.985, places=6)
         self.assertEqual(frames, 81)
-        self.assertAlmostEqual(frames / fps, 5.4, places=6)
-        self.assertLessEqual(abs(111 * frames / fps - 600.0), 1.0)
+        self.assertAlmostEqual(frames / fps, 600.0 / 111.0, places=6)
+        self.assertAlmostEqual(111 * frames / fps, 600.0, places=6)
 
 
 if __name__ == "__main__":
