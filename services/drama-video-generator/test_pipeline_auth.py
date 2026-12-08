@@ -1,4 +1,5 @@
 import importlib.util
+import json
 import unittest
 from pathlib import Path
 
@@ -56,6 +57,19 @@ class SupabasePipelineAuthenticationTests(unittest.TestCase):
         self.assertGreaterEqual(source.count("production_status=in.(queued,rendering)"), 2)
         self.assertIn('"production_status": "assembling"', source)
         self.assertIn('"production_status": "rendering"', source)
+
+    def test_wan_scene_timing_matches_the_600_second_episode_target(self):
+        workflow = json.loads(
+            (ROOT.parents[1] / "public" / "wan21-t2v-1.3b-api.json").read_text(encoding="utf-8")
+        )
+        video_node = next(node for node in workflow.values() if node.get("class_type") == "CreateVideo")
+        latent_node = next(node for node in workflow.values() if node.get("class_type") == "EmptyHunyuanLatentVideo")
+        fps = video_node["inputs"]["fps"]
+        frames = latent_node["inputs"]["length"]
+        self.assertEqual(fps, 15)
+        self.assertEqual(frames, 81)
+        self.assertAlmostEqual(frames / fps, 5.4, places=6)
+        self.assertLessEqual(abs(111 * frames / fps - 600.0), 1.0)
 
 
 if __name__ == "__main__":
