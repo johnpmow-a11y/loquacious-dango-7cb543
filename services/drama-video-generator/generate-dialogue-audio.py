@@ -140,10 +140,17 @@ def load_naija_tts():
     if not repo_dir.is_dir() or not (repo_dir / "src" / "inference.py").is_file():
         raise RuntimeError("9jaLingo voice requested, but DRAMA_NAIJA_TTS_REPO_DIR does not contain src/inference.py.")
     sparkvox_tokenizer = sparkvox_dir / "sparkvox" / "tools" / "tokenizer" / "audio_tokenizer" / "bicodec" / "audio_tokenizer.py"
-    if not sparkvox_dir.is_dir() or not sparkvox_tokenizer.is_file():
-        raise RuntimeError("9jaLingo voice requested, but DRAMA_NAIJA_SPARKVOX_DIR does not contain the SparkVox audio tokenizer.")
-    if not model_dir.is_dir() or not (model_dir / "speaker_global_tokens.json").is_file() or not (model_dir / "config.yaml").is_file():
-        raise RuntimeError("9jaLingo voice requested, but DRAMA_NAIJA_TTS_MODEL_DIR is missing the model or speaker_global_tokens.json.")
+    sparkvox_generator = sparkvox_dir / "sparkvox" / "models" / "codec" / "BiCodec" / "modules" / "generator.py"
+    if not sparkvox_dir.is_dir() or not sparkvox_tokenizer.is_file() or not sparkvox_generator.is_file():
+        raise RuntimeError("9jaLingo voice requested, but DRAMA_NAIJA_SPARKVOX_DIR does not contain the required SparkVox tokenizer and generator files.")
+    required_model_files = (
+        "speaker_global_tokens.json", "config.yaml", "BiCodec/model.safetensors",
+        "LLM/config.json", "LLM/model.safetensors",
+        "wav2vec2-large-xlsr-53/config.json", "wav2vec2-large-xlsr-53/pytorch_model.bin",
+    )
+    missing_model_files = [name for name in required_model_files if not (model_dir / name).is_file()]
+    if not model_dir.is_dir() or missing_model_files:
+        raise RuntimeError("9jaLingo voice requested, but the model directory is incomplete. Missing: " + ", ".join(missing_model_files))
     sys.path.insert(0, str(repo_dir / "src"))
     sys.path.insert(0, str(sparkvox_dir))
     try:
