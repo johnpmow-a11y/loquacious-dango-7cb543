@@ -21,8 +21,11 @@ create table if not exists public.aam_drama_opening_frames (
   constraint aam_drama_opening_frames_path_project_scope
     check (opening_frame_path like ('admin/drama-opening-frames/' || movie_project_id::text || '/%')),
   constraint aam_drama_opening_frames_manifest_count
-    check (jsonb_typeof(reference_manifest) = 'array'
-      and jsonb_array_length(reference_manifest) between 1 and 3),
+    check (case
+      when jsonb_typeof(reference_manifest) = 'array'
+        then jsonb_array_length(reference_manifest) between 1 and 3
+      else false
+    end),
   constraint aam_drama_opening_frames_review_state
     check (
       (status = 'pending' and reviewed_at is null and reviewer_label is null and rejection_reason is null)
