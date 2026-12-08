@@ -589,7 +589,11 @@ def build_audio_layers_manifest(job: dict, work_dir: Path) -> Path | None:
 
 
 def preflight_scene_audio(job: dict, job_id: str) -> Path:
-    """Synthesize and validate dialogue and sound assets before spending GPU time."""
+    """Synthesize and validate dialogue and sound assets before spending GPU time.
+
+    If the actual speech runs long, perform one bounded natural-speed correction
+    (never above Kokoro's supported 1.5x) and persist the corrected voice speeds.
+    """
     import math
     import subprocess
     import wave
@@ -607,41 +611,85 @@ def preflight_scene_audio(job: dict, job_id: str) -> Path:
     work_dir = OUT / f"{job_id}.audio"
     work_dir.mkdir(parents=True, exist_ok=True)
     dialogue_json = work_dir / "dialogue.json"
-    dialogue_json.write_text(
-        json.dumps({"scene_id": scene_id, "dialogue": dialogue}, ensure_ascii=False, indent=2),
-        encoding="utf-8",
-    )
+    dialogue_rows = [dict(line) for line in dialogue if isinstance(line, dict)]
+    if len(dialogue_rows) != len(dialogue):
+        raise RuntimeError("Scene dialogue contains an invalid line; refusing to start video generation.")
+
+    def write_dialogue():
+        dialogue_json.write_text(
+            json.dumps({"scene_id": scene_id, "dialogue": dialogue_rows}, ensure_ascii=False, indent=2),
+            encoding="utf-8",
+        )
+
+    def synthesize_and_measure() -> float:
+        tts_python = os.environ.get("DRAMA_TTS_PYTHON", sys.executable)
+        generator = Path(__file__).with_name("generate-dialogue-audio.py")
+        subprocess.run(
+            [tts_python, str(generator), "--input", str(dialogue_json), "--output-dir", str(work_dir)],
+            check=True, capture_output=True, text=True, timeout=2400,
+        )
+        dialogue_wav = work_dir / f"{scene_id}.wav"
+        if not dialogue_wav.is_file() or dialogue_wav.stat().st_size < 128:
+            raise RuntimeError("Dialogue preflight did not produce a valid WAV file.")
+        try:
+            with wave.open(str(dialogue_wav), "rb") as audio:
+                frames = audio.getnframes()
+                rate = audio.getframerate()
+                channels = audio.getnchannels()
+                duration = frames / rate if rate else 0
+        except (wave.Error, EOFError) as exc:
+            raise RuntimeError(f"Dialogue preflight produced an unreadable WAV: {exc}") from exc
+        if not math.isfinite(duration) or duration <= 0 or channels < 1:
+            raise RuntimeError("Dialogue preflight produced an invalid audio duration.")
+        return duration
+
     # Resolve every optional sound asset now, before the ComfyUI/GPU workflow.
     build_audio_layers_manifest(job, work_dir)
-    tts_python = os.environ.get("DRAMA_TTS_PYTHON", sys.executable)
-    generator = Path(__file__).with_name("generate-dialogue-audio.py")
-    subprocess.run(
-        [tts_python, str(generator), "--input", str(dialogue_json), "--output-dir", str(work_dir)],
-        check=True, capture_output=True, text=True, timeout=2400,
-    )
-    dialogue_wav = work_dir / f"{scene_id}.wav"
-    if not dialogue_wav.is_file() or dialogue_wav.stat().st_size < 128:
-        raise RuntimeError("Dialogue preflight did not produce a valid WAV file.")
-    try:
-        with wave.open(str(dialogue_wav), "rb") as audio:
-            frames = audio.getnframes()
-            rate = audio.getframerate()
-            channels = audio.getnchannels()
-            duration = frames / rate if rate else 0
-    except (wave.Error, EOFError) as exc:
-        raise RuntimeError(f"Dialogue preflight produced an unreadable WAV: {exc}") from exc
-    if not math.isfinite(duration) or duration <= 0 or channels < 1:
-        raise RuntimeError("Dialogue preflight produced an invalid audio duration.")
+    write_dialogue()
+    duration = synthesize_and_measure()
+    corrected = False
+    if duration > expected + 0.05:
+        # One bounded correction pass preserves every word and raises voice
+        # speed only as much as necessary, capped at the supported 1.5x.
+        target = max(0.1, expected - 0.05)
+        factor = duration / target
+        adjusted_rows = []
+        changed = False
+        for line in dialogue_rows:
+            try:
+                old_speed = float(line.get("speed", 1.0))
+            except (TypeError, ValueError) as exc:
+                raise RuntimeError("Dialogue contains an invalid voice speed.") from exc
+            if not math.isfinite(old_speed) or not 0.5 <= old_speed <= 1.5:
+                raise RuntimeError("Dialogue contains an unsupported voice speed.")
+            new_speed = min(1.5, round(old_speed * factor, 3))
+            if new_speed > old_speed:
+                changed = True
+            adjusted = dict(line)
+            adjusted["speed"] = new_speed
+            adjusted_rows.append(adjusted)
+        if changed:
+            dialogue_rows = adjusted_rows
+            write_dialogue()
+            duration = synthesize_and_measure()
+            if duration <= expected + 0.05:
+                job["dialogue"] = dialogue_rows
+                update_job(job_id, {"dialogue": dialogue_rows})
+                corrected = True
     if duration > expected + 0.05:
         raise RuntimeError(
             f"Dialogue audio is {duration:.2f}s but this scene is only {expected:.2f}s. "
-            "Shorten the dialogue or increase the scene duration before generating video; no GPU render was started."
+            "It still does not fit after one safe speed-correction pass (maximum 1.5x). "
+            "Shorten the dialogue or increase the scene duration; no GPU render was started."
         )
     subtitle = work_dir / f"{scene_id}.srt"
     timing = work_dir / f"{scene_id}.dialogue-timing.json"
     if not subtitle.is_file() or not timing.is_file():
         raise RuntimeError("Dialogue preflight did not produce its subtitle and timing manifests.")
-    print(f"AUDIO_PREFLIGHT_OK scene={scene_id} duration={duration:.2f}s target={expected:.2f}s")
+    print(
+        f"AUDIO_PREFLIGHT_OK scene={scene_id} duration={duration:.2f}s "
+        f"target={expected:.2f}s speed_corrected={str(corrected).lower()}"
+    )
     return work_dir
 
 
