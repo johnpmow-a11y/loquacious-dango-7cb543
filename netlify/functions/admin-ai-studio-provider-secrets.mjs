@@ -31,6 +31,13 @@ function decrypt(row){
  decipher.setAuthTag(Buffer.from(row.auth_tag,'base64'));
  return Buffer.concat([decipher.update(Buffer.from(row.ciphertext,'base64')),decipher.final()]).toString('utf8');
 }
+async function verifyGenfloKey(apiKey){
+ const response=await fetch('https://api.genflo.io/api/saas?task_id=0',{headers:{'x-apikey':apiKey},signal:AbortSignal.timeout(12000)});
+ const result=await response.json().catch(()=>({}));
+ if(response.status===401)return {ok:false,message:'Genflo rejected this API key. Check the key and try again.'};
+ if(response.status===404||response.ok)return {ok:true};
+ return {ok:false,message:String(result?.error?.message||result?.detail||'Genflo could not verify this key right now.').slice(0,300)};
+}
 export async function handler(event){
  try{
   const body=event.httpMethod==='POST'?JSON.parse(event.body||'{}'):{};
@@ -51,6 +58,10 @@ export async function handler(event){
   if(action!=='save')return json(400,{error:'Unsupported action.'});
   const secret=String(body.api_key||'').trim();
   if(secret.length<8||secret.length>4096||/[\r\n]/.test(secret))return json(400,{error:'Enter a valid provider API key.'});
+  if(provider==='genflo'){
+   const checked=await verifyGenfloKey(secret);
+   if(!checked.ok)return json(400,{error:checked.message});
+  }
   const encrypted=encrypt(secret);
   const row={provider,...encrypted,key_last_four:secret.slice(-4),updated_at:new Date().toISOString()};
   await db('aam_ai_studio_provider_secrets?on_conflict=provider',{method:'POST',headers:{Prefer:'resolution=merge-duplicates,return=minimal'},body:JSON.stringify(row)});
