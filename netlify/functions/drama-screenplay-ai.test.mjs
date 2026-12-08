@@ -1,4 +1,5 @@
 import test from 'node:test';
+import { createCipheriv } from 'node:crypto';
 import assert from 'node:assert/strict';
 import { handler } from './drama-screenplay-ai.mjs';
 
@@ -50,6 +51,9 @@ async function runWithScreenplay(resultEpisodeNumber, mutate = value => value, r
   globalThis.fetch = async (url, options = {}) => {
     if (String(url).includes('/rest/v1/admin_sessions')) {
       return new Response(JSON.stringify([{ token: ADMIN_TOKEN }]), { status: 200, headers: { 'content-type': 'application/json' } });
+    }
+    if (String(url).includes('/rest/v1/aam_ai_studio_provider_secrets')) {
+      return new Response(JSON.stringify([]), { status: 200, headers: { 'content-type': 'application/json' } });
     }
     if (String(url).includes('/rest/v1/aam_drama_episodes')) {
       return new Response(JSON.stringify([{ id: EPISODE_ID, movie_project_id: PROJECT_ID, episode_number: 106 }]), { status: 200, headers: { 'content-type': 'application/json' } });
@@ -337,4 +341,64 @@ test('accepts recognized country-name aliases without changing the intended sett
     return value;
   }, 'America');
   assert.equal(response.statusCode, 200);
+});
+
+test('screenplay generation prefers the encrypted Admin OpenAI key over the environment fallback', async () => {
+  const originalFetch = globalThis.fetch;
+  const old = {
+    url: process.env.SUPABASE_URL,
+    key: process.env.SUPABASE_SERVICE_ROLE_KEY,
+    openai: process.env.OPENAI_API_KEY,
+    encryption: process.env.AAM_STUDIO_SECRETS_ENCRYPTION_KEY
+  };
+  const encryptionHex = 'a1b2c3d4'.repeat(8);
+  const secret = 'sk-encrypted-openai-key-9876';
+  const iv = Buffer.alloc(12, 9);
+  const cipher = createCipheriv('aes-256-gcm', Buffer.from(encryptionHex, 'hex'), iv);
+  const ciphertext = Buffer.concat([cipher.update(secret, 'utf8'), cipher.final()]);
+  const encryptedRow = {
+    provider: 'openai',
+    ciphertext: ciphertext.toString('base64'),
+    iv: iv.toString('base64'),
+    auth_tag: cipher.getAuthTag().toString('base64')
+  };
+  process.env.SUPABASE_URL = 'https://example.supabase.co';
+  process.env.SUPABASE_SERVICE_ROLE_KEY = 'test-service-role-key';
+  process.env.AAM_STUDIO_SECRETS_ENCRYPTION_KEY = encryptionHex;
+  delete process.env.OPENAI_API_KEY;
+  let modelAuthorization = null;
+  globalThis.fetch = async (url, options = {}) => {
+    const target = String(url);
+    if (target.includes('/rest/v1/admin_sessions')) {
+      return new Response(JSON.stringify([{ token: ADMIN_TOKEN }]), { status: 200, headers: { 'content-type': 'application/json' } });
+    }
+    if (target.includes('/rest/v1/aam_ai_studio_provider_secrets')) {
+      return new Response(JSON.stringify([encryptedRow]), { status: 200, headers: { 'content-type': 'application/json' } });
+    }
+    if (target === 'https://api.openai.com/v1/responses') {
+      modelAuthorization = options.headers.Authorization;
+      return new Response(JSON.stringify({ output_text: JSON.stringify(screenplay(106)) }), {
+        status: 200, headers: { 'content-type': 'application/json' }
+      });
+    }
+    throw new Error('Unexpected fetch: ' + target);
+  };
+  try {
+    const response = await handler({
+      httpMethod: 'POST',
+      body: JSON.stringify({
+        token: ADMIN_TOKEN,
+        story_idea: 'Continue Stanley\'s story in the next episode.',
+        production_profile: { country: 'Nigeria', language: 'English', accent: 'Nigerian English', subtitle_language: 'English' }
+      })
+    });
+    assert.equal(response.statusCode, 200);
+    assert.equal(modelAuthorization, 'Bearer ' + secret);
+  } finally {
+    globalThis.fetch = originalFetch;
+    if (old.url === undefined) delete process.env.SUPABASE_URL; else process.env.SUPABASE_URL = old.url;
+    if (old.key === undefined) delete process.env.SUPABASE_SERVICE_ROLE_KEY; else process.env.SUPABASE_SERVICE_ROLE_KEY = old.key;
+    if (old.openai === undefined) delete process.env.OPENAI_API_KEY; else process.env.OPENAI_API_KEY = old.openai;
+    if (old.encryption === undefined) delete process.env.AAM_STUDIO_SECRETS_ENCRYPTION_KEY; else process.env.AAM_STUDIO_SECRETS_ENCRYPTION_KEY = old.encryption;
+  }
 });
