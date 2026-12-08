@@ -474,7 +474,7 @@ export async function handler(event) {
         return json(409, { error: 'A published episode cannot be re-approved.' });
       }
       const now = new Date().toISOString();
-      const updated = await db(`aam_drama_episodes?id=eq.${episodeId}`, {
+      const updated = await db(`aam_drama_episodes?id=eq.${episodeId}&status=eq.ready&production_status=eq.quality_check`, {
         method: 'PATCH',
         headers: { Prefer: 'return=representation' },
         body: JSON.stringify({
@@ -485,6 +485,9 @@ export async function handler(event) {
           updated_at: now
         })
       });
+      if (!updated?.length) {
+        return json(409, { error: 'The episode changed while approval was being recorded. Reload it and repeat the quality review.' });
+      }
       return json(200, { ok: true, episode: updated[0] });
     }
 
