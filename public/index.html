@@ -1197,9 +1197,33 @@ async function adminDramaQueueScene(){
   const projectId=localStorage.getItem('aamMovieStudioProjectId')||'';
   let projectData={};try{projectData=JSON.parse(localStorage.getItem('aamMovieStudioProjectData:'+projectId)||'{}');}catch{}
   const savedReferences=projectData.character_references&&typeof projectData.character_references==='object'?projectData.character_references:{};
+  const sceneCharacters=[...new Set(dialogue.map(line=>String(line.speaker||'').trim()).filter(Boolean))];
+  let approvedFrame=null;
+  try{
+   const approvedResult=await adminDramaApi({action:'opening_frame_list',movie_project_id:projectId,status:'approved'});
+   approvedFrame=(approvedResult.frames||[]).find(frame=>{
+    const names=(frame.reference_manifest||[]).map(item=>String(item?.character_name||'').trim());
+    return String(frame.episode_id||'')===String(episodeId)&&Number(frame.scene_number)===sceneNumber&&
+     names.length===sceneCharacters.length&&names.every((name,index)=>name.toLocaleLowerCase('en-US')===sceneCharacters[index].toLocaleLowerCase('en-US'));
+   })||null;
+  }catch(error){
+   console.warn('Approved opening-frame lookup unavailable; preserving the existing single-reference scene path.',error);
+  }
   const leadReference=dialogue.map(line=>String(line.speaker||'').trim()).map(name=>({character_name:name,reference:savedReferences[name]})).find(item=>item.reference?.storage_path);
   let sceneWorkflow=workflow;
-  if(leadReference){
+  if(approvedFrame){
+   const referenceResponse=await fetch('/wan22-ti2v-5b-i2v-api.json',{cache:'no-store'});
+   if(!referenceResponse.ok)throw new Error('The Wan 2.2 image-to-video workflow could not be loaded.');
+   const groupWorkflow=await referenceResponse.json();
+   let placeholderCount=0;
+   for(const node of Object.values(groupWorkflow)){
+    if(node?.class_type==='LoadImage'&&node.inputs?.image==='{{DRAMA_REFERENCE_IMAGE}}'){
+     node.inputs.image='{{DRAMA_APPROVED_OPENING_FRAME}}';placeholderCount++;
+    }
+   }
+   if(placeholderCount!==1)throw new Error('Wan 2.2 must contain exactly one image input before an approved group frame can be queued.');
+   sceneWorkflow={...groupWorkflow,__drama_approved_opening_frame:{frame_id:approvedFrame.id,scene_characters:sceneCharacters}};
+  }else if(leadReference){
    const referenceResponse=await fetch('/wan22-ti2v-5b-i2v-api.json',{cache:'no-store'});
    if(!referenceResponse.ok)throw new Error('The Wan 2.2 image-to-video workflow could not be loaded.');
    sceneWorkflow={
