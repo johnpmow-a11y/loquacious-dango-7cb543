@@ -174,12 +174,12 @@ test('revision mode permits a change inside the named scene and preserves other 
   assert.equal(result.screenplay.scenes[11].action, 'Stanley enters wearing a blue shirt.');
 });
 
-test('revision mode requires a scene target or explicit global scope', async () => {
+test('revision mode treats a plain-language request without a scene number as episode-wide', async () => {
   const base = screenplay(106);
-  const { response, modelCallCount } = await runWithScreenplay(106, value => value, 'Nigeria', base, 'Remove the background music.');
-  assert.equal(response.statusCode, 400);
-  assert.equal(modelCallCount, 0);
-  assert.match(JSON.parse(response.body).error, /name the scene number/);
+  const { response, requestBody, modelCallCount } = await runWithScreenplay(106, value => value, 'Nigeria', base, 'Remove the background music.');
+  assert.equal(response.statusCode, 200);
+  assert.equal(modelCallCount, 1);
+  assert.match(requestBody.instructions, /If no scene number is named, apply the requested change across the episode/);
 });
 
 test('revision mode accepts an explicit whole-episode scope', async () => {
