@@ -322,9 +322,11 @@ class ApprovedOpeningFrameWorkerTests(unittest.TestCase):
             def json(self):
                 return {"name": "approved.png", "subfolder": "frames"}
 
-        with patch.object(worker, "api", side_effect=api_responses) as db_api, \\
-             patch.object(worker.SESSION, "get", return_value=DownloadResponse()) as storage_get, \\
-             patch.object(worker.requests, "post", return_value=UploadResponse()) as upload:
+        with (
+            patch.object(worker, "api", side_effect=api_responses) as db_api,
+            patch.object(worker.SESSION, "get", return_value=DownloadResponse()) as storage_get,
+            patch.object(worker.requests, "post", return_value=UploadResponse()) as upload,
+        ):
             result = worker.attach_approved_opening_frame(
                 self.workflow(), {"episode_id": self.EPISODE, "scene_number": 4}
             )
@@ -344,8 +346,10 @@ class ApprovedOpeningFrameWorkerTests(unittest.TestCase):
         )
         api_responses[2] = type("FakeResponse", (), {"json": lambda self: [{"project_data": changed}]})()
 
-        with patch.object(worker, "api", side_effect=api_responses), \\
-             patch.object(worker.SESSION, "get") as storage_get:
+        with (
+            patch.object(worker, "api", side_effect=api_responses),
+            patch.object(worker.SESSION, "get") as storage_get,
+        ):
             with self.assertRaisesRegex(RuntimeError, "identity.*stale|no longer matches"):
                 worker.attach_approved_opening_frame(
                     self.workflow(), {"episode_id": self.EPISODE, "scene_number": 4}
