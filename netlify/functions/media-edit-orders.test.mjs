@@ -35,6 +35,13 @@ test('Genflo generation and status refresh are linked to the AI Studio job regis
  assert.match(source,/output_media_url:details\.genflo_result_url/);
 });
 
+
+test('customer order responses hide unapproved provider task IDs and output URLs',()=>{
+ assert.match(source,/const isAdmin=!customerId/);
+ assert.match(source,/if\(!isAdmin\)for\(const key of \['genflo_task_id','ai_studio_job_id','genflo_result_url'/);
+ assert.match(source,/if\(isAdmin\)Object\.assign\(order/);
+});
+
 test('photo and video results are validated and stored in private media storage',()=>{
  assert.match(source,/'image\/jpeg':'jpg','image\/png':'png','image\/webp':'webp'/);
  assert.match(source,/isVideo!==mime\.startsWith\('video\/'\)/);
