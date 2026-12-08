@@ -88,14 +88,15 @@ def scene_prompt(
                     f"Character {name!r} has an incomplete identity lock; missing: {', '.join(missing)}"
                 )
         traits = [f"appearance: {str(character['appearance']).strip()}"]
-        trait_fields = CHARACTER_IDENTITY_FIELDS if bible else (
-            "age", "hair", "skin_tone", "build", "distinctive_features"
+        trait_fields = (
+            ("age", "hair_style", "hair_length", "hair_texture", "hair_colour", "skin_tone", "build")
+            if bible else ("age", "hair", "skin_tone", "build", "distinctive_features")
         )
         for key in trait_fields:
             value = str(character.get(key) or "").strip()
             if value:
                 traits.append(f"{key.replace('_', ' ')}: {value}")
-        for key in ("distinctive_features", "footwear", "accessories"):
+        for key in ("hair", "distinctive_features", "footwear", "accessories"):
             value = str(character.get(key) or "").strip()
             if value:
                 traits.append(f"{key.replace('_', ' ')}: {value}")
