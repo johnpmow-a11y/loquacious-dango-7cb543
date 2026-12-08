@@ -19,7 +19,7 @@ class EpisodeRuntimeTests(unittest.TestCase):
         }
 
     def test_accepts_exact_ten_minute_episode(self):
-        result = runtime.validate_runtime(self.script([600.0 / 111] * 111)
+        result = runtime.validate_runtime(self.script([600.0 / 111] * 111))
         self.assertEqual(result["scene_count"], 111)
         self.assertEqual(result["planned_seconds"], 600.0)
 
