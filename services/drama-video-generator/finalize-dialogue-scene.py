@@ -38,6 +38,7 @@ def main() -> None:
     parser.add_argument("--dialogue-json", required=True, type=Path)
     parser.add_argument("--output-dir", required=True, type=Path)
     parser.add_argument("--layers", type=Path)
+    parser.add_argument("--reuse-existing-dialogue", action="store_true", help="Use the already preflighted WAV and SRT instead of synthesizing speech again.")
     parser.add_argument("--pause-ms", type=int, default=300)
     args = parser.parse_args()
 
@@ -55,9 +56,14 @@ def main() -> None:
     tts = load_module("generate-dialogue-audio.py", "drama_local_tts")
     mixer = load_module("mix-scene-audio.py", "drama_scene_audio_mixer")
 
-    dialogue_wav = tts.generate(args.dialogue_json, args.output_dir, args.pause_ms)
-    output = args.output_dir / f"{scene_id}-final.mp4"
+    dialogue_wav = args.output_dir / f"{scene_id}.wav"
     subtitle_file = args.output_dir / f"{scene_id}.srt"
+    if args.reuse_existing_dialogue:
+        if not dialogue_wav.is_file() or not subtitle_file.is_file():
+            raise FileNotFoundError("Preflighted dialogue WAV or subtitle file is missing.")
+    else:
+        dialogue_wav = tts.generate(args.dialogue_json, args.output_dir, args.pause_ms)
+    output = args.output_dir / f"{scene_id}-final.mp4"
     mixer.mix(args.video, dialogue_wav, output, args.layers, subtitle_file if subtitle_file.is_file() else None)
     print(json.dumps({
         "status": "scene_audio_video_validated",
