@@ -20,15 +20,18 @@ The current scene worker invokes `generate-dialogue-audio.py`, which uses Kokoro
 - Model maturity: the project describes itself as a research/community release, trained for 25,000 LLM steps, without formal benchmark evaluation.
 - Long text limitation: dialogue longer than about 30 words may truncate; split dialogue into short sentence-level chunks and reassemble using measured audio timing.
 
-### Recommended integration approach (not yet enabled)
+### Current integration in the All Ads Manager branch
 
-1. Keep Kokoro as the existing global-language backend.
-2. Add 9jaLingo as an optional local backend for `hau`, `ig`, `yor`, and `pcm`.
-3. Use a stable speaker ID in each character profile so the same character retains the same voice across episodes.
-4. Chunk long dialogue by sentence, synthesize each chunk, and preserve order and pauses when building the scene WAV.
-5. Add native-speaker pronunciation review and automated truncation/audio-duration checks before marking dialogue ready.
-6. Run TTS as a separate process before video rendering so its GPU memory can be released before ComfyUI loads the video model. Verify the actual Kaggle GPU has enough free VRAM; do not assume the 10 GB estimate and Wan model can coexist.
-7. Add attribution notices required by the model's license to the repository and product documentation.
+The optional 9jaLingo path is now implemented in the Movie Studio worker; it is **not live-GPU-validated yet**.
+
+1. Kokoro remains the existing global-language backend.
+2. `generate-dialogue-audio.py` accepts stable `naija:hau:<speaker>`, `naija:ig:<speaker>`, `naija:yor:<speaker>`, and `naija:pcm:<speaker>` IDs alongside Kokoro presets. It reads speaker language/gender metadata from `speaker_global_tokens.json`; upstream `list_speakers()` returns IDs only, not metadata objects.
+3. The screenplay generator now requests stable `voice` fields on character profiles and dialogue lines. The Admin Studio validator accepts mixed Kokoro/9jaLingo language families for code-switched scenes.
+4. Dialogue is split into short sentence-level chunks, synthesized, resampled to the scene audio rate, and reassembled with measured timing and subtitle tracks.
+5. The worker starts TTS in a separate process, unloads ComfyUI models before Nigerian-language synthesis, checks for at least 10 GiB free VRAM, and then returns to video rendering after the TTS process exits.
+6. `setup-naija-tts.py` reuses complete user-provided Kaggle assets when present; otherwise it creates an isolated virtual environment, installs the documented SparkVox/Spark-TTS dependencies, downloads the model only when required files are missing, and checks free disk space first. It adapts BF16/FP16 to the available CUDA GPU and applies the PyTorch 2.6+ checkpoint-loading compatibility patch.
+7. The Kaggle notebook now contains an optional Igbo speech smoke test behind `ENABLE_GPU_SETUP_AND_SMOKE_TESTS`. Both GPU setup and the production queue worker remain disabled by default. The worker refuses to start until ComfyUI, Wan model files and the offline dialogue environment pass preflight checks.
+8. Native-speaker pronunciation review and an actual Kaggle GPU run are still required before calling Nigerian-language speech production-ready. The smoke test has not been run in this inspection; no GPU session or paid generation was started.
 
 ## Other candidates and licensing cautions
 
@@ -39,4 +42,4 @@ The current scene worker invokes `generate-dialogue-audio.py`, which uses Kokoro
 
 ## Decision
 
-9jaLingo Spark TTS is the most promising no-provider-credit candidate for the four requested Nigerian language families based on its published MIT/Apache licensing and speaker coverage. It is **not yet integrated or production-validated**. Add it only after a controlled GPU smoke test, sentence-level audio checks, and native-speaker review. This does not replace Kokoro for other global languages and does not prove support for every language worldwide.
+9jaLingo Spark TTS is integrated as an optional local backend for the four requested Nigerian language families based on its published MIT/Apache licensing and speaker coverage. It is **code-integrated but not production-validated** until the gated Kaggle smoke test, sentence-level audio checks, and native-speaker review pass. It does not replace Kokoro for other global languages and does not prove spoken-voice support for every language worldwide.
