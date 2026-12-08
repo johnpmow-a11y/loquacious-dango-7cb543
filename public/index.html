@@ -1076,6 +1076,7 @@ async function adminDramaImportScreenplay(mode='queue'){
   prepared.push({scene_number:n,prompt,negative_prompt:String(scene.negative_prompt||'cartoon, anime, CGI, distorted face, duplicate people, extra limbs, flicker, text, watermark'),expected_duration_seconds:duration,dialogue,characters:scene.characters});
  }
  button.disabled=true;
+ let queuedCount=0,queueSnapshot=null,queueProjectData=null;
  try{
   const episodeList=await adminDramaApi({action:'list',movie_project_id:projectId});
   const episodeRow=(episodeList.episodes||[]).find(item=>item.id===episodeId);
@@ -1088,8 +1089,8 @@ async function adminDramaImportScreenplay(mode='queue'){
   const episodeSnapshot={
    episode_number:Number(episodeRow.episode_number)||0,
    episode_id:episodeId,
-   source_status:continuityOnly?'canonical_import':'screenplay_queued',
-   production_status:String(episodeRow.production_status||'queued'),
+   source_status:continuityOnly?'canonical_import':'screenplay_prepared',
+   production_status:continuityOnly?String(episodeRow.production_status||'approved'):'prepared',
    title:String(episodeRow.title||script.title||'').slice(0,160),
    synopsis:String(script.synopsis||episodeRow.synopsis||'').slice(0,2400),
    continuity_notes:String(script.continuity_notes||'').slice(0,4000),
@@ -1107,6 +1108,7 @@ async function adminDramaImportScreenplay(mode='queue'){
   }
   storyArcArchive.sort((a,b)=>Number(a.episode_number)-Number(b.episode_number));
   const updatedProjectData={...savedProjectData,characters,production_profile:profile,production_bible:productionBible,continuity_notes:[savedProjectData.continuity_notes,script.continuity_notes].filter(Boolean).join('\n\n').slice(-8000),story_arc_archive:storyArcArchive.slice(-50)};
+  queueSnapshot=episodeSnapshot;queueProjectData=updatedProjectData;
   const projectSave=await adminDramaApi({action:'project_update',movie_project_id:projectId,project_data:updatedProjectData});
   localStorage.setItem('aamMovieStudioProjectData:'+projectId,JSON.stringify(projectSave.project?.project_data||updatedProjectData));
   if(continuityOnly){
@@ -1177,12 +1179,37 @@ async function adminDramaImportScreenplay(mode='queue'){
    const response=await fetch('/.netlify/functions/drama-generation-jobs',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'enqueue',token,episode_id:episodeId,...scene,workflow:sceneWorkflow})});
    const data=await response.json().catch(()=>({}));
    if(!response.ok)throw new Error('Stopped after '+queued+' scenes. Scene '+scene.scene_number+': '+(data.error||'Queue request failed.')+' Check existing jobs before retrying; duplicates are protected.');
-   queued++;if(approvedFrame)groupFrameQueued++;else if(leadReference)referenceQueued++;
+   queued++;queuedCount=queued;if(approvedFrame)groupFrameQueued++;else if(leadReference)referenceQueued++;
+  }
+  if(queueProjectData&&queueSnapshot){
+   const finalArchive=[...(queueProjectData.story_arc_archive||[])];
+   const finalIndex=finalArchive.findIndex(item=>Number(item.episode_number)===Number(queueSnapshot.episode_number));
+   if(finalIndex>=0&&finalArchive[finalIndex].source_status!=='canonical_import'){
+    finalArchive[finalIndex]={...finalArchive[finalIndex],source_status:'screenplay_queued',production_status:'queued',queued_scene_count:queuedCount};
+    queueProjectData={...queueProjectData,story_arc_archive:finalArchive};
+    const finalSave=await adminDramaApi({action:'project_update',movie_project_id:projectId,project_data:queueProjectData});
+    localStorage.setItem('aamMovieStudioProjectData:'+projectId,JSON.stringify(finalSave.project?.project_data||queueProjectData));
+   }
   }
   if(status)status.textContent='All '+queued+' scenes are queued. '+groupFrameQueued+' scenes use an administrator-approved multi-character opening frame; '+referenceQueued+' scenes use a saved lead-character reference image. Other scenes use the standard video workflow. Production profile: '+profile.country+' · '+profile.language+' · subtitles '+(profile.subtitle_language||profile.language)+'. Generation begins only when the GPU worker is online.';
   toast('Complete screenplay queued for video production.');
   await adminDramaListSceneJobs();await adminDramaEngineStatus();
- }catch(e){if(status)status.textContent=e.message||'Screenplay queue stopped. Check the existing scene jobs before retrying.';toast(e.message||'Could not queue screenplay.');}
+ }catch(e){
+  if(queuedCount>0&&queueProjectData&&queueSnapshot){
+   try{
+    const partialArchive=[...(queueProjectData.story_arc_archive||[])];
+    const partialIndex=partialArchive.findIndex(item=>Number(item.episode_number)===Number(queueSnapshot.episode_number));
+    if(partialIndex>=0&&partialArchive[partialIndex].source_status!=='canonical_import'){
+     partialArchive[partialIndex]={...partialArchive[partialIndex],source_status:'screenplay_partially_queued',production_status:'partially_queued',queued_scene_count:queuedCount};
+     const partialData={...queueProjectData,story_arc_archive:partialArchive};
+     const partialSave=await adminDramaApi({action:'project_update',movie_project_id:projectId,project_data:partialData});
+     localStorage.setItem('aamMovieStudioProjectData:'+projectId,JSON.stringify(partialSave.project?.project_data||partialData));
+    }
+   }catch(saveError){console.error('Could not save partial screenplay queue state:',saveError);}
+  }
+  if(status)status.textContent=(queuedCount>0?'Only '+queuedCount+' scenes were queued. The screenplay is marked partially queued. ':'')+(e.message||'Screenplay queue stopped. Check the existing scene jobs before retrying.');
+  toast(e.message||'Could not queue screenplay.');
+ }
  finally{button.disabled=false;}
 }
 
