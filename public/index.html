@@ -662,15 +662,27 @@ async function adminDeleteStudioProviderKey(provider){
 function adminLogout(){sessionStorage.removeItem('btAdminToken');entry()}
 async function startPendingAIPhotoEdit(){
  const raw=sessionStorage.getItem('aamPendingAIPhotoEdit');if(!raw)return false;
- sessionStorage.removeItem('aamPendingAIPhotoEdit');
- let pending={};try{pending=JSON.parse(raw)||{};}catch{}
+ let pending={};try{pending=JSON.parse(raw)||{};}catch{
+  sessionStorage.removeItem('aamPendingAIPhotoEdit');
+  toast('The saved Photo Editor request could not be read. Please select the photo again.');
+  profile();return true;
+ }
  const price=Number(store.prices?.adjustClothesPrice)||0;
  if(price<100){toast('AI Photo Editor is temporarily unavailable because its price has not been configured.');profile();return true;}
  try{
-  const response=await fetch('/.netlify/functions/consignment-photo-upload',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({token:sessionStorage.getItem('btToken'),photo_data:String(pending.photo_data||''),purpose:'media-edit'})});
-  const data=await response.json().catch(()=>({}));
-  if(!response.ok||!data.photo_path)throw new Error(data.error||'Could not securely upload your photo. Please reopen AI Studio and try again.');
-  bankFlow({service:'AI Photo Editor',details:JSON.stringify({photo_path:data.photo_path,edit_instruction:String(pending.prompt||'').slice(0,12000),preserve:String(pending.preserve||'').slice(0,2000)}),price,status:'Awaiting Paystack payment and AI editing'});
+  let photoPath=String(pending.photo_path||'');
+  if(!photoPath){
+   const response=await fetch('/.netlify/functions/consignment-photo-upload',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({token:sessionStorage.getItem('btToken'),photo_data:String(pending.photo_data||''),purpose:'media-edit'})});
+   const data=await response.json().catch(()=>({}));
+   if(!response.ok||!data.photo_path)throw new Error(data.error||'Could not securely upload your photo. Please reopen AI Studio and try again.');
+   photoPath=String(data.photo_path);
+   pending.photo_path=photoPath;
+   delete pending.photo_data;
+   sessionStorage.setItem('aamPendingAIPhotoEdit',JSON.stringify(pending));
+  }
+  const order={service:'AI Photo Editor',details:JSON.stringify({photo_path:photoPath,edit_instruction:String(pending.prompt||'').slice(0,12000),preserve:String(pending.preserve||'').slice(0,2000)}),price,status:'Awaiting Paystack payment and AI editing'};
+  await bankFlow(order);
+  if(pendingRequest===order)sessionStorage.removeItem('aamPendingAIPhotoEdit');
  }catch(error){toast(error.message||'Could not start the Photo Editor order.');profile();}
  return true;
 }
