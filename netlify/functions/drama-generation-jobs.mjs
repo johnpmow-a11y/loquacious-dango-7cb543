@@ -44,6 +44,36 @@ async function wakeConverterService() {
     return { requested: true, confirmed: false };
   }
 }
+function normalizeAudioLayers(value, expectedDuration) {
+  if (value == null) return [];
+  if (!Array.isArray(value) || value.length > 20) {
+    return { error: 'Sound design must be an array of no more than 20 layers.' };
+  }
+  const normalized = [];
+  for (const [index, layer] of value.entries()) {
+    if (!layer || typeof layer !== 'object' || Array.isArray(layer)) {
+      return { error: `Sound layer ${index + 1} must be an object.` };
+    }
+    const asset = String(layer.asset || '').trim();
+    const kind = String(layer.kind || '').trim().toLowerCase();
+    const start = layer.start_seconds == null ? 0 : Number(layer.start_seconds);
+    const volume = layer.volume == null ? 0.15 : Number(layer.volume);
+    const loop = layer.loop == null ? ['ambience', 'music'].includes(kind) : layer.loop;
+    const safeAsset = asset.length <= 240 && /^[a-z0-9._/-]+$/i.test(asset) &&
+      !asset.startsWith('/') && !asset.includes('\\') &&
+      asset.split('/').every(part => part && part !== '.' && part !== '..');
+    const volumeLimit = kind === 'ambience' ? 0.5 : kind === 'music' ? 0.35 : kind === 'sfx' ? 1.5 : -1;
+    if (!safeAsset || !['ambience', 'music', 'sfx'].includes(kind) ||
+        !Number.isFinite(start) || start < 0 || start >= expectedDuration ||
+        !Number.isFinite(volume) || volume <= 0 || volume > volumeLimit ||
+        typeof loop !== 'boolean' || (kind === 'sfx' && loop)) {
+      return { error: `Sound layer ${index + 1} has an invalid asset, type, start time, volume or loop setting.` };
+    }
+    normalized.push({ asset, kind, start_seconds: start, volume, loop });
+  }
+  return normalized;
+}
+
 function validateWorkflow(workflow) {
   if (!workflow || typeof workflow !== 'object' || Array.isArray(workflow) || !Object.keys(workflow).length) {
     return 'A generation workflow is required.';
@@ -212,6 +242,8 @@ export async function handler(event) {
         }
         normalizedDialogue.push({ speaker, text: spokenText, ...(voice ? { voice } : {}), speed });
       }
+      const normalizedAudioLayers = normalizeAudioLayers(body.audio_layers, expectedDuration);
+      if (!Array.isArray(normalizedAudioLayers)) return json(400, { error: normalizedAudioLayers.error });
       const workflowError = validateWorkflow(workflow);
       if (workflowError) return json(400, { error: workflowError });
       const episodes = await db(`aam_drama_episodes?select=id,status,movie_project_id&id=eq.${episodeId}&limit=1`);
@@ -311,6 +343,7 @@ export async function handler(event) {
           negative_prompt: negativePrompt,
           workflow,
           dialogue: normalizedDialogue,
+          audio_layers: normalizedAudioLayers,
           expected_duration_seconds: expectedDuration,
           status: 'queued'
         }])
@@ -322,7 +355,7 @@ export async function handler(event) {
     if (action === 'list') {
       const episodeId = String(body.episode_id || '');
       if (!UUID.test(episodeId)) return json(400, { error: 'Choose a valid episode.' });
-      const jobs = await db(`aam_drama_generation_jobs?select=id,episode_id,scene_number,scene_label,status,expected_duration_seconds,output_media_path,output_duration_seconds,lip_sync_status,attempt_count,max_attempts,last_error,created_at,finished_at&episode_id=eq.${episodeId}&order=scene_number.asc`);
+      const jobs = await db(`aam_drama_generation_jobs?select=id,episode_id,scene_number,scene_label,status,expected_duration_seconds,audio_layers,output_media_path,output_duration_seconds,lip_sync_status,attempt_count,max_attempts,last_error,created_at,finished_at&episode_id=eq.${episodeId}&order=scene_number.asc`);
       return json(200, { ok: true, jobs });
     }
 
