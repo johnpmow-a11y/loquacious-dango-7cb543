@@ -84,6 +84,14 @@ def request_json(url: str, key: str, path: str) -> list[dict]:
     return response.json()
 
 
+def validate_scene_batch_count(manifest_scenes: object, jobs: object) -> None:
+    """Require the canonical 111 scenes in both manifest and database queue."""
+    if not isinstance(manifest_scenes, list) or len(manifest_scenes) != 111:
+        raise RuntimeError("A complete episode manifest must contain exactly 111 ordered scenes.")
+    if not isinstance(jobs, list) or len(jobs) != 111:
+        raise RuntimeError("The episode must have exactly 111 queued scene jobs.")
+
+
 def validate_registration_state(episode: dict) -> None:
     """Only the finalizer that owns the active assembly claim may register media."""
     if episode.get("status") != "draft" or episode.get("production_status") != "assembling":
@@ -114,8 +122,8 @@ def register(episode_id: str, video: Path, manifest_path: Path) -> dict:
     if not url or not key:
         raise RuntimeError("SUPABASE_URL and server-only SUPABASE_SERVICE_ROLE_KEY are required.")
     manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
-    if not isinstance(manifest, dict) or not isinstance(manifest.get("scenes"), list) or len(manifest["scenes"]) != 111:
-        raise RuntimeError("A complete episode manifest must contain exactly 111 ordered scenes.")
+    if not isinstance(manifest, dict):
+        raise RuntimeError("A complete episode manifest with ordered scenes is required.")
 
     episodes = request_json(
         url, key,
@@ -140,8 +148,7 @@ def register(episode_id: str, video: Path, manifest_path: Path) -> dict:
         url, key,
         f"aam_drama_generation_jobs?select=scene_number,status,output_media_path,output_duration_seconds&episode_id=eq.{episode_id}&order=scene_number.asc",
     )
-    if len(jobs) != 111 or len(jobs) != len(manifest["scenes"]):
-        raise RuntimeError("The episode must have exactly 111 queued scene jobs matching its 111-scene manifest.")
+    validate_scene_batch_count(manifest.get("scenes"), jobs)
     planned_total = 0.0
     for expected, job in enumerate(jobs, start=1):
         if job.get("scene_number") != expected or job.get("status") != "ready":
