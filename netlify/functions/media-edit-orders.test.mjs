@@ -64,6 +64,11 @@ test('AI Photo Editor preserves a pending request until private upload and payme
  assert.ok(start>=0&&end>start,'Photo Editor handoff function must exist');
  const flow=customerUi.slice(start,end);
  assert.match(flow,/if\(price<100\).*return true/s);
+ assert.match(flow,/check_media_edit_availability/);
+ const availabilityStart=flow.indexOf('if(!availabilityResponse.ok||!availability.available)');
+ const availabilityEnd=flow.indexOf('let photoPath',availabilityStart);
+ assert.ok(availabilityStart>=0&&availabilityEnd>availabilityStart);
+ assert.doesNotMatch(flow.slice(availabilityStart,availabilityEnd),/sessionStorage\.removeItem/,'Provider outages must not discard the customer request');
  assert.match(flow,/pending\.photo_path/);
  assert.match(flow,/delete pending\.photo_data/);
  const handoff=flow.indexOf('await bankFlow(order)');
