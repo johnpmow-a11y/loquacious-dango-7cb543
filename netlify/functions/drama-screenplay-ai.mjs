@@ -1,3 +1,4 @@
+import { createDecipheriv } from "node:crypto";
 const json = (statusCode, body) => ({
   statusCode,
   headers: { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" },
@@ -24,6 +25,40 @@ async function requireAdmin(token) {
   if (!response.ok) throw new Error("Could not verify administrator session.");
   const rows = await response.json();
   return Array.isArray(rows) && rows.length > 0;
+}
+async function configuredOpenAIKey() {
+  const environmentKey = String(process.env.OPENAI_API_KEY || "").trim();
+  let encryptedRowFound = false;
+  try {
+    const { url, key } = dbConfig();
+    const response = await fetch(
+      `${url}/rest/v1/aam_ai_studio_provider_secrets?select=ciphertext,iv,auth_tag&provider=eq.openai&limit=1`,
+      { headers: headers(key), signal: AbortSignal.timeout(7000), cache: "no-store" }
+    );
+    if (response.status === 404) return environmentKey;
+    if (!response.ok) throw new Error("Could not read the encrypted OpenAI Studio key.");
+    const rows = await response.json();
+    if (!Array.isArray(rows) || !rows.length) return environmentKey;
+    encryptedRowFound = true;
+    const encryptionHex = String(process.env.AAM_STUDIO_SECRETS_ENCRYPTION_KEY || "");
+    if (!/^[a-f0-9]{64}$/i.test(encryptionHex)) {
+      throw new Error("AAM_STUDIO_SECRETS_ENCRYPTION_KEY is missing or invalid.");
+    }
+    const row = rows[0];
+    const decipher = createDecipheriv("aes-256-gcm", Buffer.from(encryptionHex, "hex"), Buffer.from(row.iv, "base64"));
+    decipher.setAuthTag(Buffer.from(row.auth_tag, "base64"));
+    return Buffer.concat([
+      decipher.update(Buffer.from(row.ciphertext, "base64")),
+      decipher.final()
+    ]).toString("utf8").trim();
+  } catch (error) {
+    if (encryptedRowFound) throw error;
+    if (environmentKey) {
+      console.warn("Encrypted OpenAI key lookup unavailable; using the server environment key:", error.message);
+      return environmentKey;
+    }
+    throw error;
+  }
 }
 function extractOutputText(data) {
   if (typeof data.output_text === "string" && data.output_text.trim()) return data.output_text.trim();
@@ -91,8 +126,8 @@ export async function handler(event) {
     if (!await requireAdmin(String(body.token || ""))) return json(401, { error: "Administrator login required." });
     const idea = String(body.story_idea || "").trim();
     if (idea.length < 5 || idea.length > 12000) return json(400, { error: "Enter at least five characters describing the video you want (maximum 12,000)." });
-    const apiKey = String(process.env.OPENAI_API_KEY || "").trim();
-    if (!apiKey) return json(503, { error: "Studio AI is not connected yet. Add OPENAI_API_KEY to the Netlify server environment before using AI screenplay generation." });
+    const apiKey = await configuredOpenAIKey();
+    if (!apiKey) return json(503, { error: "Studio AI is not connected yet. Save an OpenAI key in Admin → AI Studio Provider Keys or configure OPENAI_API_KEY in the server environment." });
     const model = String(process.env.DRAMA_SCREENPLAY_MODEL || "gpt-6.2-astra").trim();
     const baseScreenplay = body.base_screenplay && typeof body.base_screenplay === "object" && !Array.isArray(body.base_screenplay)
       ? body.base_screenplay : null;
