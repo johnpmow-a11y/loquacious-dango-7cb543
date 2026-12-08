@@ -107,10 +107,29 @@ export async function handler(event) {
     if (!Array.isArray(scenes) || scenes.length !== 111 || !characters || typeof characters !== "object") {
       return json(502, { error: "Studio AI did not return the required 111 scenes and character bible. Nothing was queued." });
     }
-    const total = scenes.reduce((sum, scene) => sum + Number(scene?.duration_seconds || 0), 0);
+    const sceneDuration = 600 / 111;
     const ordered = [...scenes].sort((a, b) => Number(a?.scene_number) - Number(b?.scene_number));
-    if (ordered.some((scene, index) => Number(scene?.scene_number) !== index + 1) || Math.abs(total - 600) > 1) {
-      return json(502, { error: "Studio AI screenplay failed scene numbering or ten-minute duration validation. Nothing was queued." });
+    const malformedScene = ordered.some((scene, index) => {
+      if (!scene || typeof scene !== "object" || Array.isArray(scene)) return true;
+      const duration = Number(scene.duration_seconds);
+      const dialogue = scene.dialogue;
+      return Number(scene.scene_number) !== index + 1
+        || !Number.isFinite(duration)
+        || Math.abs(duration - sceneDuration) > 0.01
+        || !String(scene.location || "").trim()
+        || !String(scene.action || "").trim()
+        || !String(scene.time_of_day || "").trim()
+        || !Array.isArray(scene.characters)
+        || scene.characters.length === 0
+        || !Array.isArray(dialogue)
+        || dialogue.length === 0
+        || dialogue.some(line => !line || typeof line !== "object"
+          || !String(line.speaker || "").trim()
+          || !String(line.text || "").trim());
+    });
+    const total = ordered.reduce((sum, scene) => sum + Number(scene.duration_seconds), 0);
+    if (malformedScene || !Number.isFinite(total) || Math.abs(total - 600) > 0.1) {
+      return json(502, { error: "Studio AI screenplay failed scene completeness, dialogue, numbering, or exact ten-minute timing validation. Nothing was queued." });
     }
     return json(200, { ok: true, model, screenplay });
   } catch (error) {
