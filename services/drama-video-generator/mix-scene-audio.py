@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
 import subprocess
 from pathlib import Path
 from typing import Any
@@ -47,6 +48,8 @@ def load_layers(path: Path | None, video_duration: float) -> list[dict[str, Any]
     layers = data.get("layers") if isinstance(data, dict) else None
     if not isinstance(layers, list):
         raise ValueError("Audio layer manifest must contain a layers array.")
+    if len(layers) > 20:
+        raise ValueError("Audio layer manifest cannot contain more than 20 layers.")
     validated = []
     for index, layer in enumerate(layers):
         if not isinstance(layer, dict):
@@ -63,9 +66,9 @@ def load_layers(path: Path | None, video_duration: float) -> list[dict[str, Any]
         if not isinstance(loop_value, bool):
             raise ValueError(f"Audio layer {index} loop must be a JSON boolean.")
         loop = loop_value
-        if start < 0 or start >= video_duration:
-            raise ValueError(f"Audio layer {index} start time is outside the video.")
-        if not 0 <= volume <= VOLUME_LIMITS[kind]:
+        if not math.isfinite(start) or start < 0 or start >= video_duration:
+            raise ValueError(f"Audio layer {index} start time must be finite and inside the video.")
+        if not math.isfinite(volume) or not 0 <= volume <= VOLUME_LIMITS[kind]:
             raise ValueError(
                 f"Audio layer {index} volume must be between 0 and {VOLUME_LIMITS[kind]}."
             )
