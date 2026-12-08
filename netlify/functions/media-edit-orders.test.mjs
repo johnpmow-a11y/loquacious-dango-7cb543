@@ -37,7 +37,7 @@ test('Genflo generation and status refresh are linked to the AI Studio job regis
 
 
 test('customer order responses hide unapproved provider task IDs and output URLs',()=>{
- assert.match(source,/const isAdmin=!customerId/);
+ assert.match(source,/isAdmin=Boolean\(session\)/);
  assert.match(source,/if\(!isAdmin\)for\(const key of \['genflo_task_id','ai_studio_job_id','genflo_result_url'/);
  assert.match(source,/if\(isAdmin\)Object\.assign\(order/);
 });
