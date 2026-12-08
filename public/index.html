@@ -760,6 +760,7 @@ async function adminDramaPanel(){
   if(savedProfile.accent)document.getElementById('dramaProductionAccent').value=savedProfile.accent;
   if(savedProfile.subtitle_language)document.getElementById('dramaSubtitleLanguage').value=savedProfile.subtitle_language;
   adminDramaR2Usage();
+  adminDramaRenderCharacterReferences();
   adminDramaLoadSceneDraft();
   adminDramaListSceneJobs();
   await adminDramaEngineStatus();
