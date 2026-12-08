@@ -193,6 +193,17 @@ class ExpectedShotDurationTests(unittest.TestCase):
     def test_legacy_job_without_target_remains_supported(self):
         worker.validate_expected_duration(5.0, None)
 
+class WorkerIdleShutdownTests(unittest.TestCase):
+    def test_idle_shutdown_stops_after_configured_empty_queue_window(self):
+        self.assertTrue(worker.idle_timeout_reached(600, 1000, 1600))
+
+    def test_idle_shutdown_does_not_stop_before_window(self):
+        self.assertFalse(worker.idle_timeout_reached(600, 1000, 1599.9))
+
+    def test_zero_idle_timeout_keeps_existing_unbounded_idle_behavior(self):
+        self.assertFalse(worker.idle_timeout_reached(0, 1000, 100000))
+
+
 class WorkflowSceneDurationTests(unittest.TestCase):
     def make_workflow(self):
         return {
