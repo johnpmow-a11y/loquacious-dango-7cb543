@@ -223,6 +223,30 @@ export async function handler(event) {
       return json(200, { ok: true, delivery, notification });
     }
 
+    if (action === 'delivery_reviews_list') {
+      const reviews = await db('aam_drama_episode_deliveries?select=id,episode_id,customer_id,decision,decision_note,created_at,decided_at&order=created_at.desc&limit=200');
+      const episodeIds = [...new Set(reviews.map(row => row.episode_id).filter(Boolean))];
+      const customerIds = [...new Set(reviews.map(row => row.customer_id).filter(Boolean))];
+      const [episodes, customers] = await Promise.all([
+        episodeIds.length
+          ? db(`aam_drama_episodes?select=id,episode_number,title&id=in.(${episodeIds.join(',')})`)
+          : Promise.resolve([]),
+        customerIds.length
+          ? db(`customers?select=id,name&id=in.(${customerIds.join(',')})`)
+          : Promise.resolve([])
+      ]);
+      const episodeById = new Map(episodes.map(row => [row.id, row]));
+      const customerById = new Map(customers.map(row => [row.id, row]));
+      return json(200, {
+        ok: true,
+        reviews: reviews.map(row => ({
+          ...row,
+          episode: episodeById.get(row.episode_id) || null,
+          customer: customerById.get(row.customer_id) || null
+        }))
+      });
+    }
+
     if (action === 'projects_list') {
       const projects = await db('aam_movie_studio_projects?select=id,title,genre,logline,project_data,created_at,updated_at&order=created_at.desc');
       return json(200, { ok: true, projects });
