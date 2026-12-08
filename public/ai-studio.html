@@ -30,7 +30,7 @@ let photoData='';
 $('photoFile').onchange=e=>{
  const f=e.target.files?.[0];if(!f)return;
  if(f.size>15*1024*1024){e.target.value='';return $('photoStatus').textContent='Choose an image smaller than 15 MB.';}
- if(!String(f.type||'').startsWith('image/')){e.target.value='';return $('photoStatus').textContent='Choose an image file.';}
+ if(!String(f.type||'').startsWith('image/')&&!/\.(heic|heif|jpe?g|png|webp)$/i.test(f.name||'')){e.target.value='';return $('photoStatus').textContent='Choose an image file.';}
  const r=new FileReader();r.onload=()=>{photoData=String(r.result);$('photoPreview').src=photoData;$('photoPreview').style.display='block';$('photoStatus').textContent='Photo ready in this browser.';};r.readAsDataURL(f);
 };
 $('clearPhoto').onclick=()=>{photoData='';$('photoFile').value='';$('photoPreview').removeAttribute('src');$('photoPreview').style.display='none';$('photoStatus').textContent='Photo removed.';};
