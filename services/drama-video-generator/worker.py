@@ -70,11 +70,16 @@ def ensure_naija_tts_assets() -> None:
     repo_dir = Path(os.environ.get("DRAMA_NAIJA_TTS_REPO_DIR", "")).expanduser()
     sparkvox_dir = Path(os.environ.get("DRAMA_NAIJA_SPARKVOX_DIR", "")).expanduser()
     python = Path(os.environ.get("DRAMA_NAIJA_TTS_PYTHON", "")).expanduser()
+    required_model_files = (
+        "speaker_global_tokens.json", "config.yaml", "BiCodec/model.safetensors",
+        "LLM/config.json", "LLM/model.safetensors",
+        "wav2vec2-large-xlsr-53/config.json", "wav2vec2-large-xlsr-53/pytorch_model.bin",
+    )
     required_assets_ready = (
-        (model_dir / "speaker_global_tokens.json").is_file()
-        and (model_dir / "config.yaml").is_file()
+        all((model_dir / name).is_file() for name in required_model_files)
         and (repo_dir / "src" / "inference.py").is_file()
         and (sparkvox_dir / "sparkvox" / "tools" / "tokenizer" / "audio_tokenizer" / "bicodec" / "audio_tokenizer.py").is_file()
+        and (sparkvox_dir / "sparkvox" / "models" / "codec" / "BiCodec" / "modules" / "generator.py").is_file()
         and python.is_file()
     )
     if required_assets_ready:
