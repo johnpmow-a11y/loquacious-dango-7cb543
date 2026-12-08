@@ -3,7 +3,7 @@
 begin;
 
 create table if not exists public.aam_ai_studio_provider_secrets (
-  provider text primary key check (provider in ('genflo','fal')),
+  provider text primary key check (provider in ('genflo','fal','openai')),
   ciphertext text not null,
   iv text not null,
   auth_tag text not null,
