@@ -12,6 +12,19 @@ register = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(register)
 
 
+class SceneBatchCountTests(unittest.TestCase):
+    def test_accepts_exact_111_scene_manifest_and_queue(self):
+        register.validate_scene_batch_count([{} for _ in range(111)], [{} for _ in range(111)])
+
+    def test_rejects_short_manifest(self):
+        with self.assertRaisesRegex(RuntimeError, "exactly 111"):
+            register.validate_scene_batch_count([{} for _ in range(110)], [{} for _ in range(111)])
+
+    def test_rejects_short_queue(self):
+        with self.assertRaisesRegex(RuntimeError, "exactly 111"):
+            register.validate_scene_batch_count([{} for _ in range(111)], [{} for _ in range(110)])
+
+
 class RegistrationOwnershipTests(unittest.TestCase):
     def test_requires_draft_episode_with_active_assembling_claim(self):
         register.validate_registration_state({"status": "draft", "production_status": "assembling"})
