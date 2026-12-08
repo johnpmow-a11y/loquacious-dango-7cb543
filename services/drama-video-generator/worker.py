@@ -647,8 +647,11 @@ def build_audio_layers_manifest(job: dict, work_dir: Path) -> Path | None:
         raw_volume = layer.get("volume", 0.15 if kind != "sfx" else 0.8)
         if isinstance(raw_start, bool) or isinstance(raw_volume, bool):
             raise RuntimeError(f"Audio layer {index} start time and volume must be numeric.")
-        start = float(raw_start)
-        volume = float(raw_volume)
+        try:
+            start = float(raw_start)
+            volume = float(raw_volume)
+        except (TypeError, ValueError, OverflowError) as exc:
+            raise RuntimeError(f"Audio layer {index} start time and volume must be numeric.") from exc
         if not math.isfinite(start) or start < 0 or (expected_duration is not None and start >= expected_duration):
             raise RuntimeError(f"Audio layer {index} start time must be finite and inside the scene.")
         if not math.isfinite(volume) or not 0 <= volume <= volume_limits[kind]:
