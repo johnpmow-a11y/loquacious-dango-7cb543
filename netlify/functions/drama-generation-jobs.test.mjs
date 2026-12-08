@@ -509,6 +509,7 @@ test('admin can enqueue a scene with an approved group opening frame', async () 
         negative_prompt: 'No frozen poses.',
         expected_duration_seconds: 5,
         dialogue: [{ speaker: 'Stanley', text: 'We should go now.' }],
+        characters: ['Stanley', 'Amara'],
         workflow: {
           '1': { class_type: 'CLIPTextEncode', inputs: { text: '{{DRAMA_PROMPT}}' } },
           '2': { class_type: 'LoadImage', inputs: { image: '{{DRAMA_APPROVED_OPENING_FRAME}}' } },
@@ -564,6 +565,7 @@ test('admin cannot enqueue a group opening frame approved for another scene', as
         prompt: 'Stanley and Amara meet beside the family house at dawn.',
         expected_duration_seconds: 5,
         dialogue: [{ speaker: 'Stanley', text: 'We should go now.' }],
+        characters: ['Stanley', 'Amara'],
         workflow: {
           '1': { class_type: 'CLIPTextEncode', inputs: { text: '{{DRAMA_PROMPT}}' } },
           '2': { class_type: 'LoadImage', inputs: { image: '{{DRAMA_APPROVED_OPENING_FRAME}}' } },
