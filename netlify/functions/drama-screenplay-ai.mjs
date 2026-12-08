@@ -94,6 +94,12 @@ export async function handler(event) {
     const apiKey = String(process.env.OPENAI_API_KEY || "").trim();
     if (!apiKey) return json(503, { error: "Studio AI is not connected yet. Add OPENAI_API_KEY to the Netlify server environment before using AI screenplay generation." });
     const model = String(process.env.DRAMA_SCREENPLAY_MODEL || "gpt-6.2-astra").trim();
+    const baseScreenplay = body.base_screenplay && typeof body.base_screenplay === "object" && !Array.isArray(body.base_screenplay)
+      ? body.base_screenplay : null;
+    const revisionMode = Boolean(baseScreenplay);
+    if (revisionMode && stableJson(baseScreenplay).length > 180000) {
+      return json(413, { error: "The screenplay is too large to revise safely in one request. Nothing was changed." });
+    }
     const profile = body.production_profile && typeof body.production_profile === "object" ? body.production_profile : {};
     const country = String(profile.country || "Choose the most suitable country").slice(0, 120);
     const language = String(profile.language || "English").slice(0, 120);
@@ -102,6 +108,13 @@ export async function handler(event) {
     const instructions = [
       "You are the All Ads Manager Movie Studio's senior story-development and production-planning intelligence.",
       "Turn the user's plain-language idea into a complete, coherent, original, production-ready ten-minute live-action episode. Do not merely summarize the idea.",
+      ...(revisionMode ? [
+        "SCREENPLAY REVISION MODE: the user supplied an existing complete screenplay and a new edit instruction. Return the complete revised screenplay JSON, not a summary or patch.",
+        "Treat the supplied screenplay as the locked source of truth. Apply the user's requested edit exactly and minimally. Preserve every unaffected scene, event, character, dialogue line, location, shot instruction, wardrobe detail, prop, timing, and continuity fact. Do not rewrite, improve, shorten, expand, reorder or regenerate unrelated content.",
+        "Keep the episode number, complete production_bible and complete character_bible byte-for-byte equivalent in meaning to the source. Do not change character identity, appearance, age, voice, wardrobe definitions or the production setting. If the user explicitly requests a change to one of these locked items, do not silently apply it: report that the request conflicts with the current identity/production lock and require an explicit project-level update instead.",
+        "If the instruction names a scene number, edit only that scene unless the user explicitly requests related changes elsewhere. If the instruction says remove an element, ensure it is absent from the revised visual prompts, action and dialogue, not merely described as removed. Preserve all unrelated details.",
+        "If the requested edit cannot be applied without changing protected facts or if the target is ambiguous, return the source screenplay unchanged. Do not guess.",
+      ] : []),
       "Reason carefully about plot causality, character motivation, scene geography, emotional progression, pacing, cultural authenticity, continuity, dialogue timing, and a satisfying ending.",
       "The setting must reflect contemporary 2026 life unless the user explicitly requests another period. Avoid stereotypes and invented cultural facts.",
       "Return one JSON object only, with episode_number, title, synopsis, continuity_notes, production_profile, production_bible, character_bible.characters, and scenes.",
@@ -135,8 +148,16 @@ export async function handler(event) {
       ? JSON.stringify(body.continuity_context).slice(0, 18000)
       : "";
     const userInput = [
-      "USER'S MOVIE IDEA OR NEXT-EPISODE DIRECTION:",
-      idea,
+      ...(revisionMode ? [
+        "REVISION REQUEST FROM THE USER:",
+        idea,
+        "",
+        "COMPLETE SOURCE SCREENPLAY TO REVISE (authoritative; preserve all unrelated material):",
+        JSON.stringify(baseScreenplay)
+      ] : [
+        "USER'S MOVIE IDEA OR NEXT-EPISODE DIRECTION:",
+        idea
+      ]),
       "",
       "PREVIOUS PROJECT CONTINUITY (preserve established facts, characters, relationships, locations and unresolved plot threads; do not restart the story):",
       continuityContext || "This is the first episode; establish the story world from the user's idea.",
@@ -194,6 +215,14 @@ export async function handler(event) {
     const screenplayCountryKey = canonicalCountry(productionBible.setting_country);
     if (!automaticCountryChoice && requestedCountryKey !== screenplayCountryKey) {
       return json(502, { error: `Studio AI changed the selected production country from "${requestedCountry}" to "${String(productionBible.setting_country).slice(0, 120)}". Nothing was queued; retry with the selected country preserved.` });
+    }
+    if (revisionMode) {
+      const sameEpisode = Number(screenplay?.episode_number) === Number(baseScreenplay?.episode_number);
+      const sameProductionBible = stableJson(screenplay?.production_bible) === stableJson(baseScreenplay?.production_bible);
+      const sameCharacterBible = stableJson(screenplay?.character_bible) === stableJson(baseScreenplay?.character_bible);
+      if (!sameEpisode || !sameProductionBible || !sameCharacterBible) {
+        return json(502, { error: "The revision attempted to change the episode number, production bible or character identity lock. The original screenplay is unchanged; please narrow the edit request." });
+      }
     }
     const charactersForValidation = screenplay?.character_bible?.characters;
     const incompleteCharacter = !charactersForValidation || typeof charactersForValidation !== "object" ||
