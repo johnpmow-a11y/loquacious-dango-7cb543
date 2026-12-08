@@ -28,4 +28,4 @@ A daily schedule is a target, not a guarantee when using shared free GPU capacit
 
 ## Current status
 
-This file defines the desired release policy only. It does not mean any episode has been generated, rendered, uploaded, or scheduled. No GPU host has been connected and no video render has been verified yet.
+This file defines the desired release policy. The Admin Movie Studio now stores the first release date, initial batch size, daily batch size and optional final episode number, and previews due episode dates. It does not yet create due episode drafts or automatically queue/generate them on a daily schedule. No episode has been generated, rendered, uploaded or playback-verified in the live project.
