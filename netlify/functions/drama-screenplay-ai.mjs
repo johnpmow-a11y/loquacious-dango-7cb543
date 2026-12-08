@@ -98,7 +98,7 @@ export async function handler(event) {
       ? body.base_screenplay : null;
     const revisionMode = Boolean(baseScreenplay);
     const revisionSceneNumbers = revisionMode
-      ? [...new Set([...idea.matchAll(/\\bscene\\s*#?\\s*(\\d{1,3})\\b/gi)].map(match => Number(match[1])))].filter(number => number >= 1 && number <= 111)
+      ? [...new Set([...idea.matchAll(/\bscene\s*#?\s*(\d{1,3})\b/gi)].map(match => Number(match[1])))].filter(number => number >= 1 && number <= 111)
       : [];
     const revisionIsGlobal = revisionMode && /\\b(all scenes|every scene|throughout the episode|entire episode|whole episode|all the way through)\\b/i.test(idea);
     if (revisionMode && !revisionSceneNumbers.length && !revisionIsGlobal) {
