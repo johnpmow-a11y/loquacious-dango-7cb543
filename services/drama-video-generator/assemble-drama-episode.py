@@ -137,6 +137,10 @@ def assemble(manifest_path: Path, output: Path, target_seconds: float = 600.0, t
 
     output = output.resolve()
     output.parent.mkdir(parents=True, exist_ok=True)
+    use_r2 = os.environ.get("DRAMA_STORAGE_PROVIDER", "supabase").strip().lower() == "r2"
+    video_bitrate = os.environ.get("DRAMA_FINAL_VIDEO_BITRATE", "2500k" if use_r2 else "1050k")
+    video_maxrate = os.environ.get("DRAMA_FINAL_VIDEO_MAXRATE", "2700k" if use_r2 else "1100k")
+    video_bufsize = os.environ.get("DRAMA_FINAL_VIDEO_BUFSIZE", "5400k" if use_r2 else "2200k")
     with tempfile.TemporaryDirectory(prefix="aam-episode-") as temp_dir:
         temp = Path(temp_dir)
         normalized: list[Path] = []
@@ -177,7 +181,7 @@ def assemble(manifest_path: Path, output: Path, target_seconds: float = 600.0, t
             "-vf", f"tpad=stop_mode=clone:stop_duration=1,trim=duration={target_seconds:.3f},setpts=PTS-STARTPTS",
             "-af", f"apad=pad_dur=1,atrim=duration={target_seconds:.3f},asetpts=PTS-STARTPTS",
             "-c:v", "libx264", "-pix_fmt", "yuv420p", "-preset", "veryfast",
-            "-b:v", "1050k", "-maxrate", "1100k", "-bufsize", "2200k", "-c:a", "aac", "-b:a", "128k", "-c:s", "mov_text", "-ar", "48000", "-ac", "2",
+            "-b:v", video_bitrate, "-maxrate", video_maxrate, "-bufsize", video_bufsize, "-c:a", "aac", "-b:a", "128k", "-c:s", "mov_text", "-ar", "48000", "-ac", "2",
             "-movflags", "+faststart", str(exact),
         ], timeout=1800)
         require_subtitle_preservation(output, exact)
