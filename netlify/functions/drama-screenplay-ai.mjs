@@ -253,7 +253,7 @@ export async function handler(event) {
         text: { format: { type: "json_object" } },
         max_output_tokens: 30000
       }),
-      signal: AbortSignal.timeout(240000)
+      signal: AbortSignal.timeout(480000)
     });
     const data = await response.json().catch(() => ({}));
     if (!response.ok) {
