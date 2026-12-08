@@ -125,7 +125,7 @@ def main() -> None:
         code = (
             "from huggingface_hub import snapshot_download; "
             f"snapshot_download(repo_id='9jaLingo/9jaLingo-TTS-African-ckpt-25k', "
-            f"local_dir={str(model_dir)!r}, local_dir_use_symlinks=False)"
+            f"local_dir={str(model_dir)!r})"
         )
         run([python, "-c", code], timeout=3600)
 
