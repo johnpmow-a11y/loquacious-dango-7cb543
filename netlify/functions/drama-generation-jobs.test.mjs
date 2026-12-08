@@ -208,6 +208,116 @@ test('admin queues a scene with ordered dialogue and an approved target duration
 });
 
 
+test('queues a project-owned lead-character reference with a Wan 2.2 workflow', async () => {
+  const originalFetch = globalThis.fetch;
+  process.env.SUPABASE_URL = 'https://example.supabase.co';
+  process.env.SUPABASE_SERVICE_ROLE_KEY = 'test-service-role-key';
+  const projectId = '33333333-3333-4333-8333-333333333333';
+  let inserted = null;
+  globalThis.fetch = async (url, options = {}) => {
+    const target = String(url);
+    if (target.includes('/rest/v1/admin_sessions')) {
+      return new Response(JSON.stringify([{ token: '11111111-1111-4111-8111-111111111111' }]), { status: 200 });
+    }
+    if (target.includes('/rest/v1/aam_drama_episodes?')) {
+      return new Response(JSON.stringify([{
+        id: '22222222-2222-4222-8222-222222222222',
+        status: 'draft',
+        movie_project_id: projectId
+      }]), { status: 200 });
+    }
+    if (target.includes('/rest/v1/aam_drama_generation_jobs') && options.method === 'POST') {
+      inserted = JSON.parse(options.body)[0];
+      return new Response(JSON.stringify([inserted]), { status: 201 });
+    }
+    throw new Error('Unexpected fetch: ' + target);
+  };
+  try {
+    const response = await handler({
+      httpMethod: 'POST',
+      body: JSON.stringify({
+        token: '11111111-1111-4111-8111-111111111111',
+        action: 'enqueue',
+        episode_id: '22222222-2222-4222-8222-222222222222',
+        scene_number: 1,
+        prompt: 'A cinematic close-up of Stanley entering the Lagos market.',
+        expected_duration_seconds: 5,
+        dialogue: [{ speaker: 'Stanley', text: 'Good morning.' }],
+        workflow: {
+          '1': { class_type: 'LoadImage', inputs: { image: '{{DRAMA_REFERENCE_IMAGE}}' } },
+          '2': { class_type: 'CLIPTextEncode', inputs: { text: '{{DRAMA_PROMPT}}' } },
+          '3': { class_type: 'SaveVideo', inputs: { video: ['10', 0] } },
+          __drama_character_references: [{
+            character_name: 'Stanley',
+            storage_path: 'admin/drama-character-references/' + projectId + '/stanley-123.png',
+            mime_type: 'image/png'
+          }]
+        }
+      })
+    });
+    const result = JSON.parse(response.body);
+    assert.equal(response.statusCode, 200);
+    assert.equal(inserted.workflow.__drama_character_references[0].character_name, 'Stanley');
+    assert.equal(result.job.scene_number, 1);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test('rejects a character reference image belonging to another movie project', async () => {
+  const originalFetch = globalThis.fetch;
+  process.env.SUPABASE_URL = 'https://example.supabase.co';
+  process.env.SUPABASE_SERVICE_ROLE_KEY = 'test-service-role-key';
+  let inserted = false;
+  globalThis.fetch = async (url, options = {}) => {
+    const target = String(url);
+    if (target.includes('/rest/v1/admin_sessions')) {
+      return new Response(JSON.stringify([{ token: '11111111-1111-4111-8111-111111111111' }]), { status: 200 });
+    }
+    if (target.includes('/rest/v1/aam_drama_episodes?')) {
+      return new Response(JSON.stringify([{
+        id: '22222222-2222-4222-8222-222222222222',
+        status: 'draft',
+        movie_project_id: '33333333-3333-4333-8333-333333333333'
+      }]), { status: 200 });
+    }
+    if (target.includes('/rest/v1/aam_drama_generation_jobs') && options.method === 'POST') {
+      inserted = true;
+      return new Response('[]', { status: 201 });
+    }
+    throw new Error('Unexpected fetch: ' + target);
+  };
+  try {
+    const response = await handler({
+      httpMethod: 'POST',
+      body: JSON.stringify({
+        token: '11111111-1111-4111-8111-111111111111',
+        action: 'enqueue',
+        episode_id: '22222222-2222-4222-8222-222222222222',
+        scene_number: 1,
+        prompt: 'A cinematic close-up of Stanley entering the Lagos market.',
+        expected_duration_seconds: 5,
+        dialogue: [{ speaker: 'Stanley', text: 'Good morning.' }],
+        workflow: {
+          '1': { class_type: 'LoadImage', inputs: { image: '{{DRAMA_REFERENCE_IMAGE}}' } },
+          '2': { class_type: 'CLIPTextEncode', inputs: { text: '{{DRAMA_PROMPT}}' } },
+          '3': { class_type: 'SaveVideo', inputs: { video: ['10', 0] } },
+          __drama_character_references: [{
+            character_name: 'Stanley',
+            storage_path: 'admin/drama-character-references/44444444-4444-4444-8444-444444444444/stanley-123.png',
+            mime_type: 'image/png'
+          }]
+        }
+      })
+    });
+    assert.equal(response.statusCode, 400);
+    assert.match(JSON.parse(response.body).error, /under this movie project/i);
+    assert.equal(inserted, false);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
 test('retry returns conflict when the failed scene was changed concurrently', async () => {
   const originalFetch = globalThis.fetch;
   const originalConverterUrl = process.env.DRAMA_VIDEO_CONVERTER_URL;
