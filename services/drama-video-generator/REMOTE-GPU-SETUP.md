@@ -25,8 +25,9 @@ Set these only in the remote Studio's private environment/secrets UI. Never put 
 - `SUPABASE_URL`: the existing project URL.
 - `SUPABASE_SERVICE_ROLE_KEY`: the existing service-role key (server-side secret only).
 - `DRAMA_VIDEO_CONVERTER_SECRET`: the worker's existing server-side secret if required by the deployment contract.
+- Optional Cloudflare R2: `DRAMA_STORAGE_PROVIDER=r2`, `R2_ACCOUNT_ID`, `R2_BUCKET_NAME`, `R2_ACCESS_KEY_ID`, and `R2_SECRET_ACCESS_KEY`. Add the same R2 settings to Netlify so the app can create signed playback URLs. Keep the bucket private.
 
-The project uses its existing private Supabase storage bucket. Do not create a second Supabase project or make the bucket public.
+The project can use its existing private Supabase storage bucket or an existing private Cloudflare R2 bucket. Do not create a second Supabase project or make either bucket public.
 
 ## Start procedure
 
@@ -39,7 +40,7 @@ The project uses its existing private Supabase storage bucket. Do not create a s
    `bash services/drama-video-generator/install-self-hosted.sh`
 7. The installer first verifies that the host's existing PyTorch can access CUDA. It preserves that driver-matched PyTorch/CUDA stack rather than replacing it with a guessed wheel, then installs ComfyUI dependencies under version constraints and downloads the public Wan 2.1 1.3B model files. When Supabase secrets are present, it also installs and verifies the separate offline Kokoro dialogue/audio environment, starts ComfyUI locally, and starts the queue worker with `DRAMA_TTS_PYTHON` pointed at that environment. It does not publish ComfyUI to the public internet.
 8. Export a valid ComfyUI **API-format** workflow containing the `{{DRAMA_PROMPT}}` placeholder. A workflow is not ready until an actual video+audio test render succeeds.
-9. Stop the Studio when the free allocation is exhausted or before any paid usage could begin. Save output files to the project's private Supabase bucket, not only temporary Studio disk.
+9. Stop the Studio when the free allocation is exhausted or before any paid usage could begin. Save output files to the configured private Supabase or R2 bucket, not only temporary Studio disk.
 
 ## Important limitations
 
