@@ -21,6 +21,12 @@ function decryptStudioSecret(row){
  decipher.setAuthTag(Buffer.from(row.auth_tag,'base64'));
  return Buffer.concat([decipher.update(Buffer.from(row.ciphertext,'base64')),decipher.final()]).toString('utf8');
 }
+async function verifyGenfloKeyForGeneration(key){
+ try{
+  const response=await fetch('https://api.genflo.io/api/saas?task_id=0',{headers:{'x-apikey':key},signal:AbortSignal.timeout(10000)});
+  return response.status===404||response.ok;
+ }catch{return false;}
+}
 async function genfloKey(){
  let encrypted=null;
  try{const rows=await db('aam_ai_studio_provider_secrets?select=ciphertext,iv,auth_tag&provider=eq.genflo&limit=1');encrypted=rows[0]||null;}catch{}
@@ -138,7 +144,7 @@ export async function handler(event){try{
 if(event.httpMethod==='GET'){const q=event.queryStringParameters||{},token=String(q.token||'');
  if(q.action==='check_photo_editor_availability'){
   if(!await getSession(token,false))return json(401,{error:'Please log in again.'});
-  try{const key=await genfloKey();return json(200,{ok:true,available:Boolean(key)});}catch{return json(200,{ok:true,available:false});}
+  try{const key=await genfloKey();const verified=await verifyGenfloKeyForGeneration(key);return json(200,{ok:true,available:verified});}catch{return json(200,{ok:true,available:false});}
  }
  let session=await getSession(token,true),customerId=null,isAdmin=Boolean(session);if(!session){session=await getSession(token,false);if(!session)return json(401,{error:'Please log in again.'});customerId=session.customer_id;isAdmin=false;}const rowsA=await db('service_payments?select=reference,customer_id,service,details,status,created_at,paid_at,amount_kobo&service=eq.Adjust%20Clothes&order=created_at.desc');const rowsB=await db('service_payments?select=reference,customer_id,service,details,status,created_at,paid_at,amount_kobo&service=eq.Picture%20to%20Video%20Editing&order=created_at.desc');const rowsC=await db('service_payments?select=reference,customer_id,service,details,status,created_at,paid_at,amount_kobo&service=eq.AI%20Photo%20Editor&order=created_at.desc');const rows=[...rowsA,...rowsB,...rowsC].sort((a,b)=>new Date(b.created_at)-new Date(a.created_at));const selected=customerId?rows.filter(x=>x.customer_id===customerId):rows;const ids=[...new Set(selected.map(x=>x.customer_id))];const customers=ids.length?await db(`customers?select=id,name&id=in.(${ids.map(encodeURIComponent).join(',')})`):[];const names=Object.fromEntries(customers.map(c=>[c.id,c.name]));const orders=await Promise.all(selected.map(async x=>{
  const details=detailsOf(x.details),safeDetails={...details};
