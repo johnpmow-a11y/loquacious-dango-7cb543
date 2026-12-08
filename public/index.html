@@ -1128,7 +1128,7 @@ async function adminDramaRunScreenplayJob(requestBody,status,progressText){
   }
  };
  const poll=async jobId=>{
-  const deadline=Date.now()+10*60*1000;
+  const deadline=Date.now()+13*60*1000;
   while(Date.now()<deadline){
    await new Promise(resolve=>setTimeout(resolve,4000));
    const job=await statusFor(jobId);
