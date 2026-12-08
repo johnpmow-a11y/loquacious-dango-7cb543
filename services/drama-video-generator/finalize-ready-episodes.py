@@ -135,7 +135,7 @@ def run(max_episodes: int = 1, episode_id: str | None = None) -> int:
     work_root.mkdir(parents=True, exist_ok=True)
 
     # Recover a finalization claim left behind by a worker that was terminated
-    # for more than three hours. Normal assembly is protected from being stolen.
+    # for more than five hours. Normal assembly is protected from being stolen.
     stale_before = (datetime.now(timezone.utc) - timedelta(hours=5)).isoformat()
     patch_rows(
         url, key,
