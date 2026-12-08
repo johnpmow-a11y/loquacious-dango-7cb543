@@ -70,7 +70,13 @@ def ensure_naija_tts_assets() -> None:
     repo_dir = Path(os.environ.get("DRAMA_NAIJA_TTS_REPO_DIR", "")).expanduser()
     sparkvox_dir = Path(os.environ.get("DRAMA_NAIJA_SPARKVOX_DIR", "")).expanduser()
     python = Path(os.environ.get("DRAMA_NAIJA_TTS_PYTHON", "")).expanduser()
-    if model_dir.is_dir() and repo_dir.is_dir() and sparkvox_dir.is_dir() and python.is_file():
+    required_assets_ready = (
+        (model_dir / "speaker_global_tokens.json").is_file()
+        and (repo_dir / "src" / "inference.py").is_file()
+        and (sparkvox_dir / "sparkvox" / "tools" / "tokenizer" / "audio_tokenizer" / "bicodec" / "audio_tokenizer.py").is_file()
+        and python.is_file()
+    )
+    if required_assets_ready:
         NAIJA_TTS_ASSETS_READY = True
         return
     auto_setup = str(os.environ.get("DRAMA_NAIJA_TTS_AUTO_SETUP", "true")).strip().lower()
