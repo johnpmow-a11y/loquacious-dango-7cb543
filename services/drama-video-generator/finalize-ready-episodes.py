@@ -122,7 +122,7 @@ def finalize_one(url: str, key: str, episode: dict, work_root: Path) -> bool:
             message = (exc.stderr or exc.stdout or message)[-2500:]
         patch_rows(
             url, key,
-            f"aam_drama_episodes?id=eq.{quote(episode_id)}&production_status=eq.assembling",
+            f"aam_drama_episodes?id=eq.{quote(episode_id)}&status=eq.draft&production_status=eq.assembling",
             {"production_status": "rendering", "last_error": f"Automatic assembly failed: {message}"[:4000],
              "updated_at": datetime.now(timezone.utc).isoformat()},
         )
@@ -140,7 +140,7 @@ def run(max_episodes: int = 1, episode_id: str | None = None) -> int:
     stale_before = (datetime.now(timezone.utc) - timedelta(hours=5)).isoformat()
     patch_rows(
         url, key,
-        f"aam_drama_episodes?production_status=eq.assembling&updated_at=lt.{quote(stale_before, safe='')}",
+        f"aam_drama_episodes?status=eq.draft&production_status=eq.assembling&updated_at=lt.{quote(stale_before, safe='')}",
         {"production_status": "rendering", "last_error": "Recovered an expired automatic-assembly claim.",
          "updated_at": datetime.now(timezone.utc).isoformat()},
     )
