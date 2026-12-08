@@ -65,7 +65,7 @@ def main() -> None:
         source = Path(downloaded)
         if not source.is_file() or source.stat().st_size < 1024 * 1024:
             raise RuntimeError(f"Model download did not produce a valid file: {filename}")
-        shutil.copy2(source, destination)
+        source.replace(destination)
         print(f"Installed: {destination}")
 
     print("Wan 2.2 TI2V-5B files are present.")
