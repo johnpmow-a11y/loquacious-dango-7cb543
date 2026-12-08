@@ -146,3 +146,21 @@ test('allows the AI to choose a country when the production profile is automatic
   }, 'Choose the most suitable country');
   assert.equal(response.statusCode, 200);
 });
+
+
+test('does not confuse short country codes with unrelated country names', async () => {
+  const { response } = await runWithScreenplay(106, value => {
+    value.production_bible.setting_country = 'Australia';
+    return value;
+  }, 'US');
+  assert.equal(response.statusCode, 502);
+  assert.match(JSON.parse(response.body).error, /changed the selected production country from "US" to "Australia"/);
+});
+
+test('accepts recognized country-name aliases without changing the intended setting', async () => {
+  const { response } = await runWithScreenplay(106, value => {
+    value.production_bible.setting_country = 'United States';
+    return value;
+  }, 'America');
+  assert.equal(response.statusCode, 200);
+});
