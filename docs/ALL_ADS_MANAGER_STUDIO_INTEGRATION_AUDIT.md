@@ -16,6 +16,7 @@ This audit joins the existing Movie Studio production engine with the earlier Al
 - Existing remote GPU worker heartbeat and ComfyUI status monitoring.
 - Exact all-time scene-job counts via a service-role-only database function.
 - An admin queue distribution chart based on those exact counts, plus the existing measured-capacity panel.
+- The 111-scene screenplay request uses an asynchronous job flow: authenticated start endpoint, single-claim Netlify background worker, and authenticated status polling. This avoids relying on a synchronous Netlify request for a multi-minute screenplay response. The admin job list omits the stored request body and full screenplay result; the dedicated status endpoint returns the completed screenplay to the current admin session.
 - AI Studio admin job monitor that includes both generic Movie/Photo Studio registry jobs and the existing Movie Studio scene queue.
 - Admin-only encrypted OpenAI/Genflo/Fal provider-key management.
 - Customer AI Studio entry with a local-only Movie brief workspace and a Photo Editor handoff into the existing paid editing-order workflow.
@@ -37,7 +38,7 @@ This audit joins the existing Movie Studio production engine with the earlier Al
 3. `20261208160000_aam_drama_queue_counts_and_permissions.sql`
 4. `20261208170000_aam_ai_studio_openai_provider.sql`
 
-These migrations are source-controlled. A later direct verification pass applied the AI Studio job-registry and provider-secret migrations, as well as the queue-count/permissions migration, to the existing live Supabase project. Both AI Studio tables were verified with RLS enabled and no direct browser-role access. The job registry and provider-secret table currently contain zero rows; no provider key is stored in either table. The provider allow-list now includes `openai` for the Movie Studio screenplay endpoint.
+These migrations are source-controlled. A later direct verification pass applied the AI Studio job-registry, provider-secret, OpenAI-provider allow-list and queue-count/permissions migrations to the existing live Supabase project. Both AI Studio tables were verified with RLS enabled and no direct browser-role access. The job registry and provider-secret table currently contain zero rows; no provider key is stored in either table. The provider allow-list now includes `openai` for the Movie Studio screenplay endpoint.
 
 ## Live Supabase observations from the inspection
 
