@@ -97,7 +97,7 @@ class GpuRunnerNotebookTests(unittest.TestCase):
         self.assertIn("qwen_2.5_vl_7b_fp8_scaled.safetensors", source)
         self.assertIn("qwen_image_vae.safetensors", source)
         self.assertIn("TextEncodeQwenImageEditPlus", source)
-        self.assertIn("No downloads, model loading, prompt submission, or generation", source)
+        self.assertIn("no downloads, model loading, prompt submission, or generation", source)
 
 if __name__ == "__main__":
     unittest.main()
