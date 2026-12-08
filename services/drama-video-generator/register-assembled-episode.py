@@ -69,7 +69,12 @@ def inspect_video(path: Path, expected_number: int, expected_title: str, expecte
 
 
 def api_headers(key: str) -> dict[str, str]:
-    return {"apikey": key, "Authorization": f"Bearer {key}", "Content-Type": "application/json"}
+    result = {"apikey": key, "Content-Type": "application/json"}
+    # Supabase sb_secret_ keys are API keys, not JWTs; legacy service-role
+    # JWTs still require the Authorization Bearer header.
+    if not key.startswith("sb_secret_"):
+        result["Authorization"] = f"Bearer {key}"
+    return result
 
 
 def request_json(url: str, key: str, path: str) -> list[dict]:
