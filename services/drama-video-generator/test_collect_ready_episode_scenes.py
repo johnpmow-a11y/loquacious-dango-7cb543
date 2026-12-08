@@ -85,6 +85,28 @@ class EpisodeCollectionTests(unittest.TestCase):
         with patch.dict("os.environ", {"R2_BUCKET_NAME": "private-bucket"}):
             self.assertEqual(len(collector.validate_jobs(jobs, episode_id)), 111)
 
+    def test_rejects_boolean_scene_duration(self):
+        jobs = [
+            {"scene_number": number, "status": "ready",
+             "output_media_path": f"admin/drama-generated/x/scene-{number:03d}.mp4",
+             "output_duration_seconds": 600 / 111}
+            for number in range(1, 112)
+        ]
+        jobs[0]["output_duration_seconds"] = True
+        with self.assertRaisesRegex(RuntimeError, "valid measured duration"):
+            collector.validate_jobs(jobs)
+
+    def test_rejects_non_finite_scene_duration(self):
+        jobs = [
+            {"scene_number": number, "status": "ready",
+             "output_media_path": f"admin/drama-generated/x/scene-{number:03d}.mp4",
+             "output_duration_seconds": 600 / 111}
+            for number in range(1, 112)
+        ]
+        jobs[0]["output_duration_seconds"] = float("nan")
+        with self.assertRaisesRegex(RuntimeError, "valid measured duration"):
+            collector.validate_jobs(jobs)
+
     def test_download_scene_uses_r2_for_r2_media_refs(self):
         import tempfile
         from unittest.mock import patch
