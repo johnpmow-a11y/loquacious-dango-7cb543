@@ -577,7 +577,7 @@ def _auto_select_audio_layers(job: dict, asset_root: Path) -> list[dict]:
         if kind not in ("ambience", "music", "sfx") or not isinstance(tags, list) or not tags:
             raise RuntimeError("Each catalog asset needs a valid kind and non-empty tags array.")
         normalized_tags = [str(tag).strip().casefold() for tag in tags if str(tag).strip()]
-        matched = [tag for tag in normalized_tags if re.search(r"(?<!\\w)" + re.escape(tag) + r"(?!\\w)", context)]
+        matched = [tag for tag in normalized_tags if re.search(r"(?<!\w)" + re.escape(tag) + r"(?!\w)", context)]
         if not matched or kind in used_kinds:
             continue
         asset = str(entry.get("asset") or "").strip()
