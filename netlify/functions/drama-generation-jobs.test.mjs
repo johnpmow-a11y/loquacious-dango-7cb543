@@ -254,7 +254,7 @@ test('admin queues a scene with ordered dialogue and an approved target duration
         prompt: 'A cinematic Nigerian family drama scene in a modest Lagos living room.',
         negative_prompt: 'No cartoon look or distorted faces.',
         expected_duration_seconds: 5.06,
-        dialogue: [{ speaker: 'Stanley', text: 'We need to find the original register.', voice: 'am_michael', speed: 1 }],
+        dialogue: [{ speaker: 'Stanley', text: 'We need to find the original register.', subtitle_text: 'We must find the original register.', voice: 'am_michael', speed: 1 }],
         workflow: {
           '1': { class_type: 'CLIPTextEncode', inputs: { text: '{{DRAMA_PROMPT}}' } },
           '2': { class_type: 'SaveVideo', inputs: { filename_prefix: 'aam-drama/test' } }
@@ -264,7 +264,7 @@ test('admin queues a scene with ordered dialogue and an approved target duration
     const result = JSON.parse(response.body);
     assert.equal(response.statusCode, 200);
     assert.equal(inserted.expected_duration_seconds, 5.06);
-    assert.deepEqual(inserted.dialogue, [{ speaker: 'Stanley', text: 'We need to find the original register.', voice: 'am_michael', speed: 1 }]);
+    assert.deepEqual(inserted.dialogue, [{ speaker: 'Stanley', text: 'We need to find the original register.', subtitle_text: 'We must find the original register.', voice: 'am_michael', speed: 1 }]);
     assert.equal(result.job.scene_number, 1);
     assert.equal(result.converter_wake_confirmed, false);
   } finally {
