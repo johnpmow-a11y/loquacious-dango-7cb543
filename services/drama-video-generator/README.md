@@ -61,6 +61,20 @@ it does not make a completed movie appear instantly. Actual video creation
 still depends on an online GPU worker, a working ComfyUI model host, and
 successful assembly. Review the resulting episode before approval or release.
 
+## Cultural bible and character identity in the offline planner
+
+The standalone `plan-drama-episode.py` path enforces the same production-bible
+contract as the Movie Studio screenplay route. An approved script must include
+country, region/city, time period, cultural grounding, language/register,
+visual rules and anti-stereotype notes. Every character used in a scene must
+also include age, hairstyle, hair length, hair texture, hair colour, skin tone,
+build, wardrobe palette, wardrobe items and an identity anchor. The planner
+copies the production bible and full identity locks into each scene job and
+repeats the setting and character details in that scene's prompt. This keeps
+the offline planning path from silently dropping cultural context or detailed
+character design. These are still text-conditioning constraints: the bundled
+Wan 1.3B text-to-video graph does not guarantee the same face between shots.
+
 ## Worker sound-design layer integration
 
 A queued scene may include an optional `audio_layers` array. Each item uses
