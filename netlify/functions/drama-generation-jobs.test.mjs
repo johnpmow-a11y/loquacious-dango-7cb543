@@ -671,3 +671,128 @@ test('rejects an approved group frame whose character order differs from the sub
     globalThis.fetch = originalFetch;
   }
 });
+
+
+test('rejects sound design paths that escape the trusted worker asset directory', async () => {
+  const originalFetch = globalThis.fetch;
+  process.env.SUPABASE_URL = 'https://example.supabase.co';
+  process.env.SUPABASE_SERVICE_ROLE_KEY = 'test-service-role-key';
+  globalThis.fetch = async url => {
+    if (String(url).includes('/rest/v1/admin_sessions')) {
+      return new Response(JSON.stringify([{ token: '11111111-1111-4111-8111-111111111111' }]), { status: 200 });
+    }
+    throw new Error('Sound design validation should stop before database access.');
+  };
+  try {
+    const response = await handler({
+      httpMethod: 'POST',
+      body: JSON.stringify({
+        token: '11111111-1111-4111-8111-111111111111',
+        action: 'enqueue',
+        episode_id: '22222222-2222-4222-8222-222222222222',
+        scene_number: 1,
+        prompt: 'A detailed cinematic scene with a character speaking.',
+        expected_duration_seconds: 10,
+        dialogue: [{ speaker: 'Stanley', text: 'We should go now.' }],
+        workflow: { '1': { class_type: 'CLIPTextEncode', inputs: { text: '{{DRAMA_PROMPT}}' } } },
+        audio_layers: [{ asset: '../../private/secrets.wav', kind: 'music', volume: 0.1 }]
+      })
+    });
+    assert.equal(response.statusCode, 400);
+    assert.match(JSON.parse(response.body).error, /Sound layer 1/);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test('rejects sound design values outside the supported mix limits', async () => {
+  const originalFetch = globalThis.fetch;
+  process.env.SUPABASE_URL = 'https://example.supabase.co';
+  process.env.SUPABASE_SERVICE_ROLE_KEY = 'test-service-role-key';
+  globalThis.fetch = async url => {
+    if (String(url).includes('/rest/v1/admin_sessions')) {
+      return new Response(JSON.stringify([{ token: '11111111-1111-4111-8111-111111111111' }]), { status: 200 });
+    }
+    throw new Error('Sound design validation should stop before database access.');
+  };
+  try {
+    const response = await handler({
+      httpMethod: 'POST',
+      body: JSON.stringify({
+        token: '11111111-1111-4111-8111-111111111111',
+        action: 'enqueue',
+        episode_id: '22222222-2222-4222-8222-222222222222',
+        scene_number: 1,
+        prompt: 'A detailed cinematic scene with a character speaking.',
+        expected_duration_seconds: 10,
+        dialogue: [{ speaker: 'Stanley', text: 'We should go now.' }],
+        workflow: { '1': { class_type: 'CLIPTextEncode', inputs: { text: '{{DRAMA_PROMPT}}' } } },
+        audio_layers: [{ asset: 'music/score.wav', kind: 'music', volume: 0.9, loop: true }]
+      })
+    });
+    assert.equal(response.statusCode, 400);
+    assert.match(JSON.parse(response.body).error, /Sound layer 1/);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test('persists validated sound design layers with the queued scene', async () => {
+  const originalFetch = globalThis.fetch;
+  process.env.SUPABASE_URL = 'https://example.supabase.co';
+  process.env.SUPABASE_SERVICE_ROLE_KEY = 'test-service-role-key';
+  let inserted = null;
+  globalThis.fetch = async (url, options = {}) => {
+    const target = String(url);
+    if (target.includes('/rest/v1/admin_sessions')) return new Response(JSON.stringify([{ token: '11111111-1111-4111-8111-111111111111' }]), { status: 200 });
+    if (target.includes('/rest/v1/aam_drama_episodes?')) return new Response(JSON.stringify([{ id: '22222222-2222-4222-8222-222222222222', status: 'draft', movie_project_id: '33333333-3333-4333-8333-333333333333' }]), { status: 200 });
+    if (target.includes('/rest/v1/aam_drama_opening_frames?')) return new Response(JSON.stringify([{
+      id: '44444444-4444-4444-8444-444444444444',
+      movie_project_id: '33333333-3333-4333-8333-333333333333',
+      episode_id: '22222222-2222-4222-8222-222222222222',
+      scene_number: 4,
+      status: 'approved',
+      reference_manifest: [{ character_name: 'Stanley' }, { character_name: 'Amara' }]
+    }]), { status: 200 });
+    if (target.includes('/rest/v1/aam_drama_generation_jobs') && options.method === 'POST') {
+      inserted = JSON.parse(options.body)[0];
+      return new Response(JSON.stringify([inserted]), { status: 201 });
+    }
+    throw new Error('Unexpected fetch: ' + target);
+  };
+  try {
+    const response = await handler({
+      httpMethod: 'POST',
+      body: JSON.stringify({
+        token: '11111111-1111-4111-8111-111111111111',
+        action: 'enqueue',
+        episode_id: '22222222-2222-4222-8222-222222222222',
+        scene_number: 4,
+        prompt: 'A cinematic scene with Stanley and Amara discussing the journey.',
+        expected_duration_seconds: 8,
+        dialogue: [{ speaker: 'Stanley', text: 'We should go together.' }, { speaker: 'Amara', text: 'I agree.' }],
+        characters: ['Stanley', 'Amara'],
+        audio_layers: [
+          { asset: 'music/soft-score.wav', kind: 'music', start_seconds: 0, volume: 0.2 },
+          { asset: 'sfx/door-knock.wav', kind: 'sfx', start_seconds: 3.5, volume: 0.7, loop: false }
+        ],
+        workflow: {
+          '1': { class_type: 'LoadImage', inputs: { image: '{{DRAMA_APPROVED_OPENING_FRAME}}' } },
+          '2': { class_type: 'CLIPTextEncode', inputs: { text: '{{DRAMA_PROMPT}}' } },
+          '3': { class_type: 'SaveVideo', inputs: { video: ['10', 0] } },
+          __drama_approved_opening_frame: {
+            frame_id: '44444444-4444-4444-8444-444444444444',
+            scene_characters: ['Stanley', 'Amara']
+          }
+        }
+      })
+    });
+    assert.equal(response.statusCode, 200);
+    assert.deepEqual(inserted.audio_layers, [
+      { asset: 'music/soft-score.wav', kind: 'music', start_seconds: 0, volume: 0.2, loop: true },
+      { asset: 'sfx/door-knock.wav', kind: 'sfx', start_seconds: 3.5, volume: 0.7, loop: false }
+    ]);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
