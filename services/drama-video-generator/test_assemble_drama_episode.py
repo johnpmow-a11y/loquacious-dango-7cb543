@@ -63,19 +63,22 @@ class EpisodeManifestTests(unittest.TestCase):
         self.temp.cleanup()
 
     def test_accepts_contiguous_ten_minute_episode(self):
-        scenes = [
-            {"scene": 1, "file": "one.mp4"},
-            {"scene": 2, "file": "two.mp4"},
-        ]
-        with patch.object(MODULE, "probe", side_effect=[(300.0, {}, {}), (300.0, {}, {})]), patch.object(MODULE, "full_decode"):
+        scenes = [{"scene": number, "file": "one.mp4"} for number in range(1, 112)]
+        with patch.object(MODULE, "probe", return_value=(600.0 / 111, {}, {})), patch.object(MODULE, "full_decode"):
             paths, duration = MODULE.validate_scene_manifest(scenes, self.base)
-        self.assertEqual([p.name for p in paths], ["one.mp4", "two.mp4"])
+        self.assertEqual(len(paths), 111)
         self.assertEqual(duration, 600.0)
 
     def test_rejects_short_episode(self):
-        scenes = [{"scene": 1, "file": "one.mp4"}]
-        with patch.object(MODULE, "probe", return_value=(598.0, {}, {})), patch.object(MODULE, "full_decode"):
+        scenes = [{"scene": number, "file": "one.mp4"} for number in range(1, 112)]
+        with patch.object(MODULE, "probe", return_value=(598.0 / 111, {}, {})), patch.object(MODULE, "full_decode"):
             with self.assertRaisesRegex(RuntimeError, "expected 600"):
+                MODULE.validate_scene_manifest(scenes, self.base)
+
+    def test_rejects_wrong_scene_count_even_when_runtime_is_ten_minutes(self):
+        scenes = [{"scene": number, "file": "one.mp4"} for number in range(1, 111)]
+        with patch.object(MODULE, "probe", return_value=(600.0 / 110, {}, {})), patch.object(MODULE, "full_decode"):
+            with self.assertRaisesRegex(RuntimeError, "exactly 111 scenes"):
                 MODULE.validate_scene_manifest(scenes, self.base)
 
     def test_rejects_scene_number_gap(self):
