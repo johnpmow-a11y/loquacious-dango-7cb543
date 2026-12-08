@@ -293,7 +293,7 @@ def attach_character_reference_image(workflow: dict, job: dict) -> dict:
     if not image_bytes or len(image_bytes) > 4 * 1024 * 1024:
         raise RuntimeError("Character reference download is empty or exceeds the 4 MiB limit.")
     valid_signature = (
-        (mime_type == "image/jpeg" and image_bytes[:3] == b"\\xff\\xd8\\xff")
+        (mime_type == "image/jpeg" and image_bytes[:3] == bytes([255, 216, 255]))
         or (mime_type == "image/png" and image_bytes[:8] == bytes([137, 80, 78, 71, 13, 10, 26, 10]))
         or (mime_type == "image/webp" and image_bytes[:4] == b"RIFF" and image_bytes[8:12] == b"WEBP")
     )
