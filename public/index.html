@@ -906,9 +906,14 @@ async function adminDramaImportScreenplay(mode='queue'){
  let savedProjectData={};
  try{savedProjectData=JSON.parse(localStorage.getItem('aamMovieStudioProjectData:'+projectId)||'{}');}catch{}
  const scenes=script?.scenes,characters=script?.character_bible?.characters||savedProjectData.characters;
+ const productionBible=script?.production_bible||savedProjectData.production_bible;
+ const requiredProductionFields=['setting_country','setting_region_or_city','time_period','cultural_grounding','language_and_register','visual_rules','avoid_stereotypes_notes'];
  if(!projectId){if(status)status.textContent='Create or select a movie project first. No continuity data was changed.';return;}
  if(!Array.isArray(scenes)||scenes.length!==111||!characters||typeof characters!=='object'){
   if(status)status.textContent='The screenplay needs exactly 111 scenes and a character bible. Add character_bible.characters in the JSON or save a character bible from an earlier episode in this movie project. Nothing was queued or imported.';return;
+ }
+ if(!productionBible||requiredProductionFields.some(key=>!String(productionBible[key]||'').trim())){
+  if(status)status.textContent='The screenplay needs a complete cultural production bible (country, region, period, cultural grounding, language, visual rules and anti-stereotype notes). Nothing was queued.';return;
  }
  const savedProfile=savedProjectData.production_profile||{};
  const formProfile={
@@ -917,7 +922,7 @@ async function adminDramaImportScreenplay(mode='queue'){
   accent:document.getElementById('dramaProductionAccent')?.value?.trim()||savedProfile.accent||'',
   subtitle_language:document.getElementById('dramaSubtitleLanguage')?.value?.trim()||savedProfile.subtitle_language||'English'
  };
- const profile={...formProfile,...(script.production_profile||{})};
+ const profile={...formProfile,...(script.production_profile||{}),country:String(productionBible.setting_country||formProfile.country)};
  const voiceFamilies={english:['a','b'],spanish:['e'],french:['f'],hindi:['h'],italian:['i'],japanese:['j'],mandarin:['z'],chinese:['z'],portuguese:['p']};
  const languageKey=String(profile.language||'').toLowerCase();
  const languageEntry=Object.entries(voiceFamilies).find(([name])=>languageKey.includes(name));
@@ -945,8 +950,13 @@ async function adminDramaImportScreenplay(mode='queue'){
    if(!c||!String(c.appearance||'').trim()){
     if(status)status.textContent='Character "'+name+'" in scene '+n+' needs an appearance description in character_bible.characters. Nothing was queued.';return;
    }
-   const fixedTraits=['age','hair','skin_tone','build','distinctive_features'].filter(key=>String(c[key]||'').trim()).map(key=>key.replace('_',' ')+': '+String(c[key]).trim());
-   locks.push(name+' [FIXED CHARACTER IDENTITY: appearance: '+String(c.appearance).trim()+(fixedTraits.length?'; '+fixedTraits.join('; '):'')+'; wardrobe: '+(c.wardrobe||'preserve approved wardrobe')+']');
+   const requiredCharacterFields=['age','hair_style','hair_length','hair_texture','hair_colour','skin_tone','build','wardrobe_palette','wardrobe_items','identity_anchor'];
+   const missingCharacterFields=requiredCharacterFields.filter(key=>!String(c[key]||'').trim());
+   if(missingCharacterFields.length){
+    if(status)status.textContent='Character "'+name+'" is missing locked design details: '+missingCharacterFields.join(', ')+'. Complete the character bible before queueing. Nothing was queued.';return;
+   }
+   const fixedTraits=['age','hair_style','hair_length','hair_texture','hair_colour','skin_tone','build','distinctive_features','wardrobe_palette','wardrobe_items','footwear','accessories'].filter(key=>String(c[key]||'').trim()).map(key=>key.replaceAll('_',' ')+': '+String(c[key]).trim());
+   locks.push(name+' [FIXED CHARACTER IDENTITY: '+String(c.identity_anchor).trim()+'; appearance: '+String(c.appearance).trim()+'; '+fixedTraits.join('; ')+'; do not alter face, age, hair, proportions or wardrobe between shots]');
   }
   for(const speaker of speakerSet){
    const speakerProfile=characters[speaker];
@@ -969,7 +979,9 @@ async function adminDramaImportScreenplay(mode='queue'){
   }
   const prompt=[
    'Photorealistic live-action cinematic footage with real human actors, natural skin texture, realistic facial proportions, physically plausible motion and authentic locations; never animation or CGI.',
-   'Production country and cultural setting: '+profile.country+'.',
+   'Production country and cultural setting: '+productionBible.setting_country+'; region or city: '+productionBible.setting_region_or_city+'; period: '+productionBible.time_period+'.',
+   'Cultural grounding: '+productionBible.cultural_grounding+'. Language and register: '+productionBible.language_and_register+'.',
+   'Geographic and visual rules: '+productionBible.visual_rules+'. Avoid stereotypes or unsupported cultural assumptions: '+productionBible.avoid_stereotypes_notes+'.',
    'Spoken dialogue language: '+profile.language+'. Accent: '+(profile.accent||'natural local accent')+'. Subtitle language: '+(profile.subtitle_language||profile.language)+'.',
    'Location: '+scene.location+'.','Action: '+scene.action+'.',
    'Characters and locked appearance: '+locks.join(' ')+'.',
@@ -999,7 +1011,8 @@ async function adminDramaImportScreenplay(mode='queue'){
    synopsis:String(script.synopsis||episodeRow.synopsis||'').slice(0,2400),
    continuity_notes:String(script.continuity_notes||'').slice(0,4000),
    ending_state:(Array.isArray(ordered)?ordered.slice(-8):[]).map(scene=>({scene_number:scene.scene_number,location:String(scene.location||'').slice(0,180),action:String(scene.action||'').slice(0,500),continuity_notes:String(scene.continuity_notes||'').slice(0,500),dialogue:(scene.dialogue||[]).slice(0,4).map(line=>({speaker:String(line.speaker||'').slice(0,100),text:String(line.text||'').slice(0,220)}))})),
-   characters:Object.fromEntries(Object.entries(characters).map(([name,c])=>[name,{appearance:String(c.appearance||'').slice(0,500),age:String(c.age||'').slice(0,80),hair:String(c.hair||'').slice(0,120),skin_tone:String(c.skin_tone||'').slice(0,80),build:String(c.build||'').slice(0,80),distinctive_features:String(c.distinctive_features||'').slice(0,180),wardrobe:String(c.wardrobe||'').slice(0,240),voice:String(c.voice||'').slice(0,40)}]))
+   production_bible:productionBible,
+   characters:Object.fromEntries(Object.entries(characters).map(([name,c])=>[name,{appearance:String(c.appearance||'').slice(0,500),age:String(c.age||'').slice(0,80),hair:String(c.hair||'').slice(0,120),hair_style:String(c.hair_style||'').slice(0,120),hair_length:String(c.hair_length||'').slice(0,80),hair_texture:String(c.hair_texture||'').slice(0,80),hair_colour:String(c.hair_colour||'').slice(0,80),skin_tone:String(c.skin_tone||'').slice(0,80),build:String(c.build||'').slice(0,80),distinctive_features:String(c.distinctive_features||'').slice(0,180),wardrobe:String(c.wardrobe||'').slice(0,240),wardrobe_palette:String(c.wardrobe_palette||'').slice(0,160),wardrobe_items:String(c.wardrobe_items||'').slice(0,240),footwear:String(c.footwear||'').slice(0,120),accessories:String(c.accessories||'').slice(0,160),identity_anchor:String(c.identity_anchor||'').slice(0,500),voice:String(c.voice||'').slice(0,40)}]))
   };
   const priorIndex=storyArcArchive.findIndex(item=>Number(item.episode_number)===episodeSnapshot.episode_number);
   const priorIsCanonical=priorIndex>=0&&storyArcArchive[priorIndex].source_status==='canonical_import';
@@ -1010,7 +1023,7 @@ async function adminDramaImportScreenplay(mode='queue'){
    if(priorIndex>=0)storyArcArchive[priorIndex]=episodeSnapshot;else storyArcArchive.push(episodeSnapshot);
   }
   storyArcArchive.sort((a,b)=>Number(a.episode_number)-Number(b.episode_number));
-  const updatedProjectData={...savedProjectData,characters,production_profile:profile,continuity_notes:[savedProjectData.continuity_notes,script.continuity_notes].filter(Boolean).join('\n\n').slice(-8000),story_arc_archive:storyArcArchive.slice(-50)};
+  const updatedProjectData={...savedProjectData,characters,production_profile:profile,production_bible:productionBible,continuity_notes:[savedProjectData.continuity_notes,script.continuity_notes].filter(Boolean).join('\n\n').slice(-8000),story_arc_archive:storyArcArchive.slice(-50)};
   const projectSave=await adminDramaApi({action:'project_update',movie_project_id:projectId,project_data:updatedProjectData});
   localStorage.setItem('aamMovieStudioProjectData:'+projectId,JSON.stringify(projectSave.project?.project_data||updatedProjectData));
   if(continuityOnly){
