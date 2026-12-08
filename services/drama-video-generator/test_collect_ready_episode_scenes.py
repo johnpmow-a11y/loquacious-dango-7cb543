@@ -39,11 +39,20 @@ class EpisodeCollectionTests(unittest.TestCase):
 
     def test_accepts_only_ordered_ready_scene_set(self):
         jobs = [
-            {"scene_number": 2, "status": "ready", "output_media_path": "admin/drama-generated/x/b.mp4", "output_duration_seconds": 5},
-            {"scene_number": 1, "status": "ready", "output_media_path": "admin/drama-generated/x/a.mp4", "output_duration_seconds": 5},
+            {"scene_number": number, "status": "ready", "output_media_path": f"admin/drama-generated/x/{number}.mp4", "output_duration_seconds": 600 / 111}
+            for number in range(111, 0, -1)
         ]
         result = collector.validate_jobs(jobs)
-        self.assertEqual([row["scene_number"] for row in result], [1, 2])
+        self.assertEqual(len(result), 111)
+        self.assertEqual([result[0]["scene_number"], result[-1]["scene_number"]], [1, 111])
+
+    def test_rejects_incomplete_ready_scene_count(self):
+        jobs = [
+            {"scene_number": number, "status": "ready", "output_media_path": f"admin/drama-generated/x/{number}.mp4", "output_duration_seconds": 600 / 111}
+            for number in range(1, 111)
+        ]
+        with self.assertRaisesRegex(RuntimeError, "exactly 111 ready scenes"):
+            collector.validate_jobs(jobs)
 
     def test_download_scene_uses_r2_for_r2_media_refs(self):
         import tempfile
