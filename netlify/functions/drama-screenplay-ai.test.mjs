@@ -114,6 +114,15 @@ test('screenplay prompt receives ordered prior-episode continuity and validates 
   assert.match(requestBody.input, /Stanley holds the old letter/);
 });
 
+test('revision mode rejects an incomplete source screenplay before calling the model', async () => {
+  const base = screenplay(106);
+  delete base.scenes[4].continuity_notes;
+  const { response, modelCallCount } = await runWithScreenplay(106, value => value, 'Nigeria', base);
+  assert.equal(response.statusCode, 400);
+  assert.equal(modelCallCount, 0);
+  assert.match(JSON.parse(response.body).error, /source screenplay is incomplete or invalid/);
+});
+
 test('revision mode supplies the source screenplay and exact minimal-change rules', async () => {
   const base = screenplay(106);
   const { response, requestBody } = await runWithScreenplay(106, value => value, 'Nigeria', base);
