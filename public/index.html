@@ -632,6 +632,17 @@ async function adminDramaUploadCharacterReference(){
  finally{if(button){button.disabled=false;button.textContent='Save Private Character Reference';}}
 }
 
+async function adminDramaSupabaseUsage(){
+ const target=document.getElementById('dramaSupabaseUsage');
+ if(!target)return;
+ target.textContent='Checking private Supabase media storage…';
+ try{
+  const result=await adminDramaApi({action:'supabase_usage'}),u=result.usage||{};
+  const bytes=Number(u.total_bytes||0),largest=Number(u.largest_object_bytes||0);
+  const format=size=>size>=1073741824?(size/1073741824).toFixed(2)+' GB':size>=1048576?(size/1048576).toFixed(1)+' MB':size>=1024?(size/1024).toFixed(1)+' KB':size+' bytes';
+  target.innerHTML='<p><strong>Bucket:</strong> '+esc(u.bucket||'aam-social-media')+'<br><strong>Objects:</strong> '+Number(u.object_count||0).toLocaleString()+'<br><strong>Used:</strong> '+format(bytes)+'<br><strong>Largest file:</strong> '+format(largest)+'<br><strong>Per-file limit:</strong> '+format(Number(u.per_object_limit_bytes||0))+'</p><p class="muted">'+esc(u.note||'Bucket usage only; project-wide quota is not included.')+'</p>';
+ }catch(error){target.textContent=error.message||'Could not read Supabase media bucket usage.';}
+}
 async function adminDramaR2Usage(){
  const target=document.getElementById('dramaR2Usage');
  if(!target)return;
@@ -711,7 +722,7 @@ async function adminDramaPanel(){
    '<section class="aam-studio-hero"><div class="aam-studio-eyebrow">ALL ADS MANAGER · AI FILM PRODUCTION</div><h1>Movie Studio</h1><p>A modern production control room for films and series from around the world. Build the story, define your cast, prepare scenes, render footage, review the finished cut and approve its release.</p><div class="aam-studio-stats"><div class="aam-studio-stat"><strong>'+projects.length+'</strong><span>PROJECTS</span></div><div class="aam-studio-stat"><strong>'+studioReady+'</strong><span>EPISODES READY</span></div><div class="aam-studio-stat"><strong>'+studioPublished+'</strong><span>RELEASED</span></div><div class="aam-studio-stat"><strong>'+studioInProgress+'</strong><span>IN PRODUCTION</span></div></div></section><div class="aam-studio-flow"><span><b>01 · STORY</b>Screenplay & world</span><span><b>02 · CAST</b>Characters & voices</span><span><b>03 · CREATE</b>Scene generation</span><span><b>04 · FINISH</b>Edit & sound</span><span><b>05 · RELEASE</b>Review & publish</span></div>'+
    '<section class="profile-card"><h2>Movie Projects</h2><p class="muted">Keep each film or series separate. Every project has its own episode numbering and library.</p><label>Active movie project</label><select id="dramaMovieProject" onchange="adminDramaSelectProject(this.value)">'+(projects.map(p=>'<option value="'+esc(p.id)+'" '+(p.id===selectedProjectId?'selected':'')+'>'+esc(p.title)+(p.genre?' · '+esc(p.genre):'')+'</option>').join('')||'<option value="">No movie projects yet</option>')+'</select><label>New movie or series title</label><input id="dramaNewProjectTitle" maxlength="160" placeholder="e.g. The Last Bus Home, Seoul Nights, New York Stories"><label>Genre</label><input id="dramaNewProjectGenre" maxlength="80" placeholder="Drama, comedy, action, romance…"><label>Story summary</label><textarea id="dramaNewProjectLogline" maxlength="2000" rows="3" placeholder="A short description of this movie or series."></textarea><button class="btn" onclick="adminDramaCreateProject()">Create Movie Project</button></section>'+
    '<section class="profile-card"><h2>International Movie Studio</h2><p class="muted">Create films and series from any country or culture. Paste a structured screenplay written with ChatGPT, select the production country, dialogue language, accent and subtitle language, assign consistent character voices, then queue the complete ten-minute episode for local GPU production. The bundled Wan 2.1 workflow uses your own GPU and does not use paid generation credits. Video rendering will only start while the GPU worker and ComfyUI are running. Kaggle can be used for temporary free-GPU sessions; it is not a permanent server, and queued scenes wait while the worker is offline. <a href="https://github.com/johnpmow-a11y/loquacious-dango-7cb543/blob/add-drama-video-converter/services/drama-video-generator/README.md#temporary-kaggle-gpu-sessions-no-cost-experiment-path" target="_blank" rel="noopener">Open GPU setup instructions</a>.</p><button class="btn secondary" onclick="adminDramaEngineStatus()">Check Studio Engine Status</button><button class="btn secondary" onclick="adminDramaSetPaused(true)">Pause Generation</button><button class="btn secondary" onclick="adminDramaSetPaused(false)">Resume Generation</button><div id="dramaEngineStatus" class="muted" aria-live="polite" style="margin:12px 0"></div>'+
-   '<div class="history-item"><h3>Private Video Storage</h3><p class="muted">Storage usage and unused generated videos in Cloudflare R2. Existing videos used by episodes or social posts are protected.</p><button class="btn secondary" onclick="adminDramaR2Usage()">Refresh Storage Usage</button><div id="dramaR2Usage" class="muted" aria-live="polite">Storage usage has not been checked.</div></div>'+
+   '<div class="history-item"><h3>Private Video Storage</h3><p class="muted">Storage usage and unused generated videos in Cloudflare R2. Existing videos used by episodes or social posts are protected.</p><button class="btn secondary" onclick="adminDramaR2Usage()">Refresh Storage Usage</button><div id="dramaR2Usage" class="muted" aria-live="polite">Storage usage has not been checked.</div></div>'+'<div class="history-item"><h3>Supabase Media Storage</h3><p class="muted">Live usage for the private aam-social-media bucket, including character reference images and media stored in Supabase. This does not reveal the project-wide plan quota.</p><button class="btn secondary" onclick="adminDramaSupabaseUsage()">Refresh Supabase Usage</button><div id="dramaSupabaseUsage" class="muted" aria-live="polite">Supabase bucket usage has not been checked.</div></div>'+
    '<label>Episode number</label><input id="dramaEpisodeNumber" type="number" min="1" max="10000" placeholder="e.g. 1">'+
    '<label>Episode title</label><input id="dramaEpisodeTitle" maxlength="160" placeholder="Episode title">'+
    '<label>Synopsis</label><textarea id="dramaEpisodeSynopsis" maxlength="3000" placeholder="Short episode description"></textarea>'+
@@ -761,6 +772,7 @@ async function adminDramaPanel(){
   if(savedProfile.accent)document.getElementById('dramaProductionAccent').value=savedProfile.accent;
   if(savedProfile.subtitle_language)document.getElementById('dramaSubtitleLanguage').value=savedProfile.subtitle_language;
   adminDramaR2Usage();
+  adminDramaSupabaseUsage();
   adminDramaRenderCharacterReferences();
   adminDramaLoadSceneDraft();
   adminDramaListSceneJobs();
