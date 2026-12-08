@@ -56,3 +56,6 @@ The Render configuration describes the lightweight FFmpeg/conversion service onl
 The admin capacity panel is data-driven and reports measured 10-second render capacity only after successful jobs exist. At this audit there are no successful jobs, so capacity is correctly reported as unmeasured. The current Admin Movie Studio UI uses status/stat cards; no separate chart-rendering library or chart component was found in the inspected app files.
 
 This audit does not claim that a real scene, full episode, dialogue mix, lip-sync result, final MP4, or iPhone playback has been generated and verified.
+
+
+The Admin Movie Studio now also includes a project-scoped release-plan editor and calendar preview. It saves the first release date, initial batch size, daily batch size and optional final episode number in the existing movie project's `project_data`. The end episode remains blank unless the owner sets it. This is a preview/control foundation only; it does not automatically create drafts, generate scenes, or run a daily scheduler.
