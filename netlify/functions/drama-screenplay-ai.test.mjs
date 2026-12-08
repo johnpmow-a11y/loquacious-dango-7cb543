@@ -36,7 +36,7 @@ function screenplay(episodeNumber = 106) {
   };
 }
 
-async function runWithScreenplay(resultEpisodeNumber, mutate = value => value, requestedCountry = 'Nigeria', baseScreenplay = null) {
+async function runWithScreenplay(resultEpisodeNumber, mutate = value => value, requestedCountry = 'Nigeria', baseScreenplay = null, revisionInstruction = null) {
   const originalFetch = globalThis.fetch;
   const originalKey = process.env.OPENAI_API_KEY;
   process.env.SUPABASE_URL = 'https://example.supabase.co';
@@ -65,7 +65,7 @@ async function runWithScreenplay(resultEpisodeNumber, mutate = value => value, r
       httpMethod: 'POST',
       body: JSON.stringify({
         token: ADMIN_TOKEN,
-        story_idea: baseScreenplay ? 'In Scene 12, change the shirt to blue. Keep everything else exactly the same.' : 'Continue Stanley\'s story from the previous episode without restarting it.',
+        story_idea: baseScreenplay ? (revisionInstruction || 'In Scene 12, change the shirt to blue. Keep everything else exactly the same.') : 'Continue Stanley\'s story from the previous episode without restarting it.',
         ...(baseScreenplay ? { base_screenplay: baseScreenplay } : {}),
         production_profile: { country: requestedCountry, language: 'English', accent: 'Nigerian English', subtitle_language: 'English' },
         continuity_context: {
@@ -168,8 +168,17 @@ test('revision mode permits a change inside the named scene and preserves other 
 
 test('revision mode requires a scene target or explicit global scope', async () => {
   const base = screenplay(106);
-  const { response } = await runWithScreenplay(106, value => value, 'Nigeria', base);
+  const { response, modelCallCount } = await runWithScreenplay(106, value => value, 'Nigeria', base, 'Remove the background music.');
+  assert.equal(response.statusCode, 400);
+  assert.equal(modelCallCount, 0);
+  assert.match(JSON.parse(response.body).error, /name the scene number/);
+});
+
+test('revision mode accepts an explicit whole-episode scope', async () => {
+  const base = screenplay(106);
+  const { response, requestBody } = await runWithScreenplay(106, value => value, 'Nigeria', base, 'Remove background music throughout the episode.');
   assert.equal(response.statusCode, 200);
+  assert.match(requestBody.instructions, /SCREENPLAY REVISION MODE/);
 });
 
 test('revision mode rejects changes to the locked character bible', async () => {
