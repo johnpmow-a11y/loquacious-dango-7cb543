@@ -164,6 +164,13 @@ export async function handler(event) {
       if (!imageBytes.length || imageBytes.length > 4 * 1024 * 1024) {
         return json(413, { error: 'Character reference images must be 4 MiB or smaller.' });
       }
+      const validImageSignature =
+        (mimeType === 'image/jpeg' && imageBytes.length >= 3 && imageBytes[0] === 0xff && imageBytes[1] === 0xd8 && imageBytes[2] === 0xff) ||
+        (mimeType === 'image/png' && imageBytes.length >= 8 && imageBytes.subarray(0, 8).equals(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]))) ||
+        (mimeType === 'image/webp' && imageBytes.length >= 12 && imageBytes.toString('ascii', 0, 4) === 'RIFF' && imageBytes.toString('ascii', 8, 12) === 'WEBP');
+      if (!validImageSignature) {
+        return json(400, { error: 'The selected file contents do not match a supported JPEG, PNG or WebP image.' });
+      }
       const projects = await db(`aam_movie_studio_projects?select=id,project_data&id=eq.${movieProjectId}&limit=1`);
       if (!projects?.length) return json(404, { error: 'Movie project was not found.' });
       const projectData = projects[0].project_data && typeof projects[0].project_data === 'object'
