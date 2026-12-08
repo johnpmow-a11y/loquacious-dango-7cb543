@@ -88,6 +88,11 @@ test('screenplay prompt receives ordered prior-episode continuity and validates 
   assert.equal(response.statusCode, 200);
   assert.equal(result.screenplay.episode_number, 106);
   assert.match(requestBody.instructions, /SERIES CONTINUITY IS MANDATORY/);
+  assert.match(requestBody.instructions, /PRODUCTION BIBLE IS REQUIRED/);
+  assert.match(requestBody.instructions, /CHARACTER DESIGN LOCK/);
+  assert.match(requestBody.instructions, /INTELLIGENT BRIEF INTERPRETATION/);
+  assert.equal(result.screenplay.production_bible.setting_country, 'Nigeria');
+  assert.match(result.screenplay.character_bible.characters.Stanley.identity_anchor, /short black coily hair/);
   assert.match(requestBody.input, /The Final Page/);
   assert.match(requestBody.input, /Stanley holds the old letter/);
 });
