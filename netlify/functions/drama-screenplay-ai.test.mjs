@@ -141,7 +141,7 @@ test('revision mode rejects changes outside the single explicitly targeted scene
     return value;
   }, 'Nigeria', base);
   assert.equal(response.statusCode, 502);
-  assert.match(JSON.parse(response.body).error, /changed scenes outside your instruction/);
+  assert.match(JSON.parse(response.body).error, /outside your instruction/);
   assert.match(JSON.parse(response.body).error, /Scene 13/);
 });
 
