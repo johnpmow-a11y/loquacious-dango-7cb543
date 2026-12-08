@@ -36,7 +36,7 @@ function screenplay(episodeNumber = 106) {
   };
 }
 
-async function runWithScreenplay(resultEpisodeNumber, mutate = value => value) {
+async function runWithScreenplay(resultEpisodeNumber, mutate = value => value, requestedCountry = 'Nigeria') {
   const originalFetch = globalThis.fetch;
   const originalKey = process.env.OPENAI_API_KEY;
   process.env.SUPABASE_URL = 'https://example.supabase.co';
@@ -61,7 +61,7 @@ async function runWithScreenplay(resultEpisodeNumber, mutate = value => value) {
       body: JSON.stringify({
         token: ADMIN_TOKEN,
         story_idea: 'Continue Stanley\'s story from the previous episode without restarting it.',
-        production_profile: { country: 'Nigeria', language: 'English', accent: 'Nigerian English', subtitle_language: 'English' },
+        production_profile: { country: requestedCountry, language: 'English', accent: 'Nigerian English', subtitle_language: 'English' },
         continuity_context: {
           episode_number: 106,
           previous_episodes: [{
@@ -126,4 +126,22 @@ test('rejects scene cast names missing from the character bible', async () => {
   });
   assert.equal(response.statusCode, 502);
   assert.match(JSON.parse(response.body).error, /scene completeness, dialogue, numbering/);
+});
+
+
+test('rejects screenplay output that silently changes the selected country', async () => {
+  const { response } = await runWithScreenplay(106, value => {
+    value.production_bible.setting_country = 'United States';
+    return value;
+  }, 'Nigeria');
+  assert.equal(response.statusCode, 502);
+  assert.match(JSON.parse(response.body).error, /changed the selected production country from "Nigeria" to "United States"/);
+});
+
+test('allows the AI to choose a country when the production profile is automatic', async () => {
+  const { response } = await runWithScreenplay(106, value => {
+    value.production_bible.setting_country = 'Ghana';
+    return value;
+  }, 'Choose the most suitable country');
+  assert.equal(response.statusCode, 200);
 });
