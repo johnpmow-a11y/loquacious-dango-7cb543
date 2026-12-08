@@ -67,6 +67,46 @@ def valid_script():
 
 
 class EpisodePlannerTests(unittest.TestCase):
+    def test_injects_every_production_bible_field_into_each_scene_prompt(self):
+        jobs = planner.build_plan(valid_script(), EPISODE_ID, WORKFLOW, BIBLE)
+        prompt = jobs[0]["prompt"]
+        for phrase in (
+            "Region or city: rural southeastern Nigeria",
+            "Historical period: contemporary 2026",
+            "Cultural grounding:",
+            "Language and register:",
+            "Visual rules:",
+            "Avoid stereotypes and unsupported cultural assumptions:",
+            "hair style: short natural cut",
+            "hair length: short",
+            "hair texture: tightly coiled",
+            "hair colour: black",
+            "wardrobe palette: faded blue and brown",
+            "identity anchor: small rounded nose and deep-set brown eyes",
+        ):
+            self.assertIn(phrase, prompt)
+        self.assertEqual(jobs[0]["production_bible"]["setting_country"], "Nigeria")
+        self.assertIn("identity_anchor", jobs[0]["character_identity_locks"]["Stanley"])
+
+    def test_rejects_missing_production_bible(self):
+        script = valid_script()
+        del script["production_bible"]
+        with self.assertRaisesRegex(ValueError, "production_bible object"):
+            planner.build_plan(script, EPISODE_ID, WORKFLOW, BIBLE)
+
+    def test_rejects_incomplete_production_bible(self):
+        script = valid_script()
+        del script["production_bible"]["cultural_grounding"]
+        with self.assertRaisesRegex(ValueError, "cultural_grounding"):
+            planner.build_plan(script, EPISODE_ID, WORKFLOW, BIBLE)
+
+    def test_rejects_character_without_full_identity_lock(self):
+        script = valid_script()
+        bible = {"characters": {name: dict(value) for name, value in BIBLE["characters"].items()}}
+        del bible["characters"]["Stanley"]["hair_texture"]
+        with self.assertRaisesRegex(ValueError, "incomplete identity lock.*hair_texture"):
+            planner.build_plan(script, EPISODE_ID, WORKFLOW, bible)
+
     def test_creates_ordered_payload_with_character_locks(self):
         jobs = planner.build_plan(valid_script(), EPISODE_ID, WORKFLOW, BIBLE)
         self.assertEqual(len(jobs), 111)
