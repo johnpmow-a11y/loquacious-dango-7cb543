@@ -138,7 +138,7 @@ class AutomaticSoundDesignCatalogTests(unittest.TestCase):
             ]}), encoding="utf-8")
             work = Path(tmp) / "work"
             work.mkdir()
-            job = {"location": "A busy outdoor market", "action": "Stanley walks through the crowd"}
+            job = {"location": "A busy outdoor market", "action": "Stanley walks through the crowd", "prompt": "Stanley walks through a busy market crowd; footsteps are heard."}
             with patch.dict(os.environ, {"DRAMA_AUDIO_ASSET_ROOT": str(root), "DRAMA_AUDIO_CATALOG": ""}):
                 manifest = worker.build_audio_layers_manifest(job, work)
             layers = json.loads(manifest.read_text(encoding="utf-8"))["layers"]
