@@ -169,6 +169,14 @@ export async function handler(event) {
       const duration = Number(scene.duration_seconds);
       const dialogue = scene.dialogue;
       const sceneCharacters = scene.characters;
+      const requiredSceneText = [
+        scene.location, scene.action, scene.time_of_day, scene.continuity_notes
+      ];
+      const hasMissingSceneText = requiredSceneText.some(value => !String(value || "").trim());
+      const placeholderPattern = /\\b(?:tbd|todo|placeholder|insert scene|scene description here|to be determined)\\b/i;
+      const hasPlaceholder = requiredSceneText.some(value => placeholderPattern.test(String(value || "")))
+        || (Array.isArray(dialogue) && dialogue.some(line =>
+          placeholderPattern.test(String(line?.text || ""))));
       const validSceneCharacters = Array.isArray(sceneCharacters)
         && sceneCharacters.length > 0
         && sceneCharacters.every(name => typeof name === "string"
@@ -181,9 +189,8 @@ export async function handler(event) {
       return Number(scene.scene_number) !== index + 1
         || !Number.isFinite(duration)
         || Math.abs(duration - sceneDuration) > 0.01
-        || !String(scene.location || "").trim()
-        || !String(scene.action || "").trim()
-        || !String(scene.time_of_day || "").trim()
+        || hasMissingSceneText
+        || hasPlaceholder
         || !validSceneCharacters
         || !Array.isArray(dialogue)
         || dialogue.length === 0
