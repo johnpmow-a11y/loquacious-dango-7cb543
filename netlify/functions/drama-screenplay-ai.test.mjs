@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import { handler } from './drama-screenplay-ai.mjs';
 
 const ADMIN_TOKEN = '11111111-1111-4111-8111-111111111111';
+const PROJECT_ID = '22222222-2222-4222-8222-222222222222';
+const EPISODE_ID = '33333333-3333-4333-8333-333333333333';
 const duration = 600 / 111;
 
 function screenplay(episodeNumber = 106) {
@@ -49,6 +51,9 @@ async function runWithScreenplay(resultEpisodeNumber, mutate = value => value, r
     if (String(url).includes('/rest/v1/admin_sessions')) {
       return new Response(JSON.stringify([{ token: ADMIN_TOKEN }]), { status: 200, headers: { 'content-type': 'application/json' } });
     }
+    if (String(url).includes('/rest/v1/aam_drama_episodes')) {
+      return new Response(JSON.stringify([{ id: EPISODE_ID, movie_project_id: PROJECT_ID, episode_number: 106 }]), { status: 200, headers: { 'content-type': 'application/json' } });
+    }
     if (String(url) === 'https://api.openai.com/v1/responses') {
       modelCallCount += 1;
       const callBody = JSON.parse(options.body);
@@ -66,7 +71,7 @@ async function runWithScreenplay(resultEpisodeNumber, mutate = value => value, r
       body: JSON.stringify({
         token: ADMIN_TOKEN,
         story_idea: baseScreenplay ? (revisionInstruction || 'In Scene 12, change the shirt to blue. Keep everything else exactly the same.') : 'Continue Stanley\'s story from the previous episode without restarting it.',
-        ...(baseScreenplay ? { base_screenplay: baseScreenplay } : {}),
+        ...(baseScreenplay ? { base_screenplay: baseScreenplay, movie_project_id: PROJECT_ID, episode_id: EPISODE_ID } : {}),
         production_profile: { country: requestedCountry, language: 'English', accent: 'Nigerian English', subtitle_language: 'English' },
         continuity_context: {
           episode_number: 106,
