@@ -23,7 +23,11 @@ MODEL_FILES = (
 # Rounded up above the published ~28.01 GB total to leave room for metadata,
 # temporary files and the ComfyUI download/cache path.
 RECOMMENDED_FREE_GIB = 30.0
-REQUIRED_NODES = ("UNETLoader", "CLIPLoader", "VAELoader", "TextEncodeQwenImageEditPlus")
+REQUIRED_NODES = (
+    "UNETLoader", "CLIPLoader", "VAELoader", "LoadImage",
+    "FluxKontextImageScale", "VAEEncode", "TextEncodeQwenImageEditPlus",
+    "ModelSamplingAuraFlow", "CFGNorm", "KSampler", "VAEDecode", "SaveImage",
+)
 
 
 def read_gpu_inventory() -> list[dict[str, int | str]]:
