@@ -864,6 +864,11 @@ async function adminDramaGenerateFromIdea(){
  }
 
  let saved={};try{saved=JSON.parse(localStorage.getItem('aamMovieStudioProjectData:'+projectId)||'{}');}catch{}
+ let episodeRows=[];try{const listed=await adminDramaApi({action:'list',movie_project_id:projectId});episodeRows=Array.isArray(listed.episodes)?listed.episodes:[];}catch(error){if(status)status.textContent='Could not load the project episode history. Continuity-safe screenplay generation was stopped: '+(error.message||'episode history unavailable');return;}
+ const currentEpisode=episodeRows.find(item=>item.id===episodeId);
+ if(!currentEpisode){if(status)status.textContent='The selected episode is not in this movie project. Select its correct project before generating.';return;}
+ const episodeNumber=Number(currentEpisode.episode_number)||0;
+ const archive=(Array.isArray(saved.story_arc_archive)?saved.story_arc_archive:[]).filter(item=>Number(item.episode_number)<episodeNumber).sort((a,b)=>Number(a.episode_number)-Number(b.episode_number)).slice(-20);
  const profile={
   country:document.getElementById('dramaProductionCountry')?.value?.trim()||saved.production_profile?.country||'',
   language:document.getElementById('dramaProductionLanguage')?.value?.trim()||'English',
@@ -873,7 +878,7 @@ async function adminDramaGenerateFromIdea(){
  button.disabled=true;button.textContent='Studio AI is developing your story…';
  if(status)status.textContent='Building the story, character bible and 111 production scenes. This may take a few minutes.';
  try{
-  const response=await fetch('/.netlify/functions/drama-screenplay-ai',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({token:sessionStorage.getItem('btAdminToken'),story_idea:idea,production_profile:profile,continuity_context:{characters:saved.characters||{},production_profile:saved.production_profile||{},continuity_notes:saved.continuity_notes||'',last_episode_direction:saved.last_episode_direction||''}})});
+  const response=await fetch('/.netlify/functions/drama-screenplay-ai',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({token:sessionStorage.getItem('btAdminToken'),story_idea:idea,production_profile:profile,continuity_context:{episode_number:episodeNumber,previous_episodes:archive,characters:saved.characters||{},production_profile:saved.production_profile||{},continuity_notes:saved.continuity_notes||'',last_episode_direction:saved.last_episode_direction||''}})});
   const data=await response.json().catch(()=>({}));
   if(!response.ok||!data.ok)throw new Error(data.error||'Studio AI could not prepare the screenplay.');
   const screenplay=data.screenplay;
@@ -972,7 +977,23 @@ async function adminDramaImportScreenplay(){
  if(!confirm('Queue '+prepared.length+' screenplay scenes for a complete 10-minute episode in '+profile.country+' ('+profile.language+')? This may use substantial GPU time. The episode will not be published automatically.'))return;
  button.disabled=true;
  try{
-  const updatedProjectData={...savedProjectData,characters,production_profile:profile,continuity_notes:script.continuity_notes||savedProjectData.continuity_notes||''};
+  const episodeList=await adminDramaApi({action:'list',movie_project_id:projectId});
+  const episodeRow=(episodeList.episodes||[]).find(item=>item.id===episodeId);
+  if(!episodeRow)throw new Error('The selected episode could not be matched to its movie project; no scene jobs were queued.');
+  const storyArcArchive=Array.isArray(savedProjectData.story_arc_archive)?[...savedProjectData.story_arc_archive]:[];
+  const episodeSnapshot={
+   episode_number:Number(episodeRow.episode_number)||0,
+   episode_id:episodeId,
+   title:String(episodeRow.title||script.title||'').slice(0,160),
+   synopsis:String(script.synopsis||episodeRow.synopsis||'').slice(0,2400),
+   continuity_notes:String(script.continuity_notes||'').slice(0,4000),
+   ending_state:(Array.isArray(ordered)?ordered.slice(-8):[]).map(scene=>({scene_number:scene.scene_number,location:String(scene.location||'').slice(0,180),action:String(scene.action||'').slice(0,500),continuity_notes:String(scene.continuity_notes||'').slice(0,500),dialogue:(scene.dialogue||[]).slice(0,4).map(line=>({speaker:String(line.speaker||'').slice(0,100),text:String(line.text||'').slice(0,220)}))})),
+   characters:Object.fromEntries(Object.entries(characters).map(([name,c])=>[name,{appearance:String(c.appearance||'').slice(0,500),age:String(c.age||'').slice(0,80),hair:String(c.hair||'').slice(0,120),skin_tone:String(c.skin_tone||'').slice(0,80),build:String(c.build||'').slice(0,80),distinctive_features:String(c.distinctive_features||'').slice(0,180),wardrobe:String(c.wardrobe||'').slice(0,240),voice:String(c.voice||'').slice(0,40)}]))
+  };
+  const priorIndex=storyArcArchive.findIndex(item=>Number(item.episode_number)===episodeSnapshot.episode_number);
+  if(priorIndex>=0)storyArcArchive[priorIndex]=episodeSnapshot;else storyArcArchive.push(episodeSnapshot);
+  storyArcArchive.sort((a,b)=>Number(a.episode_number)-Number(b.episode_number));
+  const updatedProjectData={...savedProjectData,characters,production_profile:profile,continuity_notes:script.continuity_notes||savedProjectData.continuity_notes||'',story_arc_archive:storyArcArchive.slice(-50)};
   const projectSave=await adminDramaApi({action:'project_update',movie_project_id:projectId,project_data:updatedProjectData});
   localStorage.setItem('aamMovieStudioProjectData:'+projectId,JSON.stringify(projectSave.project?.project_data||updatedProjectData));
   const workflowResponse=await fetch('/wan21-t2v-1.3b-api.json',{cache:'no-store'});
