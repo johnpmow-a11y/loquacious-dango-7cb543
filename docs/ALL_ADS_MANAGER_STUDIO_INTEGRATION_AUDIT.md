@@ -50,8 +50,8 @@ These migrations are source-controlled. A later direct verification pass applied
 1. No live GPU worker heartbeat was present. The notebook's production worker path remains opt-in and must be deliberately started on a supported GPU host.
 2. No real scene render or complete assembled episode was recorded in the live database at inspection time.
 3. Capacity remains unmeasured until successful real 10-second renders exist.
-4. The current Kokoro voice allow-list covers English, Spanish, French, Hindi, Italian, Japanese, Mandarin Chinese, and Brazilian Portuguese. Igbo, Yoruba, Hausa, Nigerian Pidgin, and other unsupported speech languages need a compatible voice model and validation before they can be promised as spoken output.
-5. Automatic subtitle translation is not enabled; translated `subtitle_text` must currently be supplied.
+4. Dialogue generation supports Kokoro's eight language families plus the optional local 9jaLingo path for Hausa, Igbo, Yoruba and Nigerian Pidgin. The worker can install 9jaLingo assets on demand and releases ComfyUI models before Nigerian-language TTS to protect VRAM. The 9jaLingo GPU smoke test and native-speaker quality review have not yet been completed. Other languages without one of these voice families can be understood by the screenplay AI, but are not yet supported as spoken TTS output.
+5. The screenplay AI is explicitly prompted to write `subtitle_text` in the requested subtitle language, including translations when it differs from spoken dialogue. The local TTS engine does not run a separate translation model; if a line omits `subtitle_text`, the finalizer falls back to the spoken words, so translated captions must be checked in the generated screenplay.
 6. The customer-side Photo Editor is wired to the existing paid Genflo endpoint and private result workflow. No successful Genflo task or customer output has been recorded in the live database.
 7. The Genflo key is consumed by the paid photo/video editing endpoint when configured; the Movie Studio ComfyUI worker remains independent. Fal is stored but is not currently consumed by these paths.
 8. The Admin Studio registry/provider migrations and Movie Studio queue-count/permissions migration have since been applied and verified in Supabase.
@@ -66,3 +66,7 @@ These migrations are source-controlled. A later direct verification pass applied
 - No Netlify or Render deployment was performed.
 
 The branch remains a draft for review. A successful static test suite is not proof of a live GPU render; a real end-to-end render and playback check remain necessary.
+
+## Latest known hosting checks — 8 December 2026
+
+Read-only requests were made to the latest known Netlify site (`extraordinary-choux-e71984.netlify.app`) and the Fly app URL included in the uploaded 7 December package (`loquacious-dango-7cb543.fly.dev`). Both root URLs returned the All Ads Manager landing page. On the Netlify site, `/.netlify/functions/media-edit-orders` returned HTTP 401 without a session, confirming that protected endpoint is present; `/ai-studio.html`, `/.netlify/functions/drama-generation-jobs`, and `/.netlify/functions/admin-ai-studio-jobs` returned 404. On the Fly URL, `/_healthz` and the Movie Studio/AI Studio routes returned 404. This indicates the currently observed deployments do not yet contain the complete PR #7 branch. No deployment or authenticated account access was attempted.
