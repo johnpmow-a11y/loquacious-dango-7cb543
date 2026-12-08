@@ -34,6 +34,24 @@ The bundled offline Kokoro voice presets include language families for English (
 4. It downloads the generated video and always requires an ordered `dialogue` array in the queue job. The local Kokoro finalizer creates the dialogue track and mixes it with any source-video audio at reduced volume, plus optional supplied ambience, music and timed effects when a valid local audio-layer manifest is provided. It then normalizes the finished scene to H.264/yuv420p MP4 with AAC audio, fully decodes it, and uploads the result to the private project bucket.
 5. The episode is not considered finished merely because individual scene jobs are ready. Editing, stitching, dialogue review, full playback, and publication remain separate steps.
 
+## Worker sound-design layer integration
+
+A queued scene may include an optional `audio_layers` array. Each item uses
+`asset` as a path relative to the worker's trusted
+`DRAMA_AUDIO_ASSET_ROOT`, plus `kind` (`ambience`, `music`, or `sfx`),
+`start_seconds`, `volume`, and `loop`. The worker resolves each asset,
+rejects missing files and path traversal outside the configured asset root,
+writes a local manifest, and passes it to the existing FFmpeg scene mixer.
+The mixer independently enforces per-kind volume limits and timing rules.
+If layers are queued without an asset root or an asset is missing, the scene
+fails rather than silently dropping requested sound design.
+
+This connects pre-provisioned local audio assets to the render pipeline; it
+does not generate original music, ambience, or effects, nor does it download
+licensed assets. Operators must provision and license the files on the GPU
+worker and set `DRAMA_AUDIO_ASSET_ROOT`. Scenes without `audio_layers`
+continue through the existing dialogue-only path.
+
 ## Private media storage
 
 Supabase Storage remains the default and continues to serve existing episode and social media. The worker and assembly scripts can write new scene and finished-episode media to Cloudflare R2 when `DRAMA_STORAGE_PROVIDER=r2` is selected with the complete server-side R2 S3 credentials. Stored R2 references use `r2://<bucket>/<object-key>`; consumers sign private read URLs and understand both R2 and legacy Supabase paths. Configure the same account, bucket and S3 credentials on every runtime that reads or writes R2. See [`R2-STORAGE-SETUP.md`](R2-STORAGE-SETUP.md) for the bucket CORS and secret configuration. R2 has not been live-tested; keep Supabase selected until a disposable-object upload, download, signed-playback, range-playback and deletion test succeeds.
