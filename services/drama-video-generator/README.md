@@ -665,7 +665,7 @@ The `qwen_opening_frame_runner.py` command prepares **one still opening frame** 
 
 **Do not run this command until all of these prerequisites are true:**
 
-1. The owner has explicitly applied `supabase/migrations/202612080001_aam_drama_opening_frame_approvals.sql` to the existing Supabase project.
+1. The opening-frame approval migration `202612080001_aam_drama_opening_frame_approvals.sql` has been applied to the existing Supabase project `ftwhcqrtmfxdzokmudvu`; the table, RLS, service-role grants and private bucket have been verified.
 2. The latest `drama-episodes` Netlify function containing `opening_frame_register` has been deployed by the owner.
 3. The selected project has a saved character bible and a private reference image for every character passed to the command (one to three characters).
 4. A GPU host is already available with ComfyUI, the Qwen-Image-Edit-2509 node classes and all three model files installed. Run the read-only `preflight-qwen-multiref.py` and `validate-qwen-api-graph-live.py` first.
@@ -684,6 +684,6 @@ python qwen_opening_frame_runner.py \\
   --seed 362225868152841
 ```
 
-The command creates only one pending still frame. It does not approve it, queue a Wan job, render a video, publish an episode, or deploy anything. The administrator must inspect the pending frame in the Studio and explicitly approve or reject it. A matching approved frame is then selected by the existing scene queue path. The first live run still needs a visual quality check and a separate short Wan video smoke test; successful API submission alone does not prove character consistency in motion.
+The command creates only one pending still frame. It does not approve it, queue a Wan job, render a video, publish an episode, or deploy anything. The administrator must inspect the pending frame in the Studio and explicitly approve or reject it. A matching approved frame is then selected by the existing scene queue path. The latest GitHub branch has passed its three CI workflows, and the Supabase approval table is applied. The latest Netlify function deployment and a live GPU/ComfyUI host are still unverified. The first live run still needs a visual quality check and a separate short Wan video smoke test; successful API submission alone does not prove character consistency in motion.
 
 No model downloads, GPU startup, database migration, or generation is performed by installing or importing this script.
