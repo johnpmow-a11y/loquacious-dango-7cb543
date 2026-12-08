@@ -21,10 +21,9 @@ shot_seconds = frames / fps
 shot_count = 111
 planned_seconds = shot_seconds * shot_count
 assert frames == 81, f"Expected 81 Wan frames, got {frames}"
-assert fps == 15, f"Expected 15 fps, got {fps}"
-assert abs(shot_seconds - 5.4) < 0.001, shot_seconds
-assert abs(planned_seconds - 599.4) < 0.01, planned_seconds
-assert abs(planned_seconds - 600.0) <= 1.0, planned_seconds
+assert abs(fps - 14.985) < 0.000001, f"Expected exact-ten-minute frame rate 14.985 fps, got {fps}"
+assert abs(shot_seconds - (600.0 / shot_count)) < 0.000001, shot_seconds
+assert abs(planned_seconds - 600.0) < 0.001, planned_seconds
 
 planner = (HERE / "plan-drama-episode.py").read_text(encoding="utf-8")
 assembler = (HERE / "assemble-drama-episode.py").read_text(encoding="utf-8")
