@@ -743,6 +743,9 @@ def preflight_scene_audio(job: dict, job_id: str) -> Path:
         f"AUDIO_PREFLIGHT_OK scene={scene_id} duration={duration:.2f}s "
         f"target={expected:.2f}s speed_corrected={str(corrected).lower()}"
     )
+    # Resolve every explicit or automatic sound asset before the video model is submitted.
+    # This keeps missing files and unsafe paths from wasting a GPU render.
+    build_audio_layers_manifest(job, work_dir)
     return work_dir
 
 
