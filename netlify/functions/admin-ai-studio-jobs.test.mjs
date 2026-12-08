@@ -35,6 +35,12 @@ test('admin monitor combines customer Studio jobs with Movie Studio scene jobs',
     if (target.includes('/rest/v1/aam_drama_episodes')) {
       return new Response(JSON.stringify([{ id: 'episode-1', episode_number: 2, title: 'The Return' }]), { status: 200 });
     }
+    if (target.includes('/rest/v1/aam_ai_studio_provider_secrets')) {
+      return new Response(JSON.stringify([{ provider: 'genflo', key_last_four: '9876', updated_at: '2026-12-08T12:00:00Z' }]), { status: 200 });
+    }
+    if (target.includes('/rest/v1/aam_provider_api_keys')) {
+      return new Response(JSON.stringify([]), { status: 200 });
+    }
     if (target.includes('/rest/v1/customers')) {
       return new Response(JSON.stringify([{ id: 'customer-1', name: 'Customer One' }]), { status: 200 });
     }
@@ -55,6 +61,9 @@ test('admin monitor combines customer Studio jobs with Movie Studio scene jobs',
     assert.match(scene.customer_name, /Episode 002.*The Return.*Scene 004/);
     assert.equal(scene.metadata.worker_id, 'gpu-worker-1');
     assert.equal(result.jobs.find(job => job.id === 'photo-job-1').customer_name, 'Customer One');
+    assert.equal(result.photo_generation_pipeline_integrated, true);
+    assert.equal(result.photo_generation_provider_configured, true);
+    assert.equal(result.provider_status.genflo.key_last_four, '9876');
   } finally {
     globalThis.fetch = originalFetch;
     if (oldUrl === undefined) delete process.env.SUPABASE_URL; else process.env.SUPABASE_URL = oldUrl;
@@ -74,6 +83,8 @@ test('photo-only monitor filter does not query or include movie scene jobs', asy
     calls.push(target);
     if (target.includes('/rest/v1/admin_sessions')) return new Response(JSON.stringify([{ token }]), { status: 200 });
     if (target.includes('/rest/v1/aam_ai_studio_jobs')) return new Response(JSON.stringify([]), { status: 200 });
+    if (target.includes('/rest/v1/aam_ai_studio_provider_secrets')) return new Response(JSON.stringify([]), { status: 200 });
+    if (target.includes('/rest/v1/aam_provider_api_keys')) return new Response(JSON.stringify([]), { status: 200 });
     if (target.includes('/rest/v1/customers')) return new Response(JSON.stringify([]), { status: 200 });
     throw new Error('Unexpected fetch: ' + target);
   };
