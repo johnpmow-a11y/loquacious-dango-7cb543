@@ -90,7 +90,7 @@ export async function handler(event) {
     const body = JSON.parse(event.body || "{}");
     if (!await requireAdmin(String(body.token || ""))) return json(401, { error: "Administrator login required." });
     const idea = String(body.story_idea || "").trim();
-    if (idea.length < 20 || idea.length > 12000) return json(400, { error: "Describe the movie idea in at least 20 characters (maximum 12,000)." });
+    if (idea.length < 5 || idea.length > 12000) return json(400, { error: "Enter at least five characters describing the video you want (maximum 12,000)." });
     const apiKey = String(process.env.OPENAI_API_KEY || "").trim();
     if (!apiKey) return json(503, { error: "Studio AI is not connected yet. Add OPENAI_API_KEY to the Netlify server environment before using AI screenplay generation." });
     const model = String(process.env.DRAMA_SCREENPLAY_MODEL || "gpt-6.2-astra").trim();
