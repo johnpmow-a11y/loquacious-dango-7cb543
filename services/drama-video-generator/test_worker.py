@@ -301,7 +301,7 @@ class CharacterReferenceWorkerTests(unittest.TestCase):
                 "mime_type": "image/png",
             }],
         }
-        with patch.object(worker, "api", return_value=[{"movie_project_id": project_id}]), \
+        with patch.object(worker, "api", return_value=type("ProjectResponse", (), {"json": lambda self: [{"movie_project_id": project_id}]})()), \
              patch.object(worker.SESSION, "get") as storage_get:
             with self.assertRaisesRegex(RuntimeError, "does not belong"):
                 worker.attach_character_reference_image(
