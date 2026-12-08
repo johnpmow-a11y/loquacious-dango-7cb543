@@ -47,6 +47,13 @@ test('returns authenticated studio engine and queue diagnostics without implying
         status: 200, headers: { 'content-type': 'application/json' }
       });
     }
+    if (target.includes('/rest/v1/rpc/aam_drama_generation_job_counts')) {
+      return new Response(JSON.stringify([
+        { job_status: 'queued', job_count: 81 },
+        { job_status: 'ready', job_count: 12 },
+        { job_status: 'failed', job_count: 3 }
+      ]), { status: 200, headers: { 'content-type': 'application/json' } });
+    }
     if (target.includes('/rest/v1/aam_drama_generation_jobs')) {
       return new Response(JSON.stringify([{ id: 'job-1', scene_number: 1, status: 'queued' }]), {
         status: 200, headers: { 'content-type': 'application/json' }
@@ -75,7 +82,11 @@ test('returns authenticated studio engine and queue diagnostics without implying
     assert.equal(result.engine.converter_reachable, true);
     assert.equal(result.engine.generation_worker, 'not_responding');
     assert.equal(result.engine.comfyui_engine, 'not_running');
-    assert.equal(result.counts.queued, 1);
+    assert.equal(result.counts.queued, 81);
+    assert.equal(result.counts.ready, 12);
+    assert.equal(result.counts.failed, 3);
+    assert.equal(result.total_jobs, 96);
+    assert.equal(result.recent_jobs_limit, 50);
     assert.equal(result.jobs.length, 1);
     assert.equal(result.engine_control.is_paused, true);
   } finally {
@@ -98,6 +109,12 @@ test('reports measured 10-second video capacity only from successful timed rende
     }
     if (target.includes('/_healthz')) {
       return new Response(JSON.stringify({ ok: true }), { status: 200 });
+    }
+    if (target.includes('/rest/v1/rpc/aam_drama_generation_job_counts')) {
+      return new Response(JSON.stringify([
+        { job_status: 'queued', job_count: 2 },
+        { job_status: 'ready', job_count: 4 }
+      ]), { status: 200 });
     }
     if (target.includes('/rest/v1/aam_drama_generation_jobs') && target.includes('expected_duration_seconds')) {
       return new Response(JSON.stringify([
