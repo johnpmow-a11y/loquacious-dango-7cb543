@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs';
 
 const source=readFileSync(new URL('./media-edit-orders.mjs',import.meta.url),'utf8');
 const appSource=readFileSync(new URL('../../public/index.html',import.meta.url),'utf8');
+const providerSource=readFileSync(new URL('./admin-ai-studio-provider-secrets.mjs',import.meta.url),'utf8');
 
 test('paid photo and video orders use the encrypted Studio Genflo key first',()=>{
  assert.match(source,/aam_ai_studio_provider_secrets\?select=ciphertext,iv,auth_tag&provider=eq\.genflo/);
@@ -45,6 +46,11 @@ test('Photo Editor availability check is customer-safe and runs before payment',
  assert.match(source,/available:verified/);
 });
 
+
+
+test('admin provider settings accepts only the documented Genflo task-not-found response for a valid key',()=>{
+ assert.match(providerSource,/response\.ok\|\|\(response\.status===404&&result\?\.error\?\.code==='task_not_found'\)/);
+});
 
 test('customer-facing photo and video forms check provider readiness before upload and payment',()=>{
  assert.match(appSource,/check_media_edit_availability/);
