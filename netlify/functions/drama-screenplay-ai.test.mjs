@@ -176,7 +176,7 @@ test('revision mode permits a change inside the named scene and preserves other 
 
 test('revision mode treats a plain-language request without a scene number as episode-wide', async () => {
   const base = screenplay(106);
-  const { response, requestBody, modelCallCount } = await runWithScreenplay(106, value => value, 'Nigeria', base, 'Remove the background music.');
+  const { response, requestBody, modelCallCount } = await runWithScreenplay(106, value => value, 'Nigeria', base, 'Make it better.');
   assert.equal(response.statusCode, 200);
   assert.equal(modelCallCount, 1);
   assert.match(requestBody.instructions, /If no scene number is named, apply the requested change across the episode/);
