@@ -722,6 +722,14 @@ def process(job: dict) -> None:
             shutil.rmtree(audio_work_dir, ignore_errors=True)
 
 
+def idle_timeout_reached(idle_stop_seconds: int, last_activity_monotonic: float, now_monotonic: float | None = None) -> bool:
+    """Return whether an empty queue has remained idle beyond its configured stop window."""
+    if idle_stop_seconds <= 0:
+        return False
+    current = time.monotonic() if now_monotonic is None else now_monotonic
+    return current - last_activity_monotonic >= idle_stop_seconds
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description="Run the AAM drama queue worker.")
     parser.add_argument(
@@ -734,9 +742,14 @@ def main() -> None:
         default=int(os.environ.get("DRAMA_STOP_AFTER_SECONDS", "0")),
         help="Stop claiming new jobs after this many seconds; 0 means unlimited (default: 0).",
     )
+    parser.add_argument(
+        "--idle-stop-seconds", type=int,
+        default=int(os.environ.get("DRAMA_IDLE_STOP_SECONDS", "0")),
+        help="Stop after the queue remains empty for this many seconds; 0 disables idle shutdown.",
+    )
     args = parser.parse_args()
-    if args.max_jobs < 0 or args.stop_after_seconds < 0:
-        raise SystemExit("--max-jobs and --stop-after-seconds must be zero or positive.")
+    if args.max_jobs < 0 or args.stop_after_seconds < 0 or args.idle_stop_seconds < 0:
+        raise SystemExit("--max-jobs, --stop-after-seconds and --idle-stop-seconds must be zero or positive.")
     if not COMFYUI_URL:
         raise SystemExit("COMFYUI_URL is required to run the generation worker; import-only validation is allowed without it.")
 
@@ -749,6 +762,7 @@ def main() -> None:
     )
     claimed_count = 0
     last_finalize_check = 0.0
+    last_activity_monotonic = time.monotonic()
 
     WORKER_HEARTBEAT.unlink(missing_ok=True)
     stop_heartbeat = Event()
@@ -806,6 +820,8 @@ def main() -> None:
         print(f"Session job limit: {args.max_jobs}")
     if args.stop_after_seconds:
         print(f"Session claim deadline: {args.stop_after_seconds}s (checked between jobs)")
+    if args.idle_stop_seconds:
+        print(f"Empty-queue idle shutdown: {args.idle_stop_seconds}s")
     try:
         while True:
             try:
@@ -827,12 +843,20 @@ def main() -> None:
                     claimed_count += 1
                     print(f"Claimed episode={job['episode_id']} scene={job['scene_number']} attempt={job['attempt_count']}")
                     process(job)
+                    last_activity_monotonic = time.monotonic()
                     finalize_completed_episodes()
                     last_finalize_check = time.monotonic()
                 else:
+                    now_idle = time.monotonic()
+                    if idle_timeout_reached(args.idle_stop_seconds, last_activity_monotonic, now_idle):
+                        print(f"Queue idle for {args.idle_stop_seconds}s; stopping to conserve GPU session time.")
+                        break
                     sleep_for = float(POLL_SECONDS)
                     if deadline is not None:
                         sleep_for = min(sleep_for, max(0.0, deadline - time.monotonic()))
+                    if args.idle_stop_seconds:
+                        remaining_idle = max(0.0, args.idle_stop_seconds - (time.monotonic() - last_activity_monotonic))
+                        sleep_for = min(sleep_for, remaining_idle)
                     if sleep_for > 0:
                         time.sleep(sleep_for)
             except KeyboardInterrupt:
