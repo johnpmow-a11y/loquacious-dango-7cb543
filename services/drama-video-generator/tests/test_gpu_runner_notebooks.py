@@ -43,6 +43,12 @@ class GpuRunnerNotebookTests(unittest.TestCase):
                 self.assertIn("ffprobe", source)
                 self.assertIn("ffmpeg", source)
 
+    def test_kaggle_worker_uses_ten_hour_session_cap(self):
+        notebook = json.loads((ROOT / "kaggle-drama-gpu-runner.ipynb").read_text(encoding="utf-8"))
+        source = "\\n".join("".join(cell.get("source", [])) for cell in notebook["cells"])
+        self.assertIn("DRAMA_STOP_AFTER_SECONDS': '36000'", source)
+        self.assertIn("up to ten hours", source)
+
     def test_colab_runner_uses_colab_paths_and_never_claims_queue_jobs(self):
         notebook = json.loads((ROOT / "colab-drama-gpu-runner.ipynb").read_text(encoding="utf-8"))
         source = "\n".join(
