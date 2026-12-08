@@ -1013,7 +1013,7 @@ async function adminDramaReviseScreenplay(){
  if(status)status.textContent='Revising only the requested details and protecting the existing story, characters and setting…';
  try{
   const response=await fetch('/.netlify/functions/drama-screenplay-ai',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({
-   token:sessionStorage.getItem('btAdminToken'),story_idea:idea,base_screenplay:base,production_profile:profile,
+   token:sessionStorage.getItem('btAdminToken'),story_idea:idea,base_screenplay:base,movie_project_id:projectId,episode_id:episodeId,production_profile:profile,
    continuity_context:{episode_number:Number(base.episode_number),previous_episodes:[],characters:base.character_bible?.characters||{},production_profile:saved.production_profile||{}}
   })});
   const data=await response.json().catch(()=>({}));
