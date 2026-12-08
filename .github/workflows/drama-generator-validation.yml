@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - add-drama-video-converter
+      - safety/kaggle-worker-opt-in
   pull_request:
     branches:
       - add-drama-video-converter
