@@ -65,6 +65,18 @@ test('photo and video results are validated and stored in private media storage'
 });
 
 const customerUi=readFileSync(new URL('../../public/index.html',import.meta.url),'utf8');
+test('Movie Studio screenplay generation uses background execution and polls its job status',()=>{
+ const start=customerUi.indexOf('async function adminDramaRunScreenplayJob');
+ const end=customerUi.indexOf('async function adminDramaGenerateFromIdea',start);
+ assert.ok(start>=0&&end>start,'background screenplay client helper must exist');
+ const flow=customerUi.slice(start,end);
+ assert.match(flow,/drama-screenplay-ai-start/);
+ assert.match(flow,/drama-screenplay-ai-background/);
+ assert.match(flow,/drama-screenplay-ai-status/);
+ assert.match(flow,/aamMovieStudioScreenplayJobId/);
+ assert.match(flow,/10\*60\*1000/);
+});
+
 test('AI Photo Editor preserves a pending request until private upload and payment handoff succeed',()=>{
  const start=customerUi.indexOf('async function startPendingAIPhotoEdit');
  const end=customerUi.indexOf('async function restoreSession',start);
