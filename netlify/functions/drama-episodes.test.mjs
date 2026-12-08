@@ -863,3 +863,61 @@ test('administrator chat delivery rejects malformed customer and episode IDs', a
     else process.env.SUPABASE_SERVICE_ROLE_KEY = originalKey;
   }
 });
+
+
+test('administrator can see customer episode approvals and requested changes', async () => {
+  const originalFetch = globalThis.fetch;
+  const originalUrl = process.env.SUPABASE_URL;
+  const originalKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
+  process.env.SUPABASE_URL = 'https://example.supabase.co';
+  process.env.SUPABASE_SERVICE_ROLE_KEY = 'test-service-role-key';
+  const episodeId = '22222222-2222-4222-8222-222222222222';
+  const customerId = '33333333-3333-4333-8333-333333333333';
+  globalThis.fetch = async url => {
+    const target = String(url);
+    if (target.includes('/rest/v1/admin_sessions')) {
+      return new Response(JSON.stringify([{ token: TOKEN }]), { status: 200 });
+    }
+    if (target.includes('/rest/v1/aam_drama_episode_deliveries?')) {
+      return new Response(JSON.stringify([{
+        id: '44444444-4444-4444-8444-444444444444',
+        episode_id: episodeId,
+        customer_id: customerId,
+        decision: 'changes_requested',
+        decision_note: 'Please correct the final scene audio.',
+        created_at: '2026-12-08T10:00:00.000Z',
+        decided_at: '2026-12-08T10:05:00.000Z'
+      }]), { status: 200 });
+    }
+    if (target.includes('/rest/v1/aam_drama_episodes?select=id,episode_number,title')) {
+      return new Response(JSON.stringify([{
+        id: episodeId, episode_number: 1, title: 'The First Journey'
+      }]), { status: 200 });
+    }
+    if (target.includes('/rest/v1/customers?select=id,name')) {
+      return new Response(JSON.stringify([{
+        id: customerId, name: 'Studio Customer'
+      }]), { status: 200 });
+    }
+    throw new Error('Unexpected fetch: ' + target);
+  };
+  try {
+    const response = await handler({
+      httpMethod: 'POST',
+      body: JSON.stringify({ token: TOKEN, action: 'delivery_reviews_list' })
+    });
+    const result = JSON.parse(response.body);
+    assert.equal(response.statusCode, 200);
+    assert.equal(result.reviews.length, 1);
+    assert.equal(result.reviews[0].decision, 'changes_requested');
+    assert.equal(result.reviews[0].decision_note, 'Please correct the final scene audio.');
+    assert.equal(result.reviews[0].episode.title, 'The First Journey');
+    assert.equal(result.reviews[0].customer.name, 'Studio Customer');
+  } finally {
+    globalThis.fetch = originalFetch;
+    if (originalUrl === undefined) delete process.env.SUPABASE_URL;
+    else process.env.SUPABASE_URL = originalUrl;
+    if (originalKey === undefined) delete process.env.SUPABASE_SERVICE_ROLE_KEY;
+    else process.env.SUPABASE_SERVICE_ROLE_KEY = originalKey;
+  }
+});
