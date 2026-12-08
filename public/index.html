@@ -670,6 +670,14 @@ async function startPendingAIPhotoEdit(){
  const price=Number(store.prices?.adjustClothesPrice)||0;
  if(price<100){toast('AI Photo Editor is temporarily unavailable because its price has not been configured.');profile();return true;}
  try{
+  const customerToken=sessionStorage.getItem('btToken')||'';
+  const availabilityResponse=await fetch('/.netlify/functions/media-edit-orders?action=check_photo_editor_availability&token='+encodeURIComponent(customerToken),{cache:'no-store'});
+  const availability=await availabilityResponse.json().catch(()=>({}));
+  if(!availabilityResponse.ok||!availability.available){
+   sessionStorage.removeItem('aamPendingAIPhotoEdit');
+   toast('AI Photo Editor is temporarily unavailable. Please try again later.');
+   profile();return true;
+  }
   let photoPath=String(pending.photo_path||'');
   if(!photoPath){
    const response=await fetch('/.netlify/functions/consignment-photo-upload',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({token:sessionStorage.getItem('btToken'),photo_data:String(pending.photo_data||''),purpose:'media-edit'})});
