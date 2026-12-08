@@ -81,3 +81,10 @@ The latest code correction also preserves the customer's pending photo request i
 The Admin AI Studio Provider Keys panel now includes an OpenAI slot for the Movie Studio screenplay endpoint. Keys are verified with the non-generative OpenAI models-list endpoint, encrypted server-side using the existing AES-256-GCM Studio secret store, and displayed only as a configured state plus the last four characters. The screenplay endpoint prefers the encrypted OpenAI key and retains `OPENAI_API_KEY` as a backward-compatible server-environment fallback. No screenplay-generation request was made during this change.
 
 Migration `20261208170000_aam_ai_studio_openai_provider.sql` extends the provider allow-list to include `openai`; it was applied and verified in the existing Supabase project. The encrypted provider table remains empty until an administrator saves a key. Existing environment-based deployments continue to work.
+
+
+## Long-running screenplay generation — 8 December 2026
+
+The 111-scene screenplay request is now queued through the existing `aam_ai_studio_jobs` registry instead of holding the browser on a synchronous Netlify request. The short start endpoint creates a private job row; the Netlify background function claims it once and runs the existing validated screenplay handler; the status endpoint returns the result to the Admin Dashboard. The browser polls the job and keeps the job ID in local storage while waiting. The job monitor omits the stored request body and full screenplay result to avoid sending large private payloads to the dashboard list response.
+
+This change addresses Netlify's documented 60-second synchronous function limit by using its background execution mode (up to 15 minutes). The underlying screenplay handler still has bounded OpenAI request timeouts and one structural repair pass. No OpenAI screenplay request was run during this code change; the new flow is covered by Node tests for job creation, private payload handling, status retrieval, and duplicate-worker protection.
