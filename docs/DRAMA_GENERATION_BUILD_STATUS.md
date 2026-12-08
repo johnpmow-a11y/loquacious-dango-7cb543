@@ -44,7 +44,7 @@ The Movie Studio is part of the existing authenticated All Ads Manager Admin Das
 The live project audit used the existing Supabase project `ftwhcqrtmfxdzokmudvu` and confirmed:
 
 - Project status: `ACTIVE_HEALTHY`.
-- All 17 Movie Studio migrations are applied, including project/episode linkage, scene audio layers, chat delivery and playback attestation.
+- All 17 core Movie Studio migrations are applied, including project/episode linkage, scene audio layers, chat delivery and playback attestation. The later AI Studio job-registry, AI Studio provider-secrets, and queue-count/permissions migrations have also been applied and verified.
 - The `aam-social-media` Storage bucket exists and is private.
 - The engine control row exists and is not paused.
 - Current live row counts: 0 movie projects, 0 episodes, 0 scene jobs, 0 worker heartbeats, 0 opening frames and 0 customer episode deliveries.
@@ -59,3 +59,18 @@ This audit does not claim that a real scene, full episode, dialogue mix, lip-syn
 
 
 The Admin Movie Studio now also includes a project-scoped release-plan editor and calendar preview. It saves the first release date, initial batch size, daily batch size and optional final episode number in the existing movie project's `project_data`. The end episode remains blank unless the owner sets it. This is a preview/control foundation only; it does not automatically create drafts, generate scenes, or run a daily scheduler.
+
+
+## Photo Editor integration clarification — 2026-12-08
+
+The customer-facing Photo Editor is not the same as the customer Movie brief workspace. The Movie brief is saved locally and does not create a movie-generation job. The Photo Editor does have an existing paid fulfilment path:
+
+1. The customer photo is compressed in the browser and uploaded to the private `ads-manager-private` bucket through `consignment-photo-upload.mjs`.
+2. The app creates an `AI Photo Editor` service-payment order containing the private photo path, edit instruction and preservation requirements.
+3. After Paystack confirms the order as paid, an administrator can start one Genflo task from Photo & Video Editing Orders.
+4. `media-edit-orders.mjs` decrypts the saved Genflo key, submits the `qwen-0925-image` edit request, records the provider task in `aam_ai_studio_jobs`, and polls the provider status.
+5. The administrator reviews the output and uploads the result to private storage, which then appears in the customer's History.
+
+This path is implemented in source, but no live paid order, Genflo task, generated result, or customer delivery was present in the live database during the latest inspection. The Genflo provider key was absent from the encrypted Studio settings and legacy provider-key table. Netlify environment values were not independently readable in this inspection, so an environment-stored key is not ruled out. The Fal key slot is stored separately but is not consumed by this Photo Editor path.
+
+The latest code correction also preserves the customer's pending photo request if the service price is not configured or the private upload fails. After a successful upload, the private storage path is retained for a retry so the same photo is not uploaded again.
