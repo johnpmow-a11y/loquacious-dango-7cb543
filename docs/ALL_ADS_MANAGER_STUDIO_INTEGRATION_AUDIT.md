@@ -23,6 +23,7 @@ This audit joins the existing Movie Studio production engine with the earlier Al
 ## Important implementation distinctions
 
 - The customer AI Studio page currently saves briefs in the browser. It does not yet submit a customer movie-generation job or perform a photo edit.
+- Existing customer authentication is Supabase RPC-based: `bt_customer_login` / `create_customer` create `customer_sessions` tokens, and `bt_customer_get` validates the token and current account-access state. The customer page's `sessionStorage` check is only a UI guard; any future server-side Studio endpoint must validate the token against `customer_sessions` and enforce `bt_customer_access` server-side.
 - The Movie Studio screenplay endpoint is server-side and uses the configured OpenAI environment key. Scene rendering is a separate local/remote ComfyUI GPU queue.
 - The provider-key panel stores Genflo/Fal credentials encrypted at rest. The current Movie Studio scene worker does not consume those saved keys; it uses its existing ComfyUI workflow and worker configuration.
 - The generic job registry and the Movie Studio scene queue remain separate database tables. The admin monitor now displays both without duplicating or replacing either queue.
