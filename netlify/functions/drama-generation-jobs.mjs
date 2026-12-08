@@ -242,13 +242,20 @@ export async function handler(event) {
         }
         const speaker = String(line.speaker || '').trim().slice(0, 80);
         const spokenText = String(line.text || '').trim().slice(0, 2500);
+        const subtitleText = line.subtitle_text == null ? '' : String(line.subtitle_text).trim().slice(0, 2500);
         const voice = line.voice == null ? '' : String(line.voice).trim();
         const speed = line.speed == null ? 1 : Number(line.speed);
         if (!speaker || !spokenText || (voice && !KOKORO_VOICE.test(voice) && !NAIJA_VOICE.test(voice)) ||
             !Number.isFinite(speed) || speed < 0.5 || speed > 1.5) {
           return json(400, { error: `Dialogue line ${index + 1} has an invalid speaker, text, voice ID or speaking speed.` });
         }
-        normalizedDialogue.push({ speaker, text: spokenText, ...(voice ? { voice } : {}), speed });
+        normalizedDialogue.push({
+          speaker,
+          text: spokenText,
+          ...(subtitleText ? { subtitle_text: subtitleText } : {}),
+          ...(voice ? { voice } : {}),
+          speed
+        });
       }
       const normalizedAudioLayers = normalizeAudioLayers(body.audio_layers, expectedDuration);
       if (!Array.isArray(normalizedAudioLayers)) return json(400, { error: normalizedAudioLayers.error });
