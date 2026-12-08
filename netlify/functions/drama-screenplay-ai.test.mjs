@@ -97,6 +97,7 @@ test('screenplay prompt receives ordered prior-episode continuity and validates 
   assert.match(requestBody.instructions, /CHARACTER DESIGN LOCK/);
   assert.match(requestBody.instructions, /INTELLIGENT BRIEF INTERPRETATION/);
   assert.match(requestBody.instructions, /FAST, FOCUSED OUTPUT/);
+  assert.match(requestBody.instructions, /PRE-FLIGHT SELF-REVIEW AND CORRECTION/);
   assert.equal(result.screenplay.production_bible.setting_country, 'Nigeria');
   assert.match(result.screenplay.character_bible.characters.Stanley.identity_anchor, /short black coily hair/);
   assert.match(requestBody.input, /The Final Page/);
