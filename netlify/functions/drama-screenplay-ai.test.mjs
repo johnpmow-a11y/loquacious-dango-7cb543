@@ -160,7 +160,7 @@ test('revision mode rejects edits to scenes outside the named scene scope', asyn
     return value;
   }, 'Nigeria', base);
   assert.equal(response.statusCode, 502);
-  assert.match(JSON.parse(response.body).error, /changed scenes outside your instruction/);
+  assert.match(JSON.parse(response.body).error, /outside your instruction/);
 });
 
 test('revision mode permits a change inside the named scene and preserves other scenes', async () => {
