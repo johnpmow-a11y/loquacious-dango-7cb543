@@ -1,0 +1,35 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {handler,config} from './drama-screenplay-ai-background.mjs';
+
+const token='11111111-1111-4111-8111-111111111111';
+const jobId='44444444-4444-4444-8444-444444444444';
+
+test('screenplay worker is a Netlify background function and does not double-run a claimed job',async()=>{
+ assert.equal(config.background,true);
+ const originalFetch=globalThis.fetch;
+ const oldUrl=process.env.SUPABASE_URL,oldKey=process.env.SUPABASE_SERVICE_ROLE_KEY;
+ process.env.SUPABASE_URL='https://example.supabase.co';
+ process.env.SUPABASE_SERVICE_ROLE_KEY='test-service-role-key';
+ const calls=[];
+ globalThis.fetch=async(url,options={})=>{
+  const target=String(url);calls.push({target,method:options.method||'GET'});
+  if(target.includes('/rest/v1/admin_sessions'))return new Response(JSON.stringify([{token}]),{status:200});
+  if(target.includes('/rest/v1/aam_ai_studio_jobs')&&(options.method||'GET')==='GET')return new Response(JSON.stringify([{
+   id:jobId,studio_type:'movie',status:'processing',metadata:{kind:'screenplay',request_body:{story_idea:'already running'}}
+  }]),{status:200});
+  if(target.includes('/rest/v1/aam_ai_studio_jobs')&&options.method==='PATCH')return new Response(JSON.stringify([]),{status:200});
+  throw new Error('Unexpected fetch: '+target);
+ };
+ try{
+  const response=await handler({httpMethod:'POST',body:JSON.stringify({token,job_id:jobId})});
+  const result=JSON.parse(response.body);
+  assert.equal(response.statusCode,200);
+  assert.equal(result.already_claimed,true);
+  assert.equal(calls.some(call=>call.target==='https://api.openai.com/v1/responses'),false);
+ }finally{
+  globalThis.fetch=originalFetch;
+  if(oldUrl===undefined)delete process.env.SUPABASE_URL;else process.env.SUPABASE_URL=oldUrl;
+  if(oldKey===undefined)delete process.env.SUPABASE_SERVICE_ROLE_KEY;else process.env.SUPABASE_SERVICE_ROLE_KEY=oldKey;
+ }
+});
