@@ -110,6 +110,7 @@ function bindEpisodeReviewPlayback(root=document){
   video.dataset.episodeReviewBound='true';
   let maxWatched=0,lastProgressAt=0,progressInFlight=false,pendingFinalPosition=null;
   let serverCompleted=video.dataset.episodeReviewServerCompleted==='true';
+  let playbackStarted=serverCompleted;
   const approveButton=()=>video.closest('[data-message-id]')?.querySelector('[data-episode-approve]');
   const complete=()=>{
    if(!serverCompleted)return;
@@ -130,6 +131,7 @@ function bindEpisodeReviewPlayback(root=document){
      delivery_id:video.dataset.episodeDeliveryVideo,
      position_seconds:Math.min(600.5,Math.max(0,Number(position)||0))
     });
+    playbackStarted=true;
     if(result.playback_completed){
      serverCompleted=true;
      video.dataset.episodeReviewServerCompleted='true';
@@ -147,11 +149,24 @@ function bindEpisodeReviewPlayback(root=document){
    }
   };
   if(serverCompleted)complete();
+  video.addEventListener('play',()=>{
+   if(!playbackStarted){
+    // The database requires an explicit start-at-zero report before it accepts
+    // forward progress. Do this immediately rather than waiting for timeupdate.
+    video.currentTime=0;
+    maxWatched=0;
+    sendProgress(0,true);
+   }else{
+    // After a pause/background gap, re-baseline at the current position. The
+    // server will not count the gap as watched time.
+    sendProgress(Number(video.currentTime)||0,true);
+   }
+  });
   video.addEventListener('timeupdate',()=>{
    const current=Number(video.currentTime)||0;
    if(current>maxWatched+2.5){video.currentTime=maxWatched;return;}
    maxWatched=Math.max(maxWatched,current);
-   sendProgress(current);
+   if(playbackStarted)sendProgress(current);
    complete();
   });
   video.addEventListener('seeking',()=>{
