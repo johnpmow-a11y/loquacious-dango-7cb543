@@ -83,6 +83,28 @@ def request_json(url: str, key: str, path: str) -> list[dict]:
     return response.json()
 
 
+def validate_registration_state(episode: dict) -> None:
+    """Only the finalizer that owns the active assembly claim may register media."""
+    if episode.get("status") != "draft" or episode.get("production_status") != "assembling":
+        raise RuntimeError(
+            "Episode is not in the active assembling state; refusing to replace an existing or unclaimed episode video."
+        )
+
+
+def validate_scene_storage_path(output_path: str, episode_id: str, scene_number: int) -> None:
+    """Require every ready scene to belong to this episode in private storage."""
+    supabase_prefix = f"admin/drama-generated/{episode_id}/scene-{scene_number:03d}-"
+    if isinstance(output_path, str) and output_path.startswith(supabase_prefix):
+        return
+    bucket_name = os.environ.get("R2_BUCKET_NAME", "").strip()
+    r2_prefix = f"r2://{bucket_name}/admin/drama-generated/{episode_id}/scene-{scene_number:03d}-"
+    if bucket_name and isinstance(output_path, str) and output_path.startswith(r2_prefix):
+        return
+    raise RuntimeError(
+        f"Scene {scene_number:03d} output is not linked to this episode's private scene storage."
+    )
+
+
 def register(episode_id: str, video: Path, manifest_path: Path) -> dict:
     if not UUID_RE.fullmatch(episode_id):
         raise RuntimeError("episode_id must be a valid UUID.")
@@ -102,8 +124,7 @@ def register(episode_id: str, video: Path, manifest_path: Path) -> dict:
     if not episodes:
         raise RuntimeError("Episode record was not found.")
     episode = episodes[0]
-    if episode.get("status") == "published" or episode.get("production_status") in ("approved", "published"):
-        raise RuntimeError("Approved or published episodes cannot be replaced by this registration command.")
+    validate_registration_state(episode)
     number = episode.get("episode_number")
     title = str(episode.get("title") or "").strip()
     release_at = episode.get("release_at")
@@ -146,10 +167,7 @@ def register(episode_id: str, video: Path, manifest_path: Path) -> dict:
             raise RuntimeError(f"Manifest Scene {expected:03d} duration does not match the completed scene record.")
         planned_total += manifest_duration
         output_path = job.get("output_media_path")
-        if not isinstance(output_path, str) or not (output_path.startswith(
-            f"admin/drama-generated/{episode_id}/scene-{expected:03d}-"
-        ) or output_path.startswith("r2://")):
-            raise RuntimeError(f"Scene {expected:03d} output is not linked to this episode's private scene storage.")
+        validate_scene_storage_path(output_path, episode_id, expected)
 
     if abs(planned_total - 600.0) > 1.0:
         raise RuntimeError(f"Manifest scene runtime {planned_total:.2f}s is not a complete ten-minute episode.")
@@ -169,7 +187,7 @@ def register(episode_id: str, video: Path, manifest_path: Path) -> dict:
 
     now = datetime.now(timezone.utc).isoformat()
     patch = requests.patch(
-        f"{url}/rest/v1/aam_drama_episodes?id=eq.{episode_id}",
+        f"{url}/rest/v1/aam_drama_episodes?id=eq.{episode_id}&status=eq.draft&production_status=eq.assembling",
         headers={**api_headers(key), "Prefer": "return=representation"},
         json={
             "status": "ready",
