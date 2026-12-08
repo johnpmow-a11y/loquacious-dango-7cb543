@@ -856,7 +856,7 @@ async function adminDramaGenerateFromIdea(){
  button.disabled=true;button.textContent='Studio AI is developing your story…';
  if(status)status.textContent='Building the story, character bible and 111 production scenes. This may take a few minutes.';
  try{
-  const response=await fetch('/.netlify/functions/drama-screenplay-ai',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({token:sessionStorage.getItem('btAdminToken'),story_idea:idea,production_profile:profile})});
+  const response=await fetch('/.netlify/functions/drama-screenplay-ai',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({token:sessionStorage.getItem('btAdminToken'),story_idea:idea,production_profile:profile,continuity_context:{characters:saved.characters||{},production_profile:saved.production_profile||{},continuity_notes:saved.continuity_notes||'',last_episode_direction:saved.last_episode_direction||''}})});
   const data=await response.json().catch(()=>({}));
   if(!response.ok||!data.ok)throw new Error(data.error||'Studio AI could not prepare the screenplay.');
   const screenplay=data.screenplay;
