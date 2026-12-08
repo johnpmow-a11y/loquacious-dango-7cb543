@@ -31,7 +31,13 @@ def config() -> tuple[str, str]:
 
 
 def headers(key: str, extra: dict | None = None) -> dict:
-    return {"apikey": key, "Authorization": f"Bearer {key}", "Content-Type": "application/json", **(extra or {})}
+    result = {"apikey": key, "Content-Type": "application/json"}
+    # Supabase sb_secret_ keys are API keys, not JWTs; legacy service-role
+    # JWTs still require the Authorization Bearer header.
+    if not key.startswith("sb_secret_"):
+        result["Authorization"] = f"Bearer {key}"
+    result.update(extra or {})
+    return result
 
 
 def fetch_rows(url: str, key: str, path: str) -> list[dict]:
