@@ -17,7 +17,10 @@ REFS = [
 
 
 class SceneCastResolverTests(unittest.TestCase):
-    def resolve(self, cast, refs=REFS, bible=BIBLE, project=PROJECT):
+    def resolve(self, cast, refs=None, bible=BIBLE, project=PROJECT):
+        if refs is None:
+            wanted = {str(name).strip().casefold() for name in cast}
+            refs = [reference for reference in REFS if reference["character_name"].casefold() in wanted]
         return resolve_scene_cast_references(
             project_id=project,
             scene_characters=cast,
