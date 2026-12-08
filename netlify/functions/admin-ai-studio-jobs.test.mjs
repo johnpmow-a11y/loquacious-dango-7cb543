@@ -78,6 +78,7 @@ test('admin monitor combines customer Studio jobs with Movie Studio scene jobs',
     assert.equal(result.provider_status.openai.configured, true);
     assert.equal(result.provider_status.openai.key_last_four, '4321');
     const screenplayJob = result.jobs.find(job => job.id === 'screenplay-job-1');
+    assert.equal(screenplayJob.customer_name, 'Admin screenplay');
     assert.equal(screenplayJob.metadata.request_body, undefined);
     assert.equal(screenplayJob.metadata.result, undefined);
   } finally {
