@@ -42,7 +42,7 @@ class QwenOpeningFrameRunnerTests(unittest.TestCase):
             project_cast(data, ["Amara"])
 
     def test_unknown_project_character_fails_closed(self):
-        with self.assertRaisesRegex(ValueError, "not present"):
+        with self.assertRaisesRegex(ValueError, "no saved reference"):
             project_cast(self.project_data(), ["Not In Bible"])
 
     def test_qwen_placeholders_are_replaced_once(self):
