@@ -32,11 +32,16 @@ export async function handler(event){try{
  const ids=[...new Set(registryJobs.map(x=>x.customer_id).filter(Boolean))];
  const customers=ids.length?await db('customers?select=id,name&id=in.('+ids.map(encodeURIComponent).join(',')+')'):[];
  const names=Object.fromEntries(customers.map(x=>[x.id,x.name||'Customer']));
- const jobs=[...registryJobs.map(x=>({...x,customer_name:names[x.customer_id]||'Deleted customer'})),...mappedDramaJobs]
-  .sort((a,b)=>Date.parse(b.created_at||0)-Date.parse(a.created_at||0)).slice(0,100);
+
  const providerRows=await db('aam_ai_studio_provider_secrets?select=provider,key_last_four,updated_at');
  let legacyGenflo=null;try{const legacy=await db('aam_provider_api_keys?select=api_key,updated_at&provider=eq.genflo&limit=1');legacyGenflo=legacy[0]||null;}catch{}
- const genfloConfigured=providerRows.some(x=>x.provider==='genflo')||!!legacyGenflo?.api_key||!!String(process.env.GENFLO_API_KEY||'').trim();
- const falConfigured=providerRows.some(x=>x.provider==='fal');
- return json(200,{ok:true,jobs,limit:100,registry_ready:true,movie_scene_queue_included:true,generation_pipeline_connected:false,photo_generation_pipeline_integrated:true,photo_generation_provider_configured:genfloConfigured,photo_generation_provider:'genflo',provider_status:{genflo:{configured:genfloConfigured,key_last_four:providerRows.find(x=>x.provider==='genflo')?.key_last_four||(legacyGenflo?.api_key?String(legacyGenflo.api_key).slice(-4):String(process.env.GENFLO_API_KEY||'').slice(-4)||null),updated_at:providerRows.find(x=>x.provider==='genflo')?.updated_at||legacyGenflo?.updated_at||null},fal:{configured:falConfigured,key_last_four:providerRows.find(x=>x.provider==='fal')?.key_last_four||null,updated_at:providerRows.find(x=>x.provider==='fal')?.updated_at||null}}});
+ const genfloRow=providerRows.find(x=>x.provider==='genflo'),falRow=providerRows.find(x=>x.provider==='fal'),openaiRow=providerRows.find(x=>x.provider==='openai');
+ const genfloEnv=String(process.env.GENFLO_API_KEY||'').trim(),openaiEnv=String(process.env.OPENAI_API_KEY||'').trim();
+ const genfloConfigured=!!(genfloRow||legacyGenflo?.api_key||genfloEnv);
+ const falConfigured=!!falRow;
+ const openaiConfigured=!!(openaiRow||openaiEnv);
+ const safeRegistryJobs=registryJobs.map(job=>{const metadata=job.metadata&&typeof job.metadata==='object'?job.metadata:{};const {request_body,result,...safeMetadata}=metadata;return {...job,metadata:safeMetadata};});
+ const safeJobs=[...safeRegistryJobs.map(x=>({...x,customer_name:names[x.customer_id]||'Deleted customer'})),...mappedDramaJobs]
+  .sort((a,b)=>Date.parse(b.created_at||0)-Date.parse(a.created_at||0)).slice(0,100);
+ return json(200,{ok:true,jobs:safeJobs,limit:100,registry_ready:true,movie_scene_queue_included:true,generation_pipeline_connected:false,photo_generation_pipeline_integrated:true,photo_generation_provider_configured:genfloConfigured,photo_generation_provider:'genflo',provider_status:{genflo:{configured:genfloConfigured,key_last_four:genfloRow?.key_last_four||(legacyGenflo?.api_key?String(legacyGenflo.api_key).slice(-4):genfloEnv.slice(-4)||null),updated_at:genfloRow?.updated_at||legacyGenflo?.updated_at||null},fal:{configured:falConfigured,key_last_four:falRow?.key_last_four||null,updated_at:falRow?.updated_at||null},openai:{configured:openaiConfigured,key_last_four:openaiRow?.key_last_four||openaiEnv.slice(-4)||null,updated_at:openaiRow?.updated_at||null}}});
  }catch(error){console.error('AI Studio admin jobs:',error.message);return json(500,{error:error.message||'Could not load AI Studio jobs.'});}}
