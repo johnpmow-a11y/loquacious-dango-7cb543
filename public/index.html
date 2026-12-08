@@ -881,7 +881,9 @@ function adminDramaPreviewReleasePlan(){
  const first=new Date(plan.first_release_day+'T00:00:00');
  const today=new Date();today.setHours(0,0,0,0);
  const elapsed=Math.floor((today.getTime()-first.getTime())/86400000);
- const dueCount=elapsed<0?0:Math.min(plan.final_episode===null?Number.MAX_SAFE_INTEGER:plan.final_episode,plan.initial_batch_size+elapsed*plan.daily_batch_size);
+ const calculatedDueCount=elapsed<0?0:plan.initial_batch_size+elapsed*plan.daily_batch_size;
+ const dueCount=Math.min(calculatedDueCount,plan.final_episode===null?10000:plan.final_episode,10000);
+ const previewCapped=calculatedDueCount>dueCount;
  const episodes=Array.isArray(window.aamMovieStudioEpisodes)?window.aamMovieStudioEpisodes:[];
  const byNumber=new Map(episodes.map(item=>[Number(item.episode_number),item]));
  const releaseDate=number=>{
@@ -893,7 +895,7 @@ function adminDramaPreviewReleasePlan(){
  const missing=[];for(let number=1;number<=dueCount;number++)if(!byNumber.has(number))missing.push(number);
  const nextRows=missing.slice(0,20).map(number=>'<div class="history-item" style="margin:7px 0;padding:10px"><strong>Episode '+String(number).padStart(3,'0')+'</strong> · '+esc(releaseDate(number).toLocaleDateString())+' <span style="color:#d97706">· Draft not created</span></div>').join('');
  const totalLabel=plan.final_episode===null?'No final episode set':('Final episode: '+plan.final_episode);
- target.innerHTML='<p><strong>'+dueCount+'</strong> episode(s) are due by today. <strong>'+missing.length+'</strong> due episode(s) do not yet exist in this project. '+esc(totalLabel)+'.</p>'+(missing.length?'<p class="muted">Next missing scheduled episodes:</p>'+nextRows+(missing.length>20?'<p class="muted">Showing the first 20 missing episodes.</p>':''):'<p>All episodes due under this schedule already exist in the Episode Library.</p>')+'<p class="muted">Preview only. Existing episode numbers are never duplicated, and this panel does not start generation or publication.</p>';
+ target.innerHTML='<p><strong>'+dueCount+'</strong> episode(s) are due by today. <strong>'+missing.length+'</strong> due episode(s) do not yet exist in this project. '+esc(totalLabel)+'.</p>'+(missing.length?'<p class="muted">Next missing scheduled episodes:</p>'+nextRows+(missing.length>20?'<p class="muted">Showing the first 20 missing episodes.</p>':''):'<p>All episodes due under this schedule already exist in the Episode Library.</p>')+'<p class="muted">Preview only. Existing episode numbers are never duplicated, and this panel does not start generation or publication.</p>'+(previewCapped?'<p class="muted">Preview is capped at 10,000 scheduled episodes for browser safety.</p>':'');
 }
 async function adminDramaCreateDraft(){
  const number=Number(document.getElementById('dramaEpisodeNumber')?.value),title=document.getElementById('dramaEpisodeTitle')?.value?.trim(),synopsis=document.getElementById('dramaEpisodeSynopsis')?.value||'',release=document.getElementById('dramaEpisodeRelease')?.value;
