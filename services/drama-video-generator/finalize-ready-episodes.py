@@ -7,6 +7,7 @@ Admin Studio's quality-check gate; an administrator must still play and approve 
 from __future__ import annotations
 
 import argparse
+import math
 import os
 import subprocess
 import sys
@@ -75,7 +76,7 @@ def ready_scene_batch(jobs: list[dict]) -> bool:
             duration = float(job.get("output_duration_seconds"))
         except (TypeError, ValueError):
             return False
-        if not 0 < duration <= 30:
+        if not math.isfinite(duration) or not 0 < duration <= 30:
             return False
     total = sum(float(row["output_duration_seconds"]) for row in ordered)
     return abs(total - 600.0) <= 1.0
