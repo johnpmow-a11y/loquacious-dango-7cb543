@@ -17,8 +17,22 @@ WORKFLOW = {
 BIBLE = {
     "visual_style": "Grounded Nigerian family drama, natural cinematic lighting.",
     "characters": {
-        "Stanley": {"appearance": "A seven-year-old Nigerian boy with short black hair, wearing a faded blue shirt.", "voice": "am_michael"},
-        "Amara": {"appearance": "An adult Nigerian woman with braided hair, wearing a simple patterned dress.", "voice": "af_heart"},
+        "Stanley": {
+            "appearance": "A seven-year-old Nigerian boy with short black hair, wearing a faded blue shirt.",
+            "age": "seven years old", "hair_style": "short natural cut", "hair_length": "short",
+            "hair_texture": "tightly coiled", "hair_colour": "black", "skin_tone": "deep brown",
+            "build": "slim child", "wardrobe_palette": "faded blue and brown",
+            "wardrobe_items": "faded blue shirt and brown shorts",
+            "identity_anchor": "small rounded nose and deep-set brown eyes", "voice": "am_michael",
+        },
+        "Amara": {
+            "appearance": "An adult Nigerian woman with braided hair, wearing a simple patterned dress.",
+            "age": "adult", "hair_style": "neat braids", "hair_length": "shoulder length",
+            "hair_texture": "braided", "hair_colour": "black", "skin_tone": "medium brown",
+            "build": "average build", "wardrobe_palette": "earth tones",
+            "wardrobe_items": "simple patterned dress", "identity_anchor": "oval face and gentle eyes",
+            "voice": "af_heart",
+        },
     },
 }
 
@@ -37,7 +51,19 @@ def valid_script():
             "time_of_day": "Early morning",
             "dialogue": [{"speaker": "Stanley", "text": "I am listening."}],
         })
-    return {"episode_number": 106, "scenes": scenes}
+    return {
+        "episode_number": 106,
+        "production_bible": {
+            "setting_country": "Nigeria",
+            "setting_region_or_city": "rural southeastern Nigeria",
+            "time_period": "contemporary 2026",
+            "cultural_grounding": "Plausible village homes, local markets, transport and family interactions; avoid invented customs.",
+            "language_and_register": "Natural conversational Nigerian English appropriate to each character.",
+            "visual_rules": "Photorealistic live-action, natural skin texture, consistent wardrobe and geography.",
+            "avoid_stereotypes_notes": "Do not portray all Nigerians as alike or invent cultural details.",
+        },
+        "scenes": scenes,
+    }
 
 
 class EpisodePlannerTests(unittest.TestCase):
@@ -102,10 +128,27 @@ class EpisodePlannerTests(unittest.TestCase):
             scene["characters"] = ["Hana"]
             scene["dialogue"] = [{"speaker": "Hana", "text": "おはようございます。"}]
         bible = {"characters": {
-            "Hana": {"appearance": "A young Japanese woman with a short dark bob, wearing a navy cardigan.", "voice": "jf_alpha"}
+            "Hana": {
+                "appearance": "A young Japanese woman with a short dark bob, wearing a navy cardigan.",
+                "age": "young adult", "hair_style": "straight bob", "hair_length": "chin length",
+                "hair_texture": "straight", "hair_colour": "black", "skin_tone": "light-medium",
+                "build": "slim", "wardrobe_palette": "navy and charcoal",
+                "wardrobe_items": "navy cardigan", "identity_anchor": "soft oval face",
+                "voice": "jf_alpha",
+            }
         }}
         jobs = planner.build_plan(script, EPISODE_ID, WORKFLOW, bible)
+        script["production_bible"].update({
+            "setting_country": "Japan",
+            "setting_region_or_city": "Kyoto",
+            "cultural_grounding": "Contemporary Kyoto family home and everyday life; avoid invented customs.",
+            "language_and_register": "Natural polite Japanese.",
+            "visual_rules": "Photorealistic live-action with plausible contemporary Kyoto details.",
+            "avoid_stereotypes_notes": "Do not reduce Japanese characters to clichés.",
+        })
         self.assertIn("Production country and cultural setting: Japan", jobs[0]["prompt"])
+        self.assertIn("Region or city: Kyoto", jobs[0]["prompt"])
+        self.assertIn("Cultural grounding:", jobs[0]["prompt"])
         self.assertIn("Spoken dialogue language: Japanese (ja-JP)", jobs[0]["prompt"])
         self.assertIn("Subtitle language: English", jobs[0]["prompt"])
         self.assertEqual(jobs[0]["dialogue"][0]["voice"], "jf_alpha")
