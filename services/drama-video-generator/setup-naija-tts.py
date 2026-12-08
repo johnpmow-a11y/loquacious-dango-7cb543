@@ -50,6 +50,18 @@ def main() -> None:
     ensure_repo("https://github.com/9jaLingo/9jalingo-Spark-tts.git", TTS_REPO)
     ensure_repo("https://github.com/SparkAudio/SparkVox.git", SPARKVOX_REPO)
 
+    # Upstream defaults to BF16 on every CUDA GPU. T4/P100-class devices may
+    # not support BF16, so select FP16 when the installed GPU does not.
+    inference_file = TTS_REPO / "src" / "inference.py"
+    if inference_file.is_file():
+        inference_source = inference_file.read_text(encoding="utf-8")
+        upstream_dtype = 'torch_dtype=torch.bfloat16 if device.startswith("cuda") else torch.float32'
+        adaptive_dtype = 'torch_dtype=(torch.bfloat16 if torch.cuda.is_bf16_supported() else torch.float16) if device.startswith("cuda") else torch.float32'
+        if upstream_dtype in inference_source:
+            inference_file.write_text(inference_source.replace(upstream_dtype, adaptive_dtype), encoding="utf-8")
+        elif adaptive_dtype not in inference_source:
+            raise RuntimeError("Could not apply the GPU-compatible precision setting to the 9jaLingo inference loader.")
+
     if not (MODEL_DIR / "speaker_global_tokens.json").is_file():
         MODEL_DIR.parent.mkdir(parents=True, exist_ok=True)
         code = (
