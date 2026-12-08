@@ -269,7 +269,8 @@ def run(args: argparse.Namespace) -> dict[str, Any]:
     if not registration.ok:
         # Avoid leaving an unregistered private frame behind if approval-record creation fails.
         session.delete(
-            f"{supabase_url}/storage/v1/object/{BUCKET}/{quote(frame_path, safe='/')}",
+            f"{supabase_url}/storage/v1/object/{BUCKET}",
+            json={"prefixes": [frame_path]},
             headers=headers, timeout=30,
         )
         raise RuntimeError(f"Opening frame was generated but registration failed: {registration.text[:500]}")
