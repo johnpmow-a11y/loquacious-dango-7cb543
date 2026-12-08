@@ -1077,7 +1077,7 @@ async function adminDramaImportScreenplay(mode='queue'){
    profile.visual_style||script.visual_style||''
   ].filter(Boolean).join(' ');
   if(prompt.length>12000){if(status)status.textContent='Scene '+n+' prompt is too long. Nothing was queued.';return;}
-  prepared.push({scene_number:n,prompt,negative_prompt:String(scene.negative_prompt||'cartoon, anime, CGI, distorted face, duplicate people, extra limbs, flicker, text, watermark'),expected_duration_seconds:duration,dialogue,characters:scene.characters});
+  prepared.push({scene_number:n,prompt,negative_prompt:String(scene.negative_prompt||'cartoon, anime, CGI, distorted face, duplicate people, extra limbs, flicker, text, watermark'),expected_duration_seconds:duration,dialogue,audio_layers:Array.isArray(scene.audio_layers)?scene.audio_layers:[],characters:scene.characters});
  }
  button.disabled=true;
  let queuedCount=0,queueSnapshot=null,queueProjectData=null,allScenesQueued=false;
