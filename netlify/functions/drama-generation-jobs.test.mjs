@@ -85,6 +85,56 @@ test('returns authenticated studio engine and queue diagnostics without implying
 });
 
 
+test('reports measured 10-second video capacity only from successful timed renders', async () => {
+  const originalFetch = globalThis.fetch;
+  const originalConverterUrl = process.env.DRAMA_VIDEO_CONVERTER_URL;
+  process.env.SUPABASE_URL = 'https://example.supabase.co';
+  process.env.SUPABASE_SERVICE_ROLE_KEY = 'test-service-role-key';
+  process.env.DRAMA_VIDEO_CONVERTER_URL = 'https://converter.example';
+  globalThis.fetch = async (url) => {
+    const target = String(url);
+    if (target.includes('/rest/v1/admin_sessions')) {
+      return new Response(JSON.stringify([{ token: '11111111-1111-4111-8111-111111111111' }]), { status: 200 });
+    }
+    if (target.includes('/_healthz')) {
+      return new Response(JSON.stringify({ ok: true }), { status: 200 });
+    }
+    if (target.includes('/rest/v1/aam_drama_generation_jobs') && target.includes('expected_duration_seconds')) {
+      return new Response(JSON.stringify([
+        { id: 'job-a', expected_duration_seconds: 10, status: 'ready', started_at: '2026-12-08T00:00:00Z', finished_at: '2026-12-08T00:02:00Z' },
+        { id: 'job-b', expected_duration_seconds: 10, status: 'ready', started_at: '2026-12-08T00:10:00Z', finished_at: '2026-12-08T00:11:00Z' }
+      ]), { status: 200 });
+    }
+    if (target.includes('/rest/v1/aam_drama_generation_jobs')) {
+      return new Response(JSON.stringify([]), { status: 200 });
+    }
+    if (target.includes('/rest/v1/aam_drama_engine_control')) {
+      return new Response(JSON.stringify([{ is_paused: false, pause_reason: null }]), { status: 200 });
+    }
+    if (target.includes('/rest/v1/aam_drama_worker_heartbeats')) {
+      return new Response(JSON.stringify([]), { status: 200 });
+    }
+    throw new Error('Unexpected fetch: ' + target);
+  };
+  try {
+    const response = await handler({
+      httpMethod: 'POST',
+      body: JSON.stringify({ token: '11111111-1111-4111-8111-111111111111', action: 'status' })
+    });
+    const result = JSON.parse(response.body);
+    assert.equal(response.statusCode, 200);
+    assert.equal(result.capacity.measured, true);
+    assert.equal(result.capacity.sample_count, 2);
+    assert.equal(result.capacity.average_render_seconds_for_10_second_clip, 90);
+    assert.equal(result.capacity.estimated_10_second_videos_per_10_hour_session, 400);
+    assert.equal(result.capacity.estimated_10_second_videos_per_year_if_one_full_session_per_day, 146000);
+  } finally {
+    globalThis.fetch = originalFetch;
+    if (originalConverterUrl === undefined) delete process.env.DRAMA_VIDEO_CONVERTER_URL;
+    else process.env.DRAMA_VIDEO_CONVERTER_URL = originalConverterUrl;
+  }
+});
+
 test('admin can pause generation through the database control row', async () => {
   const originalFetch = globalThis.fetch;
   process.env.SUPABASE_URL = 'https://example.supabase.co';
