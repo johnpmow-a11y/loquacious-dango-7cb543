@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
 import os
 import re
 import subprocess
@@ -159,10 +160,16 @@ def register(episode_id: str, video: Path, manifest_path: Path) -> dict:
         if not scene_path.is_file() or scene_path.stat().st_size < 1024:
             raise RuntimeError(f"Manifest Scene {expected:03d} file is missing or empty.")
         try:
-            manifest_duration = float(scene.get("duration_seconds"))
-            stored_duration = float(job.get("output_duration_seconds"))
+            raw_manifest_duration = scene.get("duration_seconds")
+            raw_stored_duration = job.get("output_duration_seconds")
+            if isinstance(raw_manifest_duration, bool) or isinstance(raw_stored_duration, bool):
+                raise ValueError("Boolean duration values are invalid.")
+            manifest_duration = float(raw_manifest_duration)
+            stored_duration = float(raw_stored_duration)
         except (TypeError, ValueError) as exc:
             raise RuntimeError(f"Scene {expected:03d} has no valid measured duration.") from exc
+        if not math.isfinite(manifest_duration) or not math.isfinite(stored_duration) or not 0 < manifest_duration <= 30 or not 0 < stored_duration <= 30:
+            raise RuntimeError(f"Scene {expected:03d} has an invalid or non-finite duration.")
         if abs(manifest_duration - stored_duration) > 0.01:
             raise RuntimeError(f"Manifest Scene {expected:03d} duration does not match the completed scene record.")
         planned_total += manifest_duration
