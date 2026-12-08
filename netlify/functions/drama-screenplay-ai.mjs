@@ -48,7 +48,7 @@ function validateSceneStructure(screenplay, characters) {
     const sceneCharacters = scene.characters;
     const requiredSceneText = [scene.location, scene.action, scene.time_of_day, scene.continuity_notes];
     const hasMissingSceneText = requiredSceneText.some(value => !String(value || "").trim());
-    const placeholderPattern = /\\b(?:tbd|todo|placeholder|insert scene|scene description here|to be determined)\\b/i;
+    const placeholderPattern = /\b(?:tbd|todo|placeholder|insert scene|scene description here|to be determined)\b/i;
     const hasPlaceholder = requiredSceneText.some(value => placeholderPattern.test(String(value || "")))
       || (Array.isArray(dialogue) && dialogue.some(line => placeholderPattern.test(String(line?.text || ""))));
     const validSceneCharacters = Array.isArray(sceneCharacters)
@@ -246,7 +246,12 @@ export async function handler(event) {
             const sameCountry = canonicalCountry(repairedBible?.setting_country) === screenplayCountryKey;
             const sameCharacterNames = repairedCharacters && characters
               && Object.keys(repairedCharacters).sort().join("\\n") === Object.keys(characters).sort().join("\\n");
-            if (sameEpisode && sameCountry && sameCharacterNames) {
+            const requiredRepairBibleFields = ["setting_country", "setting_region_or_city", "time_period", "cultural_grounding", "language_and_register", "visual_rules", "avoid_stereotypes_notes"];
+            const completeRepairBible = repairedBible && requiredRepairBibleFields.every(key => String(repairedBible[key] || "").trim());
+            const lockedCharacterFields = ["age", "hair_style", "hair_length", "hair_texture", "hair_colour", "wardrobe_palette", "wardrobe_items", "identity_anchor"];
+            const sameCharacterLocks = sameCharacterNames && Object.keys(characters).every(name =>
+              lockedCharacterFields.every(key => String(repairedCharacters[name]?.[key] || "") === String(characters[name]?.[key] || "")));
+            if (sameEpisode && sameCountry && sameCharacterNames && completeRepairBible && sameCharacterLocks) {
               const repairedValidation = validateSceneStructure(repaired, repairedCharacters);
               if (!repairedValidation) {
                 screenplay = repaired;
