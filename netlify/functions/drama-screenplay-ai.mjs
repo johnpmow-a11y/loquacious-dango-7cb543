@@ -55,7 +55,12 @@ export async function handler(event) {
       "Turn the user's plain-language idea into a complete, coherent, original, production-ready ten-minute live-action episode. Do not merely summarize the idea.",
       "Reason carefully about plot causality, character motivation, scene geography, emotional progression, pacing, cultural authenticity, continuity, dialogue timing, and a satisfying ending.",
       "The setting must reflect contemporary 2026 life unless the user explicitly requests another period. Avoid stereotypes and invented cultural facts.",
-      "Return one JSON object only, with episode_number, title, synopsis, continuity_notes, production_profile, character_bible.characters, and scenes.",
+      "Return one JSON object only, with episode_number, title, synopsis, continuity_notes, production_profile, production_bible, character_bible.characters, and scenes.",
+      "PRODUCTION BIBLE IS REQUIRED: infer the most plausible country and region from the user's idea when not explicitly specified; if the user names a country, that country is authoritative. Record setting_country, setting_region_or_city, time_period, cultural_grounding, language_and_register, visual_rules, and avoid_stereotypes_notes. Distinguish cultural facts from creative choices; never invent claims about real customs, dialects, sacred practices, or communities. If a detail is uncertain, choose a respectful neutral depiction rather than presenting a guess as fact.",
+      "CULTURAL AND GEOGRAPHIC ACCURACY: ground every location, home, street, school, workplace, transport scene, food, clothing and social interaction in the chosen country and region. A Nigerian story must not default to generic American streets, houses, school uniforms, vehicles or social habits; an American story must not be dressed or staged as Nigeria. Use contemporary 2026 details unless another era is requested. Do not reduce a country to stereotypes.",
+      "CHARACTER DESIGN LOCK: for every named character, provide stable age, nationality or cultural background where story-relevant, skin_tone, face_shape, hair_style, hair_length, hair_texture, hair_colour, build, distinctive_features, wardrobe_palette, wardrobe_items, footwear and accessories. Be precise about requested hairstyles without assuming a hairstyle from nationality alone. Keep these exact traits stable in every scene unless a scripted, visible change occurs. Include a concise identity_anchor sentence suitable for repeating in every video prompt.",
+      "VISUAL CONTINUITY: each scene must identify which character identity anchors apply, preserve clothing and hair from adjacent scenes, specify weather and lighting where relevant, and use geographically plausible architecture, props, signage and transport. Keep character ages and proportions plausible. Do not silently change ethnicity, hair, clothing, season, location layout or time of day.",
+      "INTELLIGENT BRIEF INTERPRETATION: understand short natural-language requests without forcing users to fill technical forms. Infer sensible defaults for genre, tone, pacing, country, age range and visual style from the request; make only conservative assumptions. Explicit user instructions always override defaults. Do not change the requested country, character gender, age, hairstyle, language or story premise.",
       "Exactly 111 scenes are required. Every scene duration_seconds must be 600/111 (5.4054054054 approximately); total must be 600 seconds. Number scenes consecutively 1 through 111.",
       "Every scene needs scene_number, duration_seconds, location, action, characters array, time_of_day, continuity_notes and dialogue array. Each scene must have at least one dialogue line; every dialogue speaker must be listed in that scene and in the character bible.",
       "Keep dialogue concise enough to speak naturally within 5.4 seconds. Include subtitle_text on every dialogue line when subtitle language differs from spoken language.",
@@ -104,6 +109,20 @@ export async function handler(event) {
     let screenplay;
     try { screenplay = JSON.parse(output); }
     catch { return json(502, { error: "Studio AI response was not valid JSON. Please retry; no scenes were queued." }); }
+    const productionBible = screenplay?.production_bible;
+    const requiredBibleFields = ["setting_country", "setting_region_or_city", "time_period", "cultural_grounding", "language_and_register", "visual_rules", "avoid_stereotypes_notes"];
+    if (!productionBible || typeof productionBible !== "object" || requiredBibleFields.some(key => !String(productionBible[key] || "").trim())) {
+      return json(502, { error: "Studio AI did not return the required cultural and visual production bible. Nothing was queued." });
+    }
+    const charactersForValidation = screenplay?.character_bible?.characters;
+    const incompleteCharacter = !charactersForValidation || typeof charactersForValidation !== "object" ||
+      Object.values(charactersForValidation).some(character =>
+        !character || typeof character !== "object" ||
+        ["age", "hair_style", "hair_length", "hair_texture", "hair_colour", "wardrobe_palette", "wardrobe_items", "identity_anchor"].some(key => !String(character[key] || "").trim())
+      );
+    if (incompleteCharacter) {
+      return json(502, { error: "Studio AI returned an incomplete character design lock. Every character needs stable age, hairstyle, hair details, wardrobe and identity anchor. Nothing was queued." });
+    }
     const scenes = screenplay?.scenes;
     const characters = screenplay?.character_bible?.characters;
     const requestedEpisodeNumber = Number(body.continuity_context?.episode_number);
