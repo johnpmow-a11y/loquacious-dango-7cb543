@@ -74,6 +74,20 @@ jobs:
                           ast.parse(source, filename=f"{path}:cell-{index}")
                           count += 1
               print(f"{path}: JSON valid; {count} Python code cells parse successfully.")
+          kaggle_source = "\\n".join(
+              "".join(cell.get("source", [])) for cell in json.loads(
+                  (root / "kaggle-drama-gpu-runner.ipynb").read_text(encoding="utf-8")
+              )["cells"]
+          )
+          required_auth = [
+              "auth_headers = {'apikey': service_role_key}",
+              "if not service_role_key.startswith('sb_secret_'):",
+              "auth_headers['Authorization'] = f'Bearer {service_role_key}'",
+          ]
+          missing_auth = [item for item in required_auth if item not in kaggle_source]
+          if missing_auth:
+              raise SystemExit(f"Kaggle Supabase preflight is missing required authentication handling: {missing_auth}")
+          print("Kaggle Supabase preflight supports both sb_secret_ API keys and legacy service-role JWTs.")
           PY
       - name: Check Colab notebook runtime paths and final MP4 handoff
         run: |
