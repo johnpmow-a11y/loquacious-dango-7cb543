@@ -1021,12 +1021,12 @@ async function adminDramaReviseScreenplay(){
   const revised=data.screenplay;
   const stableScene=value=>Array.isArray(value)?'['+value.map(stableScene).join(',')+']':value&&typeof value==='object'?'{'+Object.keys(value).sort().map(key=>JSON.stringify(key)+':'+stableScene(value[key])).join(',')+'}':JSON.stringify(value);
   const originalScenes=new Map((base.scenes||[]).map(scene=>[Number(scene.scene_number),stableScene(scene)]));
-  const changedScenes=(revised.scenes||[]).filter(scene=>originalScenes.get(Number(scene.scene_number))!==stableScene(scene)).map(scene=>Number(scene.scene_number)).sort((a,b)=>a-b);
+  const changedScenes=Array.isArray(data.changed_scene_numbers)?data.changed_scene_numbers:(revised.scenes||[]).filter(scene=>originalScenes.get(Number(scene.scene_number))!==stableScene(scene)).map(scene=>Number(scene.scene_number)).sort((a,b)=>a-b);
   box.value=JSON.stringify(revised,null,2);
   window.aamMovieStudioLastRevision={projectId,episodeId,baseScreenplay:base,revisedScreenplay:revised,changedSceneNumbers:changedScenes};
   const changedLabel=changedScenes.length?changedScenes.join(', '):'none';
   if(status)status.textContent=changedScenes.length
-   ?'Revision prepared. The AI changed '+changedScenes.length+' scene(s): '+changedLabel+'. Review the complete screenplay before queueing. No scene was queued and the original rendered video was not changed.'
+   ?(data.revision_summary||('Revision prepared. Changed scenes: '+changedLabel+'.'))+' Review the complete screenplay before queueing. No scene was queued and the original rendered video was not changed.'
    :'The AI returned no scene changes for that instruction. The original screenplay remains unchanged; clarify the requested edit and try again.';
   toast(changedScenes.length?'Revised draft ready for your review.':'No screenplay changes were detected.');
  }catch(error){if(status)status.textContent=error.message||'Revision failed. The original screenplay remains unchanged.';toast(error.message||'Revision failed.');}
