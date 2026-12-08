@@ -218,7 +218,7 @@ Each job must contain a ComfyUI API-format workflow object (node IDs mapped to c
 
 - The Render Free container has no suitable video-generation GPU.
 - A worker heartbeat only proves the queue process is alive; it does not prove a GPU is connected or a scene has rendered.
-- The worker now publishes its first remote heartbeat synchronously before its first queue poll, then refreshes it every 10 seconds. If the initial network request fails, the background heartbeat loop continues retrying. The Admin Studio treats a heartbeat as live only while it is less than 120 seconds old and reports ComfyUI reachability separately.
+- The worker now publishes its first remote heartbeat synchronously before its first queue poll, then refreshes it every 10 seconds. If the initial network request fails, the background heartbeat loop continues retrying. The Admin Studio treats a heartbeat as live only while it is no more than 35 seconds old and reports ComfyUI reachability separately.
 - A ready scene proves a valid video and audio stream decoded successfully; it does not prove dialogue accuracy, lip-sync, actor continuity, or a complete episode.
 - A ten-minute episode requires many scenes plus dialogue/voice production and final editing. No episode is labelled complete until the final MP4 is rendered and played through.
 - This repository change does not deploy anything or generate footage by itself.
