@@ -35,7 +35,7 @@ async function verifyGenfloKey(apiKey){
  const response=await fetch('https://api.genflo.io/api/saas?task_id=0',{headers:{'x-apikey':apiKey},signal:AbortSignal.timeout(12000)});
  const result=await response.json().catch(()=>({}));
  if(response.status===401)return {ok:false,message:'Genflo rejected this API key. Check the key and try again.'};
- if(response.status===404||response.ok)return {ok:true};
+ if(response.ok||(response.status===404&&result?.error?.code==='task_not_found'))return {ok:true};
  return {ok:false,message:String(result?.error?.message||result?.detail||'Genflo could not verify this key right now.').slice(0,300)};
 }
 async function verifyOpenAIKey(apiKey){
