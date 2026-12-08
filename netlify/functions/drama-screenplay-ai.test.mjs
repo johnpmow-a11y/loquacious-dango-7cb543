@@ -11,8 +11,17 @@ function screenplay(episodeNumber = 106) {
     title: 'The Next Morning',
     synopsis: 'The consequences of the previous episode continue.',
     continuity_notes: 'Stanley remembers the promise made at the end of the previous episode.',
+    production_bible: {
+      setting_country: 'Nigeria',
+      setting_region_or_city: 'A fictional rural community in southeastern Nigeria',
+      time_period: 'Contemporary 2026',
+      cultural_grounding: 'Respectful contemporary village life without unsupported cultural claims.',
+      language_and_register: 'Natural Nigerian English appropriate to the characters.',
+      visual_rules: 'Geographically coherent homes, clothing, transport and props.',
+      avoid_stereotypes_notes: 'Do not portray all Nigerians or villages as identical.'
+    },
     character_bible: { characters: {
-      Stanley: { appearance: 'A seven-year-old Nigerian boy with short black hair.', age: 'seven', hair: 'short black hair', skin_tone: 'deep brown', build: 'slim child', wardrobe: 'faded blue shirt', voice: 'am_michael' }
+      Stanley: { appearance: 'A seven-year-old Nigerian boy with short black hair.', age: 'seven', hair: 'short black hair', hair_style: 'short natural crop', hair_length: 'short', hair_texture: 'coily', hair_colour: 'black', skin_tone: 'deep brown', build: 'slim child', wardrobe: 'faded blue shirt', wardrobe_palette: 'faded blue and brown', wardrobe_items: 'faded blue shirt and brown shorts', identity_anchor: 'Seven-year-old slim Nigerian boy with deep brown skin and short black coily hair, wearing a faded blue shirt.', voice: 'am_michael' }
     } },
     scenes: Array.from({ length: 111 }, (_, index) => ({
       scene_number: index + 1,
