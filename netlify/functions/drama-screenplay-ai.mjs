@@ -209,8 +209,10 @@ export async function handler(event) {
     if (revisionMode) {
       const originalMetadata = { ...baseScreenplay };
       const revisedMetadata = { ...screenplay };
-      delete originalMetadata.scenes;
-      delete revisedMetadata.scenes;
+      for (const key of ["scenes", "production_bible", "character_bible", "episode_number"]) {
+        delete originalMetadata[key];
+        delete revisedMetadata[key];
+      }
       if (stableJson(originalMetadata) !== stableJson(revisedMetadata)) {
         return json(502, { error: "The revision changed episode metadata outside the requested edit. Nothing was saved; the original screenplay is unchanged." });
       }
