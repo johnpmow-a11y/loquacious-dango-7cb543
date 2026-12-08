@@ -84,7 +84,10 @@ def validate_png(data: bytes) -> None:
 
 
 def api_headers(service_key: str) -> dict[str, str]:
-    return {"apikey": service_key, "Authorization": f"Bearer {service_key}"}
+    headers = {"apikey": service_key}
+    if not service_key.startswith("sb_secret_"):
+        headers["Authorization"] = f"Bearer {service_key}"
+    return headers
 
 
 def run(args: argparse.Namespace) -> dict[str, Any]:
@@ -169,8 +172,9 @@ def run(args: argparse.Namespace) -> dict[str, Any]:
             timeout=90,
         )
         upload.raise_for_status()
-        name = str(upload.json().get("name") or "").strip()
-        subfolder = str(upload.json().get("subfolder") or "").strip("/")
+        upload_data = upload.json()
+        name = str(upload_data.get("name") or "").strip()
+        subfolder = str(upload_data.get("subfolder") or "").strip("/")
         if not name:
             raise RuntimeError("ComfyUI did not return a filename for a character reference.")
         uploaded_names.append(f"{subfolder}/{name}" if subfolder else name)
