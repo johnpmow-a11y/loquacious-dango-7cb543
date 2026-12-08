@@ -48,6 +48,9 @@ class GpuRunnerNotebookTests(unittest.TestCase):
         source = "\\n".join("".join(cell.get("source", [])) for cell in notebook["cells"])
         self.assertIn("DRAMA_STOP_AFTER_SECONDS': '36000'", source)
         self.assertIn("up to ten hours", source)
+        worker_cell = next("".join(cell.get("source", [])) for cell in notebook["cells"] if cell.get("cell_type") == "code" and "DRAMA_STOP_AFTER_SECONDS" in "".join(cell.get("source", [])))
+        self.assertIn("'--stop-after-seconds','36000'", worker_cell)
+        self.assertNotIn("'--stop-after-seconds','14400'", worker_cell)
 
     def test_colab_runner_uses_colab_paths_and_never_claims_queue_jobs(self):
         notebook = json.loads((ROOT / "colab-drama-gpu-runner.ipynb").read_text(encoding="utf-8"))
