@@ -80,6 +80,9 @@ test('Movie Studio screenplay generation uses background execution and polls its
  assert.match(flow,/drama-screenplay-ai-background/);
  assert.match(flow,/drama-screenplay-ai-status/);
  assert.match(flow,/aamMovieStudioScreenplayJobId/);
+ assert.match(flow,/aamMovieStudioScreenplayJobFingerprint/);
+ assert.match(flow,/Another screenplay request is still processing/);
+ assert.match(flow,/resume it with the same request/);
  assert.match(flow,/10\*60\*1000/);
 });
 
