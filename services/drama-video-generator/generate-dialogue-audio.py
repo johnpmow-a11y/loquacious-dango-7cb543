@@ -119,6 +119,18 @@ def split_naija_text(text: str, max_words: int = 24) -> list[str]:
     return chunks or [str(text).strip()]
 
 
+def load_naija_speaker_catalog(model_dir: Path) -> dict[str, dict[str, Any]]:
+    """Read speaker metadata directly; upstream list_speakers() returns IDs only."""
+    cache_path = model_dir / "speaker_global_tokens.json"
+    try:
+        raw = json.loads(cache_path.read_text(encoding="utf-8"))
+    except Exception as exc:
+        raise RuntimeError(f"Could not read 9jaLingo speaker cache: {exc}") from exc
+    if not isinstance(raw, dict):
+        raise RuntimeError("9jaLingo speaker_global_tokens.json must contain a speaker-ID object.")
+    return {str(speaker_id): info for speaker_id, info in raw.items() if isinstance(info, dict)}
+
+
 def load_naija_tts():
     import os
     import sys
@@ -151,7 +163,7 @@ def load_naija_tts():
             free_gb = free_bytes / (1024 ** 3)
             raise RuntimeError(f"9jaLingo needs about 10 GB of free VRAM after ComfyUI is unloaded; only {free_gb:.1f} GB is free. Set DRAMA_NAIJA_TTS_DEVICE=cpu to force CPU inference.")
     tts = NaijaLingoTTS(model_dir=str(model_dir), sparkvox_dir=str(sparkvox_dir), device=device)
-    speakers = {str(item.get("speaker_id")): item for item in tts.list_speakers() if isinstance(item, dict) and item.get("speaker_id")}
+    speakers = load_naija_speaker_catalog(model_dir)
     return tts, speakers
 
 
