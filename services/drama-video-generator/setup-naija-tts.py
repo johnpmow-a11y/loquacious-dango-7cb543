@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import json
 import os
+import shutil
 import subprocess
 import sys
 import venv
@@ -70,8 +71,10 @@ def main() -> None:
     # Reuse the GPU runtime's installed torch/torchaudio; never replace its CUDA build.
     run([python, "-c", "import torch, torchaudio; print(torch.__version__, torchaudio.__version__)"])
     run([python, "-m", "pip", "install", "--disable-pip-version-check",
+         "lightning", "pytorch-lightning", "hydra-core", "omegaconf",
          "transformers", "accelerate", "safetensors", "librosa", "soundfile",
-         "huggingface_hub", "sentencepiece", "einops", "scipy", "kokoro"], timeout=1800)
+         "huggingface_hub", "sentencepiece", "einops", "scipy", "kokoro",
+         "vector-quantize-pytorch", "descript-audiotools", "protobuf==3.20.3"], timeout=2400)
 
     if not (tts_repo / "src" / "inference.py").is_file():
         ensure_repo("https://github.com/9jaLingo/9jalingo-Spark-tts.git", tts_repo)
@@ -90,7 +93,28 @@ def main() -> None:
         elif adaptive_dtype not in inference_source:
             raise RuntimeError("Could not apply the GPU-compatible precision setting to the 9jaLingo inference loader.")
 
-    if not (model_dir / "speaker_global_tokens.json").is_file() or not (model_dir / "config.yaml").is_file():
+    # PyTorch 2.6+ defaults torch.load(weights_only=True). SparkVox's trusted
+    # internal checkpoint contains state_dict metadata and needs the explicit
+    # upstream-documented weights_only=False compatibility setting.
+    generator_file = sparkvox_repo / "sparkvox" / "models" / "codec" / "BiCodec" / "modules" / "generator.py"
+    if generator_file.is_file():
+        generator_source = generator_file.read_text(encoding="utf-8")
+        unsafe_default = 'torch.load(ckpt_path, map_location="cpu")'
+        explicit_load = 'torch.load(ckpt_path, map_location="cpu", weights_only=False)'
+        if unsafe_default in generator_source:
+            generator_file.write_text(generator_source.replace(unsafe_default, explicit_load), encoding="utf-8")
+        elif explicit_load not in generator_source:
+            raise RuntimeError("Could not apply the PyTorch 2.6+ checkpoint-loading compatibility patch to SparkVox.")
+
+    required_model_files = [
+        "speaker_global_tokens.json", "config.yaml", "BiCodec/model.safetensors",
+        "LLM/config.json", "LLM/model.safetensors",
+        "wav2vec2-large-xlsr-53/config.json", "wav2vec2-large-xlsr-53/pytorch_model.bin",
+    ]
+    if not all((model_dir / name).is_file() for name in required_model_files):
+        free_gib = shutil.disk_usage(model_dir.parent).free / (1024 ** 3)
+        if free_gib < 8:
+            raise RuntimeError(f"Only {free_gib:.1f} GiB free for 9jaLingo assets; at least 8 GiB is required before downloading.")
         model_dir.parent.mkdir(parents=True, exist_ok=True)
         code = (
             "from huggingface_hub import snapshot_download; "
@@ -102,8 +126,8 @@ def main() -> None:
     required = [
         tts_repo / "src" / "inference.py",
         sparkvox_repo / "sparkvox" / "tools" / "tokenizer" / "audio_tokenizer" / "bicodec" / "audio_tokenizer.py",
-        model_dir / "speaker_global_tokens.json",
-        model_dir / "config.yaml",
+        sparkvox_repo / "sparkvox" / "models" / "codec" / "BiCodec" / "modules" / "generator.py",
+        *(model_dir / name for name in required_model_files),
     ]
     missing = [str(path) for path in required if not path.is_file()]
     if missing:
