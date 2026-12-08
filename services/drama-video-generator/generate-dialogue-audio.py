@@ -127,8 +127,9 @@ def load_naija_tts():
     model_dir = Path(os.environ.get("DRAMA_NAIJA_TTS_MODEL_DIR", "")).expanduser()
     if not repo_dir.is_dir() or not (repo_dir / "src" / "inference.py").is_file():
         raise RuntimeError("9jaLingo voice requested, but DRAMA_NAIJA_TTS_REPO_DIR does not contain src/inference.py.")
-    if not sparkvox_dir.is_dir():
-        raise RuntimeError("9jaLingo voice requested, but DRAMA_NAIJA_SPARKVOX_DIR is not a directory.")
+    sparkvox_tokenizer = sparkvox_dir / "sparkvox" / "tools" / "tokenizer" / "audio_tokenizer" / "bicodec" / "audio_tokenizer.py"
+    if not sparkvox_dir.is_dir() or not sparkvox_tokenizer.is_file():
+        raise RuntimeError("9jaLingo voice requested, but DRAMA_NAIJA_SPARKVOX_DIR does not contain the SparkVox audio tokenizer.")
     if not model_dir.is_dir() or not (model_dir / "speaker_global_tokens.json").is_file():
         raise RuntimeError("9jaLingo voice requested, but DRAMA_NAIJA_TTS_MODEL_DIR is missing the model or speaker_global_tokens.json.")
     sys.path.insert(0, str(repo_dir / "src"))
