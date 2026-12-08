@@ -85,3 +85,17 @@ python preflight-qwen-multiref.py --comfy-dir /path/to/ComfyUI --scratch-dir /pa
 ## Safety and cost boundary
 
 This work is repository design and read-only preflight only. Do not download multi-gigabyte models, install custom nodes, start Kaggle, submit GPU jobs, call paid image/video providers, spend credits, or deploy without the user's explicit approval. No output from this plan is a completed or playable scene.
+
+## Scene cast resolver added (code-only, not production-enabled)
+
+The branch now includes `scene_cast_resolver.py` and `test_scene_cast_resolver.py`.
+
+The resolver is a pure validation layer for a future scene manifest. It preserves screenplay cast order and fails closed when:
+- the selected project ID is invalid;
+- the scene cast is empty, duplicated, or larger than three;
+- a named character is absent from the selected project's character bible;
+- any on-screen character lacks a saved reference;
+- a reference is duplicated, belongs to another project, has an unsafe path, or has a MIME/extension mismatch; or
+- the reference manifest contains a character who is not in the scene.
+
+It returns a name-to-reference mapping in screenplay order and carries the corresponding character-bible record forward for prompt construction. This helper is not yet called by the active worker and does not create images, approve frames, or queue Wan jobs. The current single-reference path remains unchanged. Production integration must wait for a tested Qwen API-format graph, a project-scoped frame staging/approval lifecycle, and tests proving rejected frames cannot reach Wan.
