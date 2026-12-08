@@ -24,3 +24,8 @@ test('continuity-only import is exposed and cannot reach GPU queueing', () => {
 test('future episode generation only trusts canonical continuity imports', () => {
   assert.ok(html.includes("item.source_status==='canonical_import'"), 'queued screenplays are not treated as canonical episode history');
 });
+
+test('queueing a new draft cannot downgrade an existing canonical episode snapshot', () => {
+  assert.ok(importer.includes("const priorIsCanonical=priorIndex>=0&&storyArcArchive[priorIndex].source_status==='canonical_import'"), 'existing canonical snapshot is detected');
+  assert.ok(importer.includes("}else if(!priorIsCanonical){"), 'ordinary screenplay imports preserve existing canonical history');
+});
