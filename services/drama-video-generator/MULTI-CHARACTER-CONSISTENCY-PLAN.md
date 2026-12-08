@@ -1,6 +1,6 @@
 # Multi-character visual consistency — implementation gate
 
-Status: research/design only. No GPU test, model download, paid service, or production render has been run.
+Status: candidate model selected for a controlled local test; no GPU test, model download, paid service, or production render has been run.
 
 ## Current verified project behavior
 
@@ -9,26 +9,61 @@ Status: research/design only. No GPU test, model download, paid service, or prod
 - The Studio currently routes a scene with a saved reference through that one-image I2V path. The first eligible character is the visual anchor; other characters are text-conditioned.
 - This does not guarantee that two or more independently referenced characters remain recognizable while appearing together or interacting.
 
-## Research conclusion
+## Model research and decision
 
-Do not treat a grid/contact sheet of portraits as a multi-character scene-conditioning solution. Do not pass multiple portraits into a single-image `LoadImage` slot, and do not claim that multiple reference images placed at different timeline positions preserve simultaneous character identity.
+### Primary local candidate: Qwen-Image-Edit-2509
 
-The upstream Wan 2.2 repository has an open request discussing multi-image I2V conditioning. Community ComfyUI extensions demonstrate multi-reference or positioned-frame workflows, but those are not equivalent to a verified, independently identity-preserving, simultaneous multi-character workflow for this project's current 5B graph.
+The official Qwen model card documents multi-image editing for combinations including person + person and person + scene, with its stated optimal input range of one to three images. It supplies a Diffusers example that passes a list of separate images. The model is Apache-2.0 licensed.
+
+The official ComfyUI workflow template provides a local FP8 workflow with three image input sockets and the `TextEncodeQwenImageEditPlus` conditioning node. The published model files are approximately:
+
+- Diffusion model: 19.03 GB
+- Qwen 2.5 VL FP8 text encoder: 8.74 GB
+- VAE: 242 MB
+- Total: approximately 28.01 GB decimal (about 26.1 GiB), excluding ComfyUI, runtime, temporary files and outputs.
+
+Reserve at least 30 GiB of free scratch space before downloading. This is a disk budget, not a GPU-memory guarantee. The existing Kaggle notebook's actual available disk and GPU must be measured at runtime. Do not infer compatibility from the model file sizes.
+
+Sources:
+- Qwen model card and multi-image examples: https://huggingface.co/Qwen/Qwen-Image-Edit-2509
+- Official ComfyUI workflow template and exact model file sizes: https://github.com/Comfy-Org/workflow_templates/blob/main/templates/image_qwen_image_edit_2509.json
+- ComfyUI example describing the 2509 edit model and its three image inputs: https://github.com/comfyanonymous/ComfyUI_examples/tree/master/qwen_image
+
+### Later A/B candidate: Qwen-Image-Edit-2511
+
+The official model card says 2511 improves character consistency and multi-person group-photo fusion, and its example also passes multiple images to `QwenImageEditPlusPipeline`. It is Apache-2.0 and a 20B-parameter BF16 model. However, this repository currently has a published ComfyUI model/template path for 2509, not a verified 2511 local ComfyUI API workflow. Keep 2511 as an A/B candidate until its local ComfyUI graph, quantized weights, disk needs, and GPU smoke test are verified.
+
+Source: https://huggingface.co/Qwen/Qwen-Image-Edit-2511
+
+### Not selected for commercial production yet: Qwen-Image-2.1
+
+Qwen-Image-2.1 advertises up to ten reference images and a seven-billion-parameter visual generation component, but its model card uses the Qwen Research License Agreement rather than Apache-2.0. Do not use it in this commercial-oriented production pipeline until the license terms are reviewed and commercial use is confirmed.
+
+Source: https://huggingface.co/Qwen/Qwen-Image-2.1
 
 ## Candidate architecture to validate
 
 1. **Scene cast resolver** — resolve every on-screen character name against the selected project's character bible and private reference-image records. Fail closed on unknown names or cross-project paths.
-2. **Reference-conditioned opening-frame stage** — create one coherent, cinematic scene image containing all referenced cast members in their specified blocking, setting, clothing, and relative positions. The stage must use an open-weight, locally runnable image model or another explicitly approved provider. No paid API or hidden provider fallback.
-3. **Human visual approval** — show the generated opening frame to an administrator before video generation. The reviewer confirms that every intended character is present, distinguishable, and correctly dressed. Rejected frames are regenerated or corrected; they are never silently accepted.
+2. **Reference-conditioned opening-frame stage** — use Qwen-Image-Edit-2509 with up to three separately loaded character portraits. The prompt must explicitly assign each reference to a named character and specify screen position, relative scale, pose, wardrobe, environment, camera and lighting. No contact-sheet collage and no hidden hosted API.
+3. **Human visual approval** — show the generated opening frame to an administrator before video generation. The reviewer confirms every intended character is present, distinguishable, and correctly dressed. Rejected frames are not passed to Wan.
 4. **Single-frame Wan I2V handoff** — pass the approved complete scene frame into the existing single-image Wan 2.2 I2V input. This is a coherent group-scene anchor, not proof that Wan has independent per-character identity embeddings.
 5. **Shot continuity** — preserve the approved character bible and opening-frame reference across the shot. For later shots, use approved scene frames as continuity anchors and review identity drift.
 
-## Candidate paths and why none is enabled yet
+### More than three characters
 
-- **Wan VACE positioned references:** useful for anchoring different points in a timeline; not accepted as proof that two characters remain simultaneously identifiable in one frame.
-- **Wan Animate 14B / reference conditioning:** a separate, heavier animation workflow with additional dependencies and hardware requirements. It is not a drop-in replacement for the project's TI2V-5B graph and has not been tested on the available GPU.
-- **Per-character LoRA training:** potentially useful for recurring characters, but requires a curated training set, training infrastructure, storage, licensing checks, and a separate validation process. It is not a free, instant switch.
-- **Hosted image/video APIs:** not enabled. They can incur charges and would violate the current no-spend boundary without explicit approval.
+2509's documented best range is one to three references. Do not silently drop or combine extra character portraits. For scenes with more than three referenced cast members, block the automatic reference-conditioned route until a separately validated strategy is selected. Possible future options include 2511 testing, staged group-frame construction with human review, or a commercially cleared model with a higher reference limit. A multi-step composition can itself introduce identity drift and is not assumed to work.
+
+## Read-only preflight now in the branch
+
+- `preflight-qwen-multiref.py` checks the three expected model files, available scratch disk, visible NVIDIA GPU and required ComfyUI nodes.
+- It does not download weights, install packages, contact Supabase, start ComfyUI, read secrets, or submit jobs.
+- It reports a recommended 30 GiB free-disk threshold and actual GPU inventory but deliberately does not invent a VRAM minimum.
+- Passing the preflight only means the environment is ready for a manual smoke test. It does not prove the model loads, fits GPU memory, or generates a good group image.
+
+Run it only in an already available owner-controlled environment after the model files have been installed by an explicitly approved step:
+```bash
+python preflight-qwen-multiref.py --comfy-dir /path/to/ComfyUI --scratch-dir /path/to/scratch --comfyui-url http://127.0.0.1:8188
+```
 
 ## Required acceptance tests before production integration
 
@@ -37,9 +72,16 @@ The upstream Wan 2.2 repository has an open request discussing multi-image I2V c
 - Close interaction (conversation, handoff, walking together) does not merge, duplicate, or swap identities.
 - Each character is checked against the selected project's reference and character bible by human visual review.
 - The approved frame is passed to the I2V graph and the resulting clip is inspected for face, hair, wardrobe, and cast-count drift.
-- A missing reference, wrong-project reference, invalid image, or failed approval blocks the scene rather than silently falling back to text-only generation.
+- A missing reference, wrong-project reference, invalid image, failed approval, or more-than-three-reference scene blocks the route rather than silently falling back to text-only generation.
 - GPU memory, render time, disk use, and full video decode are measured on the actual owner-controlled GPU before capacity estimates are updated.
+
+## Other candidate paths and why none is enabled yet
+
+- **Wan VACE positioned references:** useful for anchoring different points in a timeline; not accepted as proof that two characters remain simultaneously identifiable in one frame.
+- **Wan Animate 14B / reference conditioning:** a separate, heavier animation workflow with additional dependencies and hardware requirements. It is not a drop-in replacement for the project's TI2V-5B graph and has not been tested on the available GPU.
+- **Per-character LoRA training:** potentially useful for recurring characters, but requires a curated training set, training infrastructure, storage, licensing checks, and a separate validation process. It is not a free, instant switch.
+- **Hosted image/video APIs:** not enabled. They can incur charges and would violate the current no-spend boundary without explicit approval.
 
 ## Safety and cost boundary
 
-This work is design/repository documentation only. Do not download multi-gigabyte models, install custom nodes, start Kaggle, submit GPU jobs, call paid image/video providers, spend credits, or deploy without the user's explicit approval. No output from this plan is a completed or playable scene.
+This work is repository design and read-only preflight only. Do not download multi-gigabyte models, install custom nodes, start Kaggle, submit GPU jobs, call paid image/video providers, spend credits, or deploy without the user's explicit approval. No output from this plan is a completed or playable scene.
