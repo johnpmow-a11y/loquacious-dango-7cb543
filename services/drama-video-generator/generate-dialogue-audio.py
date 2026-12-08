@@ -104,6 +104,8 @@ def build_srt(timeline: list[dict[str, Any]]) -> str:
 
 
 def generate(input_path: Path, output_dir: Path, pause_ms: int = 300) -> Path:
+    if isinstance(pause_ms, bool) or not isinstance(pause_ms, int) or not 0 <= pause_ms <= 3000:
+        raise ValueError("pause_ms must be an integer between 0 and 3000.")
     import numpy as np
     import soundfile as sf
     from kokoro import KPipeline
