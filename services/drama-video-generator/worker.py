@@ -303,6 +303,32 @@ def attach_approved_opening_frame(workflow: dict, job: dict) -> dict:
     if str(frame.get("movie_project_id") or "") != project_id:
         raise RuntimeError("The approved opening frame belongs to another movie project.")
 
+    # Re-check the saved character bible and reference records at render time.
+    # An administrator-approved frame must not outlive a changed/deleted identity reference.
+    project_rows = api(
+        f"aam_movie_studio_projects?select=project_data&id=eq.{quote(project_id)}&limit=1"
+    ).json()
+    if not project_rows:
+        raise RuntimeError("The approved frame's movie project could not be loaded for identity verification.")
+    project_data = project_rows[0].get("project_data")
+    if not isinstance(project_data, dict):
+        raise RuntimeError("The approved frame's movie project has no valid saved character data.")
+    characters = project_data.get("characters")
+    references = project_data.get("character_references")
+    if not isinstance(characters, dict) or not isinstance(references, dict):
+        raise RuntimeError("The approved frame's project character bible or saved references are missing.")
+    for item in manifest:
+        name = str(item.get("character_name") or "").strip()
+        saved_reference = references.get(name)
+        saved_character = characters.get(name)
+        if (not isinstance(saved_character, dict) or not isinstance(saved_reference, dict)
+                or saved_reference.get("storage_path") != item.get("storage_path")
+                or saved_reference.get("mime_type") != item.get("mime_type")
+                or saved_character != item.get("character_bible")):
+            raise RuntimeError(
+                f"Approved opening-frame identity for {name} is stale or no longer matches the project's saved character reference. Regenerate and re-approve the frame."
+            )
+
     expected_prefix = f"admin/drama-opening-frames/{project_id}/"
     storage_path = str(frame.get("opening_frame_path") or "")
     if (not storage_path.startswith(expected_prefix) or ".." in storage_path.split("/")
