@@ -14,7 +14,9 @@ test('paid photo and video orders use the encrypted Studio Genflo key first',()=
 test('only the existing paid editing services can start AI generation',()=>{
  assert.match(source,/\['AI Photo Editor','Adjust Clothes','Picture to Video Editing'\]/);
  assert.match(source,/rows\[0\]\.status!=='paid'/);
- assert.match(source,/row\.service==='AI Photo Editor'/);\n assert.match(source,/Keep these details unchanged:/);\n assert.match(source,/row\.service==='Adjust Clothes'/);
+ assert.match(source,/row\.service==='AI Photo Editor'/);
+ assert.match(source,/Keep these details unchanged:/);
+ assert.match(source,/row\.service==='Adjust Clothes'/);
  assert.match(source,/row\.service==='Picture to Video Editing'/);
  assert.doesNotMatch(source,/Clothes Remover \+18|Kissing Image|Face Swap/);
 });
