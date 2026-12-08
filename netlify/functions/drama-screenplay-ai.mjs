@@ -1,0 +1,114 @@
+const json = (statusCode, body) => ({
+  statusCode,
+  headers: { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" },
+  body: JSON.stringify(body)
+});
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+const headers = (key, extra = {}) => ({
+  apikey: key,
+  ...(key.startsWith("sb_secret_") ? {} : { Authorization: `Bearer ${key}` }),
+  ...extra
+});
+function dbConfig() {
+  const url = String(process.env.SUPABASE_URL || "").replace(/\/$/, "");
+  const key = process.env.SUPABASE_SERVICE_ROLE_KEY || "";
+  if (!url || !key) throw new Error("Movie Studio server configuration is missing.");
+  return { url, key };
+}
+async function requireAdmin(token) {
+  if (!UUID.test(token)) return false;
+  const { url, key } = dbConfig();
+  const response = await fetch(`${url}/rest/v1/admin_sessions?select=token&token=eq.${encodeURIComponent(token)}&expires_at=gt.${encodeURIComponent(new Date().toISOString())}&limit=1`, {
+    headers: headers(key), signal: AbortSignal.timeout(10000)
+  });
+  if (!response.ok) throw new Error("Could not verify administrator session.");
+  const rows = await response.json();
+  return Array.isArray(rows) && rows.length > 0;
+}
+function extractOutputText(data) {
+  if (typeof data.output_text === "string" && data.output_text.trim()) return data.output_text.trim();
+  const chunks = [];
+  for (const item of data.output || []) {
+    if (item.type !== "message") continue;
+    for (const part of item.content || []) if (part.type === "output_text" && part.text) chunks.push(part.text);
+  }
+  return chunks.join("\n").trim();
+}
+export async function handler(event) {
+  if (event.httpMethod === "OPTIONS") return json(204, {});
+  if (event.httpMethod !== "POST") return json(405, { error: "Method not allowed." });
+  try {
+    const body = JSON.parse(event.body || "{}");
+    if (!await requireAdmin(String(body.token || ""))) return json(401, { error: "Administrator login required." });
+    const idea = String(body.story_idea || "").trim();
+    if (idea.length < 20 || idea.length > 12000) return json(400, { error: "Describe the movie idea in at least 20 characters (maximum 12,000)." });
+    const apiKey = String(process.env.OPENAI_API_KEY || "").trim();
+    if (!apiKey) return json(503, { error: "Studio AI is not connected yet. Add OPENAI_API_KEY to the Netlify server environment before using AI screenplay generation." });
+    const model = String(process.env.DRAMA_SCREENPLAY_MODEL || "gpt-6.2-astra").trim();
+    const profile = body.production_profile && typeof body.production_profile === "object" ? body.production_profile : {};
+    const country = String(profile.country || "Choose the most suitable country").slice(0, 120);
+    const language = String(profile.language || "English").slice(0, 120);
+    const accent = String(profile.accent || "natural local accent").slice(0, 120);
+    const subtitles = String(profile.subtitle_language || language).slice(0, 120);
+    const instructions = [
+      "You are the All Ads Manager Movie Studio's senior story-development and production-planning intelligence.",
+      "Turn the user's plain-language idea into a complete, coherent, original, production-ready ten-minute live-action episode. Do not merely summarize the idea.",
+      "Reason carefully about plot causality, character motivation, scene geography, emotional progression, pacing, cultural authenticity, continuity, dialogue timing, and a satisfying ending.",
+      "The setting must reflect contemporary 2026 life unless the user explicitly requests another period. Avoid stereotypes and invented cultural facts.",
+      "Return one JSON object only, with title, synopsis, continuity_notes, production_profile, character_bible.characters, and scenes.",
+      "Exactly 111 scenes are required. Every scene duration_seconds must be 600/111 (5.4054054054 approximately); total must be 600 seconds. Number scenes consecutively 1 through 111.",
+      "Every scene needs scene_number, duration_seconds, location, action, characters array, time_of_day, continuity_notes and dialogue array. Each scene must have at least one dialogue line; every dialogue speaker must be listed in that scene and in the character bible.",
+      "Keep dialogue concise enough to speak naturally within 5.4 seconds. Include subtitle_text on every dialogue line when subtitle language differs from spoken language.",
+      "Every character profile needs detailed stable appearance, age, hair, skin_tone, build, wardrobe and a stable supported Kokoro voice ID. Keep appearance, age, wardrobe and voice identical across the episode.",
+      "Supported Kokoro voice IDs: US English am_michael/af_heart and other matching am_/af_ voices; UK English bm_george/bf_emma and matching bm_/bf_; Spanish em_alex/ef_dora; French ff_siwis; Hindi hm_omega/hf_alpha; Italian im_nicola/if_sara; Japanese jm_kumo/jf_alpha; Brazilian Portuguese pm_alex/pf_dora; Mandarin Chinese zm_yunxi/zf_xiaobei. Use a voice family that matches the requested language; never invent unsupported voice IDs.",
+      "Scene actions must describe visible physical actions, camera framing and setting details, not abstract internal thoughts. Include establishing shots, purposeful transitions, varied shot sizes and filmable visual storytelling.",
+      "Do not use placeholders, repeated filler scenes, sudden character personality changes, unexplained time jumps, or resolve major conflicts without setup.",
+      "The current render workflow is text-to-video, so write distinct but repeatable visual descriptions; do not claim portrait-locked faces or guaranteed identical generated faces."
+    ].join(" ");
+    const userInput = [
+      "USER'S MOVIE IDEA:",
+      idea,
+      "",
+      "PRODUCTION SETTINGS:",
+      JSON.stringify({ country, language, accent, subtitle_language: subtitles, visual_style: "photorealistic live-action cinematic realism, contemporary 2026 production" }),
+      "",
+      "Produce the complete episode now. Return JSON only."
+    ].join("\n");
+    const response = await fetch("https://api.openai.com/v1/responses", {
+      method: "POST",
+      headers: { Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json" },
+      body: JSON.stringify({
+        model,
+        instructions,
+        input: userInput,
+        text: { format: { type: "json_object" } },
+        max_output_tokens: 30000
+      }),
+      signal: AbortSignal.timeout(240000)
+    });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok) {
+      const message = data?.error?.message || "The Studio AI screenplay request failed.";
+      return json(response.status === 429 ? 429 : 502, { error: message.slice(0, 1000) });
+    }
+    const output = extractOutputText(data);
+    if (!output) return json(502, { error: "Studio AI returned no screenplay text. Please retry." });
+    let screenplay;
+    try { screenplay = JSON.parse(output); }
+    catch { return json(502, { error: "Studio AI response was not valid JSON. Please retry; no scenes were queued." }); }
+    const scenes = screenplay?.scenes;
+    const characters = screenplay?.character_bible?.characters;
+    if (!Array.isArray(scenes) || scenes.length !== 111 || !characters || typeof characters !== "object") {
+      return json(502, { error: "Studio AI did not return the required 111 scenes and character bible. Nothing was queued." });
+    }
+    const total = scenes.reduce((sum, scene) => sum + Number(scene?.duration_seconds || 0), 0);
+    const ordered = [...scenes].sort((a, b) => Number(a?.scene_number) - Number(b?.scene_number));
+    if (ordered.some((scene, index) => Number(scene?.scene_number) !== index + 1) || Math.abs(total - 600) > 1) {
+      return json(502, { error: "Studio AI screenplay failed scene numbering or ten-minute duration validation. Nothing was queued." });
+    }
+    return json(200, { ok: true, model, screenplay });
+  } catch (error) {
+    const message = String(error?.message || "Studio AI request failed.");
+    return json(/administrator login required/i.test(message) ? 401 : 502, { error: message.slice(0, 1000) });
+  }
+}
