@@ -588,3 +588,76 @@ class BundledWanModelConsistencyTests(unittest.TestCase):
             workflow["3"]["inputs"]["vae_name"],
             Path(downloader.FILES["split_files/vae/wan_2.1_vae.safetensors"]).name,
         )
+
+
+class SceneAudioPreflightTests(unittest.TestCase):
+    def _mock_tts(self, seconds):
+        def run(command, **kwargs):
+            output_dir = Path(command[command.index("--output-dir") + 1])
+            scene_id = "scene-1"
+            wav_path = output_dir / f"{scene_id}.wav"
+            with wave.open(str(wav_path), "wb") as audio:
+                audio.setnchannels(1)
+                audio.setsampwidth(2)
+                audio.setframerate(16000)
+                audio.writeframes(b"\\x00\\x00" * int(16000 * seconds))
+            (output_dir / f"{scene_id}.srt").write_text(
+                "1\\n00:00:00,000 --> 00:00:00,500\\nHello\\n",
+                encoding="utf-8",
+            )
+            (output_dir / f"{scene_id}.dialogue-timing.json").write_text(
+                json.dumps({"scene_id": scene_id, "duration_seconds": seconds}),
+                encoding="utf-8",
+            )
+            return None
+        return run
+
+    def test_synthesizes_and_validates_dialogue_before_render(self):
+        import json
+        import wave
+        with TemporaryDirectory() as tmp, patch.object(worker, "OUT", Path(tmp)), \
+             patch.dict(os.environ, {"DRAMA_TTS_PYTHON": "python"}), \
+             patch("subprocess.run", side_effect=self._mock_tts(1.25)) as run_tts:
+            result = worker.preflight_scene_audio({
+                "scene_id": "scene-1",
+                "scene_number": 1,
+                "expected_duration_seconds": 5.4,
+                "dialogue": [{"speaker": "Stanley", "text": "We should go now.", "voice": "am_michael"}],
+                "audio_layers": []
+            }, "job-1")
+            self.assertEqual(result, Path(tmp) / "job-1.audio")
+            self.assertTrue((result / "scene-1.wav").is_file())
+            self.assertTrue((result / "scene-1.srt").is_file())
+            self.assertEqual(run_tts.call_count, 1)
+            command = run_tts.call_args.args[0]
+            self.assertIn("generate-dialogue-audio.py", command[1])
+            self.assertIn("--input", command)
+            self.assertIn("--output-dir", command)
+
+    def test_rejects_overlong_dialogue_before_gpu_render(self):
+        import wave
+        with TemporaryDirectory() as tmp, patch.object(worker, "OUT", Path(tmp)), \
+             patch.dict(os.environ, {"DRAMA_TTS_PYTHON": "python"}), \
+             patch("subprocess.run", side_effect=self._mock_tts(2.0)):
+            with self.assertRaisesRegex(RuntimeError, "no GPU render was started"):
+                worker.preflight_scene_audio({
+                    "scene_id": "scene-1",
+                    "scene_number": 1,
+                    "expected_duration_seconds": 1.0,
+                    "dialogue": [{"speaker": "Stanley", "text": "A long line.", "voice": "am_michael"}],
+                    "audio_layers": []
+                }, "job-2")
+
+    def test_missing_sound_asset_fails_before_tts_or_gpu_render(self):
+        with TemporaryDirectory() as tmp, patch.object(worker, "OUT", Path(tmp)), \
+             patch.dict(os.environ, {"DRAMA_AUDIO_ASSET_ROOT": str(Path(tmp) / "empty-assets")}), \
+             patch("subprocess.run") as run_tts:
+            with self.assertRaisesRegex(RuntimeError, "asset is missing"):
+                worker.preflight_scene_audio({
+                    "scene_id": "scene-1",
+                    "scene_number": 1,
+                    "expected_duration_seconds": 5.4,
+                    "dialogue": [{"speaker": "Stanley", "text": "We should go now.", "voice": "am_michael"}],
+                    "audio_layers": [{"asset": "missing.wav", "kind": "music"}]
+                }, "job-3")
+            run_tts.assert_not_called()
