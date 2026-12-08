@@ -551,7 +551,8 @@ def validate_media(path: Path, *, require_audio: bool = True, require_subtitles:
 
 def _auto_select_audio_layers(job: dict, asset_root: Path) -> list[dict]:
     """Select only explicitly tagged, locally installed assets matching this scene."""
-    catalog_path = Path(os.environ.get("DRAMA_AUDIO_CATALOG", str(asset_root / "catalog.json"))).expanduser().resolve()
+    catalog_value = os.environ.get("DRAMA_AUDIO_CATALOG", "").strip()
+    catalog_path = Path(catalog_value).expanduser().resolve() if catalog_value else (asset_root / "catalog.json").resolve()
     try:
         catalog_path.relative_to(asset_root)
     except ValueError as exc:
