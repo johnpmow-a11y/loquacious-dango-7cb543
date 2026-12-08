@@ -5,14 +5,14 @@
 
 ## Existing production path
 
-The current scene worker invokes `generate-dialogue-audio.py`, which uses Kokoro-82M. The accepted Kokoro voice families cover English, Spanish, French, Hindi, Italian, Japanese, Brazilian Portuguese, and Mandarin Chinese. The screenplay validator currently emits only supported Kokoro voice IDs. It therefore cannot yet create spoken Igbo, Hausa, Yoruba, or Nigerian Pidgin dialogue.
+The current scene worker invokes `generate-dialogue-audio.py`, which uses Kokoro-82M. The accepted Kokoro voice families cover English, Spanish, French, Hindi, Italian, Japanese, Brazilian Portuguese, and Mandarin Chinese. The screenplay validator now accepts Kokoro presets and optional 9jaLingo voice IDs. The 9jaLingo path is integrated in code but has not yet been verified in a live Kaggle GPU session.
 
 ## Strong local candidate: 9jaLingo Spark TTS
 
 - Project: https://github.com/9jaLingo/9jalingo-Spark-tts
 - Model weights: https://huggingface.co/9jaLingo/9jaLingo-TTS-African-ckpt-25k
 - Supported languages: Hausa (`hau`), Igbo (`ig`), Yoruba (`yor`), and Nigerian Pidgin (`pcm`).
-- Speaker cache: 325 speaker identities, with language/gender examples and voice cloning.
+- Speaker cache: 325 speaker identities. This Movie Studio integration uses preset speaker IDs from the cache; it does not enable voice cloning.
 - Repository license: MIT with required attribution.
 - Model weights: Apache 2.0 according to the project README.
 - Inference requires SparkVox and the Spark-TTS architecture; both upstream code repositories also state Apache 2.0.
