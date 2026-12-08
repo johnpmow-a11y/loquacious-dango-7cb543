@@ -16,6 +16,19 @@ SPEC.loader.exec_module(worker)
 
 
 
+class SupabaseAuthenticationHeaderTests(unittest.TestCase):
+    def test_new_secret_api_key_is_not_sent_as_bearer_jwt(self):
+        headers = worker.supabase_auth_headers("sb_secret_test_key")
+        self.assertEqual(headers, {"apikey": "sb_secret_test_key"})
+        self.assertNotIn("Authorization", headers)
+
+    def test_legacy_service_role_jwt_is_sent_as_bearer(self):
+        key = "eyJhbGciOiJIUzI1NiJ9.payload.signature"
+        headers = worker.supabase_auth_headers(key)
+        self.assertEqual(headers["apikey"], key)
+        self.assertEqual(headers["Authorization"], f"Bearer {key}")
+
+
 class WorkerHeartbeatTests(unittest.TestCase):
     def test_worker_publishes_active_heartbeat_before_poll_and_stopped_on_exit(self):
         from pathlib import Path
