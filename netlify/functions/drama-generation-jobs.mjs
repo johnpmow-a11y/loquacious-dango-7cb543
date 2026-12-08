@@ -207,7 +207,7 @@ export async function handler(event) {
         if (!characterName || characterName.length > 100 ||
             !['image/jpeg', 'image/png', 'image/webp'].includes(mimeType) ||
             !referencePath.startsWith(prefix) || referencePath.split('/').includes('..') ||
-            !/^[a-z0-9-]+\\.(?:jpg|png|webp)$/i.test(referencePath.slice(prefix.length))) {
+            !/^[a-z0-9-]+[.](?:jpg|png|webp)$/i.test(referencePath.slice(prefix.length))) {
           return json(400, { error: 'The character reference must be a valid private image stored under this movie project.' });
         }
         const hasReferenceNode = Object.values(workflow).some(node =>
