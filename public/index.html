@@ -738,6 +738,7 @@ async function adminDramaPanel(){
    '<div style="display:flex;gap:8px;flex-wrap:wrap;margin:8px 0 14px">'+[2,3,4,5,10].map(seconds=>'<button type="button" class="btn secondary" style="min-width:64px;padding:8px 12px" onclick="document.getElementById(&quot;dramaGenDuration&quot;).value=&quot;'+seconds+'&quot;">'+seconds+' sec</button>').join('')+'</div>'+
    '<label>Dialogue (one line per character)</label><textarea id="dramaGenDialogue" rows="6" placeholder="Stanley: We need to find the original register.&#10;Michael: Then we should return to the archive.&#10;Lillian: You must be careful."></textarea>'+
    '<p class="muted">Use “Character: spoken words”. Optional voice override: “Stanley [am_michael]: spoken words”. Character defaults include Stanley am_michael, Michael bm_george, Amara af_heart, Emeka am_fenrir, Peter bm_lewis, Mr Adeyemi bm_daniel, Daniel am_puck and Lillian bf_emma.</p>'+
+   '<label>Optional sound design layers (JSON)</label><textarea id="dramaGenAudioLayers" rows="5" spellcheck="false" placeholder='+'\''+'[{"asset":"music/tense-underscore.wav","kind":"music","start_seconds":0,"volume":0.12,"loop":true},{"asset":"ambience/village-evening.wav","kind":"ambience","start_seconds":0,"volume":0.2,"loop":true},{"asset":"sfx/door-knock.wav","kind":"sfx","start_seconds":3.5,"volume":0.7,"loop":false}]'+'\''+'></textarea><p class="muted">Optional. Leave blank for dialogue-only sound. Assets must already exist inside the worker’s configured DRAMA_AUDIO_ASSET_ROOT folder. Use relative paths only; maximum 20 layers. Music, ambience and effects are mixed beneath dialogue.</p>'+
    '<button class="btn secondary" onclick="adminDramaSaveSceneDraft()">Save Scene Draft on This Device</button><button class="btn" onclick="adminDramaQueueScene()">Queue Scene for Generation</button><button class="btn secondary" onclick="adminDramaListSceneJobs()">Refresh Scene Jobs</button><div id="dramaSceneStatus" class="muted" aria-live="polite" style="margin:10px 0"></div><div id="dramaSceneJobs" class="muted"></div></section>'+
    '<section class="profile-card" style="margin-top:18px"><h2>Opening-Frame Visual Review</h2><p class="muted">Review private Qwen scene opening frames here. Once approved, a frame is automatically attached when its project, episode, scene number and ordered character cast exactly match a scene being queued. Approval alone does not start rendering.</p><button class="btn secondary" onclick="adminDramaLoadOpeningFrames()">Refresh Pending Frames</button><div id="dramaOpeningFrameReviews" class="muted" aria-live="polite">Loading pending opening frames…</div></section>'+
    '<section class="profile-card" style="margin-top:18px"><h2>Customer Video Reviews</h2><p class="muted">See whether each customer approved the delivered episode or requested changes. Customer approval is separate from administrator release approval.</p><button class="btn secondary" type="button" onclick="adminDramaLoadDeliveryReviews()">Refresh Customer Reviews</button><div id="dramaDeliveryReviews" class="muted" aria-live="polite">Loading customer reviews…</div></section>'+
@@ -1218,6 +1219,12 @@ async function adminDramaImportScreenplay(mode='queue'){
 }
 
 async function adminDramaQueueScene(){
+ const audioText=document.getElementById('dramaGenAudioLayers')?.value?.trim()||'';
+ let audioLayers=[];
+ if(audioText){
+  try{audioLayers=JSON.parse(audioText);}catch{return toast('Sound design must be valid JSON.');}
+  if(!Array.isArray(audioLayers)||audioLayers.length>20)return toast('Sound design must be an array of no more than 20 layers.');
+ }
  const status=document.getElementById('dramaSceneStatus'),episodeId=document.getElementById('dramaGenEpisode')?.value,sceneNumber=Number(document.getElementById('dramaGenSceneNumber')?.value),prompt=document.getElementById('dramaGenPrompt')?.value?.trim()||'',negative=document.getElementById('dramaGenNegative')?.value||'',duration=Number(document.getElementById('dramaGenDuration')?.value);
  if(!episodeId)return toast('Create or select an episode draft first.');
  if(!Number.isInteger(sceneNumber)||sceneNumber<1||sceneNumber>500||prompt.length<10||!Number.isFinite(duration)||duration<1||duration>30)return toast('Enter a scene number, detailed visual prompt and shot length between 1 and 30 seconds.');
@@ -1276,7 +1283,7 @@ async function adminDramaQueueScene(){
   }
   if(status)status.textContent='Submitting the scene to the private queue…';
   const token=sessionStorage.getItem('btAdminToken');
-  const response=await fetch('/.netlify/functions/drama-generation-jobs',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'enqueue',token,episode_id:episodeId,scene_number:sceneNumber,prompt,negative_prompt:negative,expected_duration_seconds:duration,dialogue,characters:sceneCharacters,workflow:sceneWorkflow})});
+  const response=await fetch('/.netlify/functions/drama-generation-jobs',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'enqueue',token,episode_id:episodeId,scene_number:sceneNumber,prompt,negative_prompt:negative,expected_duration_seconds:duration,dialogue,audio_layers:audioLayers,characters:sceneCharacters,workflow:sceneWorkflow})});
   const data=await response.json().catch(()=>({}));
   if(!response.ok)throw new Error(data.error||'Could not queue this scene.');
   if(status)status.textContent='Scene queued'+(leadReference?' with a lead-character reference image for '+leadReference.character_name:'')+'. Converter service ping '+(data.converter_wake_confirmed?'confirmed':'not confirmed')+'. This does not confirm a GPU worker; check Engine Status for the live worker and ComfyUI heartbeat.';
