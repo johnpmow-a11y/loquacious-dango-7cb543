@@ -71,5 +71,17 @@ class DialoguePauseValidationTests(unittest.TestCase):
         self.assertTrue(all(len(chunk.split()) <= 24 for chunk in chunks))
 
 
+    def test_naija_speaker_catalog_reads_language_metadata(self):
+        with tempfile.TemporaryDirectory() as folder:
+            model_dir = Path(folder)
+            (model_dir / "speaker_global_tokens.json").write_text(json.dumps({
+                "IECT1F11": {"language": "ig", "gender": "female"},
+                "YBUT2M21": {"language": "yor", "gender": "male"},
+            }), encoding="utf-8")
+            catalog = MODULE.load_naija_speaker_catalog(model_dir)
+            self.assertEqual(catalog["IECT1F11"]["language"], "ig")
+            self.assertEqual(catalog["YBUT2M21"]["gender"], "male")
+
+
 if __name__ == "__main__":
     unittest.main()
