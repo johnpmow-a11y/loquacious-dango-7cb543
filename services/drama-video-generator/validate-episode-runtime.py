@@ -14,6 +14,8 @@ def validate_runtime(script: dict[str, Any], target_seconds: float = 600.0, tole
     if target_seconds <= 0 or tolerance < 0:
         raise ValueError("Target duration must be positive and tolerance cannot be negative.")
     scenes = script["scenes"]
+    if abs(float(target_seconds) - 600.0) <= 0.001 and len(scenes) != 111:
+        raise ValueError(f"Every ten-minute episode must contain exactly 111 scenes; found {len(scenes)}.")
     numbers = []
     total = 0.0
     for index, scene in enumerate(scenes, start=1):
