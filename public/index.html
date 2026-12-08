@@ -679,7 +679,7 @@ async function adminDramaPanel(){
    '<label>Release date and time</label><input id="dramaEpisodeRelease" type="datetime-local">'+
    '<label>Choose episode video</label><input id="dramaEpisodeFile" type="file" accept="video/mp4,video/quicktime,video/webm,video/x-m4v">'+
    '<button class="btn secondary" onclick="adminDramaCreateDraft()">Save Episode Draft</button><button class="btn" id="dramaEpisodeUpload" onclick="adminDramaCreateConvert()">Upload & Convert Episode</button><p id="dramaEpisodeProgress" class="muted" aria-live="polite"></p></section>'+
-   '<section class="profile-card" style="margin-top:18px"><h2>Screenplay Import & Full Episode Production</h2><p class="muted">Paste a JSON screenplay prepared with ChatGPT. Include a production_profile, character_bible and numbered scenes. Every episode must total 600 seconds; each scene must be 1–30 seconds, numbered consecutively, and assign dialogue to the correct on-screen character(s). Each character needs an appearance description and a supported Kokoro voice ID. Voice examples: US English am_michael / af_heart; UK English bm_george / bf_emma; Spanish em_alex / ef_dora; French ff_siwis; Hindi hm_omega / hf_alpha; Italian im_nicola / if_sara; Japanese jm_kumo / jf_alpha; Brazilian Portuguese pm_alex / pf_dora; Mandarin Chinese zm_yunxi / zf_xiaobei. The selected voice preset determines the actual synthesized voice and accent; the accent field is a production note, not a voice-cloning control.</p><label>Production country</label><input id="dramaProductionCountry" maxlength="120" value="" placeholder="e.g. Nigeria, Japan, United States, India"><label>Dialogue language</label><input id="dramaProductionLanguage" list="dramaLanguageOptions" value="English" maxlength="120" placeholder="Type any language"><datalist id="dramaLanguageOptions"><option value="English"><option value="Spanish"><option value="French"><option value="Hindi"><option value="Italian"><option value="Japanese"><option value="Mandarin Chinese"><option value="Brazilian Portuguese"></datalist><p class="muted">You can enter any language. The currently installed free Kokoro voice presets cover the eight listed language families; other languages need an additional compatible local voice model before they can be spoken reliably.</p><label>Accent or regional variety</label><input id="dramaProductionAccent" maxlength="120" placeholder="e.g. US English, Tokyo Japanese, Mexican Spanish"><label>Subtitle language preference</label><input id="dramaSubtitleLanguage" maxlength="120" value="English" placeholder="e.g. English"><p class="muted">Timed subtitle tracks are generated from each spoken line. For translated captions, include a subtitle_text value beside text in each dialogue line. If it is omitted, captions repeat the spoken words; automatic translation is not enabled yet.</p><label>Describe your movie idea or paste a screenplay</label><textarea id="dramaStoryIdea" rows="5" maxlength="12000" placeholder="Example: A man in Accra decides he is ready to find a wife, but his family, work and unexpected meetings turn the search into a funny and emotional journey. Describe the people, country, genre and ending you want."></textarea><button class="btn" id="dramaStudioAIButton" onclick="adminDramaGenerateFromIdea()">Studio AI · Develop Story & Generate Episode</button><p class="muted">Studio AI expands a short idea into a full 10-minute screenplay, builds the character bible and validates all 111 scenes. It then sends the screenplay into the scene queue. An episode draft must be selected first. Real video rendering begins only when the GPU worker is connected.</p><label>Or paste a complete screenplay JSON</label><button class="btn secondary" type="button" onclick="adminDramaCopyScreenplayPrompt()">Copy Advanced ChatGPT Screenplay Request</button><textarea id="dramaFullScreenplay" rows="10" spellcheck="false" placeholder="Paste structured screenplay JSON here, or let Studio AI create it from your story idea above."></textarea><button class="btn" id="dramaImportScreenplay" onclick="adminDramaImportScreenplay()">Validate & Queue Complete 10-Minute Episode</button><p id="dramaImportStatus" class="muted" aria-live="polite"></p></section><section class="profile-card" style="margin-top:18px"><h2>Individual Scene Writer & Generator</h2><p class="muted">Prepare scenes, character dialogue and visual prompts. Saving a draft keeps it on this device only. Queueing a scene sends it to the private generation queue; if a GPU worker is active, rendering may begin. Nothing is published automatically.</p>'+
+   '<section class="profile-card" style="margin-top:18px"><h2>Screenplay Import & Full Episode Production</h2><p class="muted">Paste a JSON screenplay prepared with ChatGPT. Include a production_profile, character_bible and numbered scenes. Every episode must total 600 seconds; each scene must be 1–30 seconds, numbered consecutively, and assign dialogue to the correct on-screen character(s). Each character needs an appearance description and a supported Kokoro voice ID. Voice examples: US English am_michael / af_heart; UK English bm_george / bf_emma; Spanish em_alex / ef_dora; French ff_siwis; Hindi hm_omega / hf_alpha; Italian im_nicola / if_sara; Japanese jm_kumo / jf_alpha; Brazilian Portuguese pm_alex / pf_dora; Mandarin Chinese zm_yunxi / zf_xiaobei. The selected voice preset determines the actual synthesized voice and accent; the accent field is a production note, not a voice-cloning control.</p><label>Production country</label><input id="dramaProductionCountry" maxlength="120" value="" placeholder="e.g. Nigeria, Japan, United States, India"><label>Dialogue language</label><input id="dramaProductionLanguage" list="dramaLanguageOptions" value="English" maxlength="120" placeholder="Type any language"><datalist id="dramaLanguageOptions"><option value="English"><option value="Spanish"><option value="French"><option value="Hindi"><option value="Italian"><option value="Japanese"><option value="Mandarin Chinese"><option value="Brazilian Portuguese"></datalist><p class="muted">You can enter any language. The currently installed free Kokoro voice presets cover the eight listed language families; other languages need an additional compatible local voice model before they can be spoken reliably.</p><label>Accent or regional variety</label><input id="dramaProductionAccent" maxlength="120" placeholder="e.g. US English, Tokyo Japanese, Mexican Spanish"><label>Subtitle language preference</label><input id="dramaSubtitleLanguage" maxlength="120" value="English" placeholder="e.g. English"><p class="muted">Timed subtitle tracks are generated from each spoken line. For translated captions, include a subtitle_text value beside text in each dialogue line. If it is omitted, captions repeat the spoken words; automatic translation is not enabled yet.</p><label>Describe your movie idea or paste a screenplay</label><textarea id="dramaStoryIdea" rows="5" maxlength="12000" placeholder="Example: A man in Accra decides he is ready to find a wife, but his family, work and unexpected meetings turn the search into a funny and emotional journey. Describe the people, country, genre and ending you want."></textarea><button class="btn" id="dramaStudioAIButton" onclick="adminDramaGenerateFromIdea()">Studio AI · Develop Story & Generate Episode</button><p class="muted">Studio AI expands a short idea into a full 10-minute screenplay, builds the character bible and validates all 111 scenes. It then sends the screenplay into the scene queue. An episode draft must be selected first. Real video rendering begins only when the GPU worker is connected.</p><label>Or paste a complete screenplay JSON</label><button class="btn secondary" type="button" onclick="adminDramaCopyScreenplayPrompt()">Copy Advanced ChatGPT Screenplay Request</button><textarea id="dramaFullScreenplay" rows="10" spellcheck="false" placeholder="Paste structured screenplay JSON here, or let Studio AI create it from your story idea above."></textarea><button class="btn" id="dramaImportScreenplay" onclick="adminDramaImportScreenplay()">Validate & Queue Complete 10-Minute Episode</button><button class="btn secondary" id="dramaImportContinuity" onclick="adminDramaImportScreenplay('continuity')">Import Approved Episode Continuity Only · No Rendering</button><p id="dramaImportStatus" class="muted" aria-live="polite"></p></section><section class="profile-card" style="margin-top:18px"><h2>Individual Scene Writer & Generator</h2><p class="muted">Prepare scenes, character dialogue and visual prompts. Saving a draft keeps it on this device only. Queueing a scene sends it to the private generation queue; if a GPU worker is active, rendering may begin. Nothing is published automatically.</p>'+
    '<label>Episode to work on</label><select id="dramaGenEpisode" onchange="adminDramaLoadSceneDraft();adminDramaListSceneJobs()">'+(episodes.filter(e=>e.status!=='published').map(e=>'<option value="'+esc(e.id)+'">Episode '+String(e.episode_number).padStart(3,'0')+' · '+esc(e.title)+'</option>').join('')||'<option value="">Create an episode draft first</option>')+'</select>'+
    '<label>Scene number</label><input id="dramaGenSceneNumber" type="number" min="1" max="500" value="1" onchange="adminDramaLoadSceneDraft();adminDramaListSceneJobs()">'+
    '<label>Visual scene prompt</label><textarea id="dramaGenPrompt" maxlength="12000" rows="5" placeholder="Describe the location, time of day, characters, clothing, camera framing, movement, facial expression and action. Keep character appearance consistent."></textarea>'+
@@ -868,8 +868,8 @@ async function adminDramaGenerateFromIdea(){
  const currentEpisode=episodeRows.find(item=>item.id===episodeId);
  if(!currentEpisode){if(status)status.textContent='The selected episode is not in this movie project. Select its correct project before generating.';return;}
  const episodeNumber=Number(currentEpisode.episode_number)||0;
- const archive=(Array.isArray(saved.story_arc_archive)?saved.story_arc_archive:[]).filter(item=>Number(item.episode_number)<episodeNumber).sort((a,b)=>Number(a.episode_number)-Number(b.episode_number)).slice(-20);
- if(episodeNumber>1&&Number(archive.at(-1)?.episode_number)!==episodeNumber-1){
+ const archive=(Array.isArray(saved.story_arc_archive)?saved.story_arc_archive:[]).filter(item=>Number(item.episode_number)<episodeNumber&&item.source_status==='canonical_import').sort((a,b)=>Number(a.episode_number)-Number(b.episode_number)).slice(-20);
+ if(episodeNumber>1&&(Number(archive.at(-1)?.episode_number)!==episodeNumber-1||archive.at(-1)?.source_status!=='canonical_import')){
   if(status)status.textContent='Continuity safeguard: Episode '+episodeNumber+' cannot be generated yet because the canonical continuity record for Episode '+(episodeNumber-1)+' is missing from this project. Recover or import that episode’s approved screenplay and ending first; the Studio will not invent what happened.';
   return;
  }
@@ -894,8 +894,9 @@ async function adminDramaGenerateFromIdea(){
  finally{button.disabled=false;button.textContent='Studio AI · Develop Story & Generate Episode';}
 }
 
-async function adminDramaImportScreenplay(){
- const status=document.getElementById('dramaImportStatus'),button=document.getElementById('dramaImportScreenplay');
+async function adminDramaImportScreenplay(mode='queue'){
+ const continuityOnly=mode==='continuity';
+ const status=document.getElementById('dramaImportStatus'),button=document.getElementById(continuityOnly?'dramaImportContinuity':'dramaImportScreenplay');
  const episodeId=document.getElementById('dramaGenEpisode')?.value;
  if(!episodeId){if(status)status.textContent='Create or select an episode draft first.';return;}
  let script;
@@ -905,8 +906,9 @@ async function adminDramaImportScreenplay(){
  let savedProjectData={};
  try{savedProjectData=JSON.parse(localStorage.getItem('aamMovieStudioProjectData:'+projectId)||'{}');}catch{}
  const scenes=script?.scenes,characters=script?.character_bible?.characters||savedProjectData.characters;
- if(!Array.isArray(scenes)||!scenes.length||!characters||typeof characters!=='object'){
-  if(status)status.textContent='The screenplay needs scenes and a character bible. Add character_bible.characters in the JSON or save a character bible from an earlier episode in this movie project. No scenes were queued.';return;
+ if(!projectId){if(status)status.textContent='Create or select a movie project first. No continuity data was changed.';return;}
+ if(!Array.isArray(scenes)||scenes.length!==111||!characters||typeof characters!=='object'){
+  if(status)status.textContent='The screenplay needs exactly 111 scenes and a character bible. Add character_bible.characters in the JSON or save a character bible from an earlier episode in this movie project. Nothing was queued or imported.';return;
  }
  const savedProfile=savedProjectData.production_profile||{};
  const formProfile={
@@ -923,8 +925,8 @@ async function adminDramaImportScreenplay(){
  const allowedVoicePrefixes=languageEntry[1];
  const total=scenes.reduce((sum,x)=>sum+Number(x?.duration_seconds||0),0);
  const ordered=[...scenes].sort((a,b)=>Number(a?.scene_number)-Number(b?.scene_number));
- if(scenes.length>500||ordered.some((x,i)=>x.scene_number!==i+1)||Math.abs(total-600)>1){
-  if(status)status.textContent='No scenes queued. Scene numbers must run from 1 without gaps, and total duration must be 600 seconds (±1 second). Current total: '+total.toFixed(2)+' seconds.';return;
+ if(scenes.length!==111||ordered.some((x,i)=>Number(x.scene_number)!==i+1)||Math.abs(total-600)>0.05){
+  if(status)status.textContent='Nothing saved. A canonical 10-minute screenplay must contain exactly 111 consecutively numbered scenes totalling 600 seconds (±0.05 seconds). Current total: '+total.toFixed(2)+' seconds.';return;
  }
  const prepared=[];
  const voicePattern=/^[abefhijpz][fm]_[a-z]+$/i;
@@ -978,16 +980,20 @@ async function adminDramaImportScreenplay(){
   if(prompt.length>12000){if(status)status.textContent='Scene '+n+' prompt is too long. Nothing was queued.';return;}
   prepared.push({scene_number:n,prompt,negative_prompt:String(scene.negative_prompt||'cartoon, anime, CGI, distorted face, duplicate people, extra limbs, flicker, text, watermark'),expected_duration_seconds:duration,dialogue});
  }
- if(!confirm('Queue '+prepared.length+' screenplay scenes for a complete 10-minute episode in '+profile.country+' ('+profile.language+')? This may use substantial GPU time. The episode will not be published automatically.'))return;
  button.disabled=true;
  try{
   const episodeList=await adminDramaApi({action:'list',movie_project_id:projectId});
   const episodeRow=(episodeList.episodes||[]).find(item=>item.id===episodeId);
-  if(!episodeRow)throw new Error('The selected episode could not be matched to its movie project; no scene jobs were queued.');
+  if(!episodeRow)throw new Error('The selected episode could not be matched to its movie project; nothing was saved.');
+  if(Number(script.episode_number)!==Number(episodeRow.episode_number))throw new Error('The screenplay episode number does not match the selected Episode Library record. Nothing was saved.');
+  if(continuityOnly&&!(episodeRow.status==='ready'&&['approved','published'].includes(String(episodeRow.production_status||'').toLowerCase())))throw new Error('Continuity-only import is restricted to an episode whose video is ready and whose production status is approved or published. This screenplay was not imported.');
+  if(!continuityOnly&&!confirm('Queue '+prepared.length+' screenplay scenes for a complete 10-minute episode in '+profile.country+' ('+profile.language+')? This may use substantial GPU time. The episode will not be published automatically.'))return;
   const storyArcArchive=Array.isArray(savedProjectData.story_arc_archive)?[...savedProjectData.story_arc_archive]:[];
   const episodeSnapshot={
    episode_number:Number(episodeRow.episode_number)||0,
    episode_id:episodeId,
+   source_status:continuityOnly?'canonical_import':'screenplay_queued',
+   production_status:String(episodeRow.production_status||'queued'),
    title:String(episodeRow.title||script.title||'').slice(0,160),
    synopsis:String(script.synopsis||episodeRow.synopsis||'').slice(0,2400),
    continuity_notes:String(script.continuity_notes||'').slice(0,4000),
@@ -1000,6 +1006,11 @@ async function adminDramaImportScreenplay(){
   const updatedProjectData={...savedProjectData,characters,production_profile:profile,continuity_notes:[savedProjectData.continuity_notes,script.continuity_notes].filter(Boolean).join('\n\n').slice(-8000),story_arc_archive:storyArcArchive.slice(-50)};
   const projectSave=await adminDramaApi({action:'project_update',movie_project_id:projectId,project_data:updatedProjectData});
   localStorage.setItem('aamMovieStudioProjectData:'+projectId,JSON.stringify(projectSave.project?.project_data||updatedProjectData));
+  if(continuityOnly){
+   if(status)status.textContent='Approved episode continuity imported. No scene jobs were queued, no GPU worker was contacted, and no rendering was started.';
+   toast('Canonical continuity saved without rendering.');
+   return;
+  }
   const workflowResponse=await fetch('/wan21-t2v-1.3b-api.json',{cache:'no-store'});
   if(!workflowResponse.ok)throw new Error('The bundled video workflow could not be loaded.');
   const workflow=await workflowResponse.json(),token=sessionStorage.getItem('btAdminToken');
