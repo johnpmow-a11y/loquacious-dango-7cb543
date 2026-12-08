@@ -217,13 +217,31 @@ export async function handler(event) {
       const episodes = await db(`aam_drama_episodes?select=id,status,movie_project_id&id=eq.${episodeId}&limit=1`);
       if (!episodes[0]) return json(404, { error: 'Episode was not found.' });
       if (episodes[0].status === 'published') return json(409, { error: 'Published episodes cannot accept new generated scenes.' });
+      const requestedSceneCharacters = Array.isArray(body.characters)
+        ? body.characters.map(name => String(name || '').trim())
+        : [...new Set(normalizedDialogue.map(line => line.speaker))];
+      if (requestedSceneCharacters.some(name => !name) ||
+          new Set(requestedSceneCharacters.map(name => name.toLocaleLowerCase('en-US'))).size !== requestedSceneCharacters.length) {
+        return json(400, { error: 'Scene character names must be non-empty and unique.' });
+      }
+      if (requestedSceneCharacters.length > 3) {
+        return json(400, { error: 'The current continuity-frame workflow supports no more than three distinct characters per scene.' });
+      }
       const approvedOpeningFrame = workflow.__drama_approved_opening_frame;
+      if (requestedSceneCharacters.length > 1 && approvedOpeningFrame === undefined) {
+        return json(409, { error: 'Multi-character scenes require an administrator-approved opening frame matching this exact episode, scene and character order. No scene was queued.' });
+      }
       if (approvedOpeningFrame !== undefined) {
         if (workflow.__drama_character_references !== undefined) {
           return json(400, { error: 'An approved group opening frame cannot be combined with the legacy lead-character reference.' });
         }
         const frameId = String(approvedOpeningFrame?.frame_id || '');
         const sceneCharacters = approvedOpeningFrame?.scene_characters;
+        if (!Array.isArray(sceneCharacters) ||
+            sceneCharacters.length !== requestedSceneCharacters.length ||
+            sceneCharacters.some((name, index) => String(name || '').trim().toLocaleLowerCase('en-US') !== requestedSceneCharacters[index].toLocaleLowerCase('en-US'))) {
+          return json(409, { error: 'Approved opening-frame metadata must match the complete scene cast and its order.' });
+        }
         if (!UUID.test(frameId) || !Array.isArray(sceneCharacters) ||
             sceneCharacters.length < 1 || sceneCharacters.length > 3 ||
             sceneCharacters.some(name => typeof name !== 'string' || !name.trim() || name.trim().length > 100) ||
