@@ -606,9 +606,9 @@ class SceneAudioPreflightTests(unittest.TestCase):
                 audio.setnchannels(1)
                 audio.setsampwidth(2)
                 audio.setframerate(16000)
-                audio.writeframes(b"\\x00\\x00" * int(16000 * duration))
+                audio.writeframes(b"\x00\x00" * int(16000 * duration))
             (output_dir / f"{scene_id}.srt").write_text(
-                "1\\n00:00:00,000 --> 00:00:00,500\\nHello\\n",
+                "1\n00:00:00,000 --> 00:00:00,500\nHello\n",
                 encoding="utf-8",
             )
             (output_dir / f"{scene_id}.dialogue-timing.json").write_text(
