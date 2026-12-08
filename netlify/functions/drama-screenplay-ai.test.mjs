@@ -111,6 +111,24 @@ test('rejects a screenplay generated for the wrong episode number', async () => 
 });
 
 
+test('rejects scenes missing continuity notes', async () => {
+  const { response } = await runWithScreenplay(106, value => {
+    delete value.scenes[12].continuity_notes;
+    return value;
+  });
+  assert.equal(response.statusCode, 502);
+  assert.match(JSON.parse(response.body).error, /scene completeness, dialogue, numbering/);
+});
+
+test('rejects placeholder text before any scenes can be queued', async () => {
+  const { response } = await runWithScreenplay(106, value => {
+    value.scenes[24].action = 'TODO: insert scene action here';
+    return value;
+  });
+  assert.equal(response.statusCode, 502);
+  assert.match(JSON.parse(response.body).error, /scene completeness, dialogue, numbering/);
+});
+
 test('rejects dialogue speakers who are not in the scene cast', async () => {
   const { response } = await runWithScreenplay(106, value => {
     value.scenes[0].dialogue[0].speaker = 'Unlisted Stranger';
