@@ -1118,12 +1118,13 @@ async function adminDramaImportScreenplay(mode='queue'){
   if(!workflowResponse.ok)throw new Error('The bundled video workflow could not be loaded.');
   const workflow=await workflowResponse.json(),token=sessionStorage.getItem('btAdminToken');
   const savedReferences=savedProjectData.character_references&&typeof savedProjectData.character_references==='object'?savedProjectData.character_references:{};
-  let approvedOpeningFrames=[];
+  let approvedOpeningFrames=[],approvedFrameLookupError=null;
   try{
    const approvedResult=await adminDramaApi({action:'opening_frame_list',movie_project_id:projectId,status:'approved'});
    approvedOpeningFrames=Array.isArray(approvedResult.frames)?approvedResult.frames:[];
   }catch(error){
-   console.warn('Approved opening-frame lookup unavailable; preserving the existing single-reference scene path.',error);
+   approvedFrameLookupError=error;
+   console.warn('Approved opening-frame lookup unavailable; multi-character scenes will not be queued without verified continuity frames.',error);
   }
   const findApprovedFrame=scene=>{
    const names=(scene.characters||[]).map(name=>String(name||'').trim());
@@ -1135,6 +1136,10 @@ async function adminDramaImportScreenplay(mode='queue'){
      frameNames.length===names.length&&frameNames.every((name,index)=>name.toLocaleLowerCase('en-US')===names[index].toLocaleLowerCase('en-US'));
    })||null;
   };
+  if(prepared.some(scene=>(scene.characters||[]).length>3))throw new Error('Scene cast exceeds the current limit of three characters. Split the scene or revise its cast before queueing.');
+  if(approvedFrameLookupError&&prepared.some(scene=>(scene.characters||[]).length>1))throw new Error('Could not verify approved multi-character opening frames. No scenes were queued. Restore the opening-frame review service and try again.');
+  const missingApprovedGroupFrame=prepared.find(scene=>(scene.characters||[]).length>1&&!findApprovedFrame(scene));
+  if(missingApprovedGroupFrame)throw new Error('Scene '+missingApprovedGroupFrame.scene_number+' has multiple characters but no administrator-approved opening frame matching this exact episode, scene and character order. Nothing was queued.');
   const hasReferencedScenes=prepared.some(scene=>(scene.characters||[]).some(name=>savedReferences[name]?.storage_path));
   const hasApprovedFrameScenes=prepared.some(scene=>findApprovedFrame(scene));
   let referenceWorkflow=null;
@@ -1207,8 +1212,11 @@ async function adminDramaQueueScene(){
      names.length===sceneCharacters.length&&names.every((name,index)=>name.toLocaleLowerCase('en-US')===sceneCharacters[index].toLocaleLowerCase('en-US'));
    })||null;
   }catch(error){
-   console.warn('Approved opening-frame lookup unavailable; preserving the existing single-reference scene path.',error);
+   if(sceneCharacters.length>1)throw new Error('Could not verify an approved multi-character opening frame. This scene was not queued.');
+   console.warn('Approved opening-frame lookup unavailable; only this single-character scene may use its saved reference fallback.',error);
   }
+  if(sceneCharacters.length>3)throw new Error('This scene has more than three speaking characters; the current continuity-frame workflow supports up to three.');
+  if(sceneCharacters.length>1&&!approvedFrame)throw new Error('This multi-character scene has no administrator-approved opening frame matching its exact episode, scene and speaking-character order. It was not queued.');
   const leadReference=dialogue.map(line=>String(line.speaker||'').trim()).map(name=>({character_name:name,reference:savedReferences[name]})).find(item=>item.reference?.storage_path);
   let sceneWorkflow=workflow;
   if(approvedFrame){
@@ -1237,7 +1245,7 @@ async function adminDramaQueueScene(){
   }
   if(status)status.textContent='Submitting the scene to the private queue…';
   const token=sessionStorage.getItem('btAdminToken');
-  const response=await fetch('/.netlify/functions/drama-generation-jobs',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'enqueue',token,episode_id:episodeId,scene_number:sceneNumber,prompt,negative_prompt:negative,expected_duration_seconds:duration,dialogue,workflow:sceneWorkflow})});
+  const response=await fetch('/.netlify/functions/drama-generation-jobs',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'enqueue',token,episode_id:episodeId,scene_number:sceneNumber,prompt,negative_prompt:negative,expected_duration_seconds:duration,dialogue,characters:sceneCharacters,workflow:sceneWorkflow})});
   const data=await response.json().catch(()=>({}));
   if(!response.ok)throw new Error(data.error||'Could not queue this scene.');
   if(status)status.textContent='Scene queued'+(leadReference?' with a lead-character reference image for '+leadReference.character_name:'')+'. Converter service ping '+(data.converter_wake_confirmed?'confirmed':'not confirmed')+'. This does not confirm a GPU worker; check Engine Status for the live worker and ComfyUI heartbeat.';
