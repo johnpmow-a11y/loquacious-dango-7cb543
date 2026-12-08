@@ -28,7 +28,7 @@ async function db(path, options = {}) {
   if (!response.ok) throw new Error(data?.message || data?.details || 'Drama generation database request failed.');
   return data;
 }
-async function wakeGenerationWorker() {
+async function wakeConverterService() {
   const base = String(process.env.DRAMA_VIDEO_CONVERTER_URL || '').replace(/\/$/, '');
   if (!base) return { requested: false, confirmed: false };
   try {
@@ -209,8 +209,8 @@ export async function handler(event) {
           status: 'queued'
         }])
       });
-      const wake = await wakeGenerationWorker();
-      return json(200, { ok: true, job: rows[0], worker_wake_requested: wake.requested, worker_wake_confirmed: wake.confirmed });
+      const wake = await wakeConverterService();
+      return json(200, { ok: true, job: rows[0], converter_wake_requested: wake.requested, converter_wake_confirmed: wake.confirmed });
     }
 
     if (action === 'list') {
@@ -244,8 +244,8 @@ export async function handler(event) {
       if (!Array.isArray(updated) || updated.length !== 1) {
         return json(409, { error: 'This scene changed before it could be retried. Refresh the queue and check its current status.' });
       }
-      const wake = await wakeGenerationWorker();
-      return json(200, { ok: true, job: updated[0] || null, worker_wake_requested: wake.requested, worker_wake_confirmed: wake.confirmed });
+      const wake = await wakeConverterService();
+      return json(200, { ok: true, job: updated[0] || null, converter_wake_requested: wake.requested, converter_wake_confirmed: wake.confirmed });
     }
 
     return json(400, { error: 'Unsupported drama generation action.' });
