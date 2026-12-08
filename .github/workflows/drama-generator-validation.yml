@@ -37,7 +37,11 @@ jobs:
       - name: Test workflow validation and prompt injection
         run: python -m unittest discover -s services/drama-video-generator -p "test_*.py" -v
       - name: Check generation API syntax
-        run: node --check netlify/functions/drama-generation-jobs.mjs
+        run: |
+          node --check netlify/functions/drama-generation-jobs.mjs
+          node --check netlify/functions/media-edit-orders.mjs
+          node --check netlify/functions/admin-ai-studio-provider-secrets.mjs
+          node --check netlify/functions/admin-ai-studio-jobs.mjs
       - name: Test generation API provider restrictions
         run: node --test netlify/functions/drama-generation-jobs.test.mjs
       - name: Check deployed admin page inline JavaScript syntax
