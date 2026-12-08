@@ -682,6 +682,7 @@ def finalize_silent_video_with_dialogue(job: dict, silent_video: Path, job_id: s
             "--dialogue-json", str(dialogue_json),
             "--output-dir", str(work_dir),
             *(["--layers", str(layers_manifest)] if layers_manifest else []),
+            *(["--reuse-existing-dialogue"] if (work_dir / f"{scene_id}.wav").is_file() and (work_dir / f"{scene_id}.srt").is_file() else []),
         ],
         check=True, capture_output=True, text=True, timeout=2400,
     )
