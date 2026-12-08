@@ -48,3 +48,17 @@ test('photo and video results are validated and stored in private media storage'
  assert.match(source,/media-edit-results\//);
  assert.match(source,/output_media_path:path/);
 });
+
+const customerUi=readFileSync(new URL('../../public/index.html',import.meta.url),'utf8');
+test('AI Photo Editor preserves a pending request until private upload and payment handoff succeed',()=>{
+ const start=customerUi.indexOf('async function startPendingAIPhotoEdit');
+ const end=customerUi.indexOf('async function restoreSession',start);
+ assert.ok(start>=0&&end>start,'Photo Editor handoff function must exist');
+ const flow=customerUi.slice(start,end);
+ assert.match(flow,/if\(price<100\).*return true/s);
+ assert.match(flow,/pending\.photo_path/);
+ assert.match(flow,/delete pending\.photo_data/);
+ const handoff=flow.indexOf('await bankFlow(order)');
+ const cleared=flow.lastIndexOf("sessionStorage.removeItem('aamPendingAIPhotoEdit')");
+ assert.ok(handoff>=0&&cleared>handoff,'Do not clear the request until the payment screen is opened');
+});
