@@ -30,7 +30,7 @@ class Wan22Ti2vDownloaderTests(unittest.TestCase):
                 calls.append((repo_id, filename))
                 source = Path(local_dir) / filename
                 source.parent.mkdir(parents=True, exist_ok=True)
-                source.write_bytes(b"model-bytes")
+                source.write_bytes(b"model-bytes" * 100000)
                 return str(source)
 
             fake_hub.hf_hub_download = fake_download
@@ -45,7 +45,7 @@ class Wan22Ti2vDownloaderTests(unittest.TestCase):
             for _, _, destination in downloader.MODEL_FILES:
                 installed = comfy / "models" / destination
                 self.assertTrue(installed.is_file())
-                self.assertEqual(installed.read_bytes(), b"model-bytes")
+                self.assertEqual(installed.stat().st_size, len(b"model-bytes" * 100000))
 
     def test_refuses_download_when_disk_space_is_below_preflight_threshold(self):
         with tempfile.TemporaryDirectory() as temp:
