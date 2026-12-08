@@ -125,7 +125,7 @@ export async function handler(event) {
     const automaticCountryChoice = !requestedCountry
       || /^(choose the most suitable country|auto(?:matic)?|any country)$/i.test(requestedCountry);
     const normalizeCountry = value => String(value || "").normalize("NFKD")
-      .replace(/[\\u0300-\\u036f]/g, "").toLocaleLowerCase("en-US")
+      .replace(/[\u0300-\u036f]/g, "").toLocaleLowerCase("en-US")
       .replace(/[^a-z0-9]+/g, " ").trim();
     const countryAliases = {
       us: "united states", usa: "united states", america: "united states",
