@@ -122,10 +122,11 @@ export async function handler(event) {
           converter = { reachable: false };
         }
       }
-      const [jobs, controls, workers] = await Promise.all([
+      const [jobs, controls, workers, tenSecondSamples] = await Promise.all([
         db('aam_drama_generation_jobs?select=id,episode_id,scene_number,scene_label,status,lip_sync_status,attempt_count,max_attempts,last_error,created_at,updated_at&order=created_at.desc&limit=50'),
         db('aam_drama_engine_control?select=is_paused,pause_reason,updated_at&id=eq.1&limit=1'),
-        db('aam_drama_worker_heartbeats?select=worker_id,status,last_seen_at,comfyui_reachable&order=last_seen_at.desc&limit=10')
+        db('aam_drama_worker_heartbeats?select=worker_id,status,last_seen_at,comfyui_reachable&order=last_seen_at.desc&limit=10'),
+        db('aam_drama_generation_jobs?select=id,expected_duration_seconds,started_at,finished_at,status&status=eq.ready&expected_duration_seconds=gte.9.25&expected_duration_seconds=lte.10.75&order=finished_at.desc&limit=30')
       ]);
       if (!controls?.length) throw new Error('Drama engine control row is missing. Apply the pause/resume database migration first.');
       const now = Date.now();
@@ -148,11 +149,33 @@ export async function handler(event) {
       };
       const counts = { queued: 0, running: 0, ready: 0, failed: 0, cancelled: 0 };
       for (const job of jobs || []) if (Object.hasOwn(counts, job.status)) counts[job.status]++;
+      const measuredTenSecondJobs = (tenSecondSamples || []).map(job => {
+        const started = Date.parse(job.started_at);
+        const finished = Date.parse(job.finished_at);
+        return { ...job, render_seconds: (finished - started) / 1000 };
+      }).filter(job => Number.isFinite(job.render_seconds) && job.render_seconds > 0 && job.render_seconds <= 3600);
+      const averageTenSecondRenderSeconds = measuredTenSecondJobs.length
+        ? measuredTenSecondJobs.reduce((sum, job) => sum + job.render_seconds, 0) / measuredTenSecondJobs.length
+        : null;
+      const videosPerTenHourSession = averageTenSecondRenderSeconds
+        ? Math.floor((10 * 60 * 60) / averageTenSecondRenderSeconds)
+        : null;
+      const capacity = {
+        measured: measuredTenSecondJobs.length > 0,
+        sample_count: measuredTenSecondJobs.length,
+        average_render_seconds_for_10_second_clip: averageTenSecondRenderSeconds === null ? null : Math.round(averageTenSecondRenderSeconds * 10) / 10,
+        worker_session_hours: 10,
+        estimated_10_second_videos_per_10_hour_session: videosPerTenHourSession,
+        estimated_10_second_videos_per_day_if_one_full_session: videosPerTenHourSession,
+        estimated_10_second_videos_per_year_if_one_full_session_per_day: videosPerTenHourSession === null ? null : videosPerTenHourSession * 365,
+        note: 'Estimates use successful 9.25–10.75 second jobs and a 10-hour worker session. They exclude model startup, idle time, retries, Kaggle quota limits and service interruptions.'
+      };
       return json(200, {
         ok: true,
         engine,
         engine_control: controls[0],
         counts,
+        capacity,
         jobs: jobs || []
       });
     }
