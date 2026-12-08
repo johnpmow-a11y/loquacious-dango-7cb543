@@ -34,6 +34,13 @@ function extractOutputText(data) {
   }
   return chunks.join("\n").trim();
 }
+function stableJson(value) {
+  if (Array.isArray(value)) return `[${value.map(stableJson).join(",")}]`;
+  if (value && typeof value === "object") {
+    return `{${Object.keys(value).sort().map(key => `${JSON.stringify(key)}:${stableJson(value[key])}`).join(",")}}`;
+  }
+  return JSON.stringify(value);
+}
 function validateSceneStructure(screenplay, characters) {
   const scenes = screenplay?.scenes;
   if (!Array.isArray(scenes) || scenes.length !== 111) {
@@ -244,14 +251,11 @@ export async function handler(event) {
             const repairedCharacters = repaired?.character_bible?.characters;
             const sameEpisode = Number(repaired?.episode_number) === Number(screenplay?.episode_number);
             const sameCountry = canonicalCountry(repairedBible?.setting_country) === screenplayCountryKey;
-            const sameCharacterNames = repairedCharacters && characters
-              && Object.keys(repairedCharacters).sort().join("\\n") === Object.keys(characters).sort().join("\\n");
-            const requiredRepairBibleFields = ["setting_country", "setting_region_or_city", "time_period", "cultural_grounding", "language_and_register", "visual_rules", "avoid_stereotypes_notes"];
-            const completeRepairBible = repairedBible && requiredRepairBibleFields.every(key => String(repairedBible[key] || "").trim());
-            const lockedCharacterFields = ["age", "hair_style", "hair_length", "hair_texture", "hair_colour", "wardrobe_palette", "wardrobe_items", "identity_anchor"];
-            const sameCharacterLocks = sameCharacterNames && Object.keys(characters).every(name =>
-              lockedCharacterFields.every(key => String(repairedCharacters[name]?.[key] || "") === String(characters[name]?.[key] || "")));
-            if (sameEpisode && sameCountry && sameCharacterNames && completeRepairBible && sameCharacterLocks) {
+            // A repair may edit scene structure only. Lock the complete production
+            // bible and character bible, not merely a subset of visible traits.
+            const sameProductionBible = stableJson(repairedBible) === stableJson(productionBible);
+            const sameCharacterBible = stableJson(repaired?.character_bible) === stableJson(screenplay?.character_bible);
+            if (sameEpisode && sameCountry && sameProductionBible && sameCharacterBible) {
               const repairedValidation = validateSceneStructure(repaired, repairedCharacters);
               if (!repairedValidation) {
                 screenplay = repaired;
