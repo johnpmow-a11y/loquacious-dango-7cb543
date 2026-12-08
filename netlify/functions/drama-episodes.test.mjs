@@ -730,3 +730,49 @@ test('opening frame registration rejects a reference not saved in the selected p
     else process.env.SUPABASE_SERVICE_ROLE_KEY = originalKey;
   }
 });
+
+
+test('episode approval uses an atomic quality-check state transition', async () => {
+  const originalFetch = globalThis.fetch;
+  const originalUrl = process.env.SUPABASE_URL;
+  const originalKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
+  process.env.SUPABASE_URL = 'https://example.supabase.co';
+  process.env.SUPABASE_SERVICE_ROLE_KEY = 'test-service-role-key';
+  const episodeId = '11111111-1111-4111-8111-111111111111';
+  let conditionalPatch = false;
+  globalThis.fetch = async (url, options = {}) => {
+    const target = String(url);
+    if (target.includes('/rest/v1/admin_sessions')) {
+      return new Response(JSON.stringify([{ token: TOKEN }]), { status: 200 });
+    }
+    if (target.includes('/rest/v1/aam_drama_episodes?select=*&id=eq.')) {
+      return new Response(JSON.stringify([{
+        id: episodeId, status: 'ready', production_status: 'quality_check',
+        media_path: 'admin/episodes/episode.mp4'
+      }]), { status: 200 });
+    }
+    if (target.includes('/rest/v1/aam_drama_episodes?id=eq.') && options.method === 'PATCH') {
+      conditionalPatch = target.includes('&status=eq.ready&production_status=eq.quality_check');
+      return new Response(JSON.stringify([{ id: episodeId, status: 'ready', production_status: 'approved' }]), { status: 200 });
+    }
+    throw new Error('Unexpected fetch: ' + target);
+  };
+  try {
+    const response = await handler({
+      httpMethod: 'POST',
+      body: JSON.stringify({
+        token: TOKEN, action: 'approve', episode_id: episodeId,
+        playback_verified: true, quality_check_passed: true, visual_reviewed: true
+      })
+    });
+    assert.equal(response.statusCode, 200);
+    assert.equal(conditionalPatch, true);
+    assert.equal(JSON.parse(response.body).episode.production_status, 'approved');
+  } finally {
+    globalThis.fetch = originalFetch;
+    if (originalUrl === undefined) delete process.env.SUPABASE_URL;
+    else process.env.SUPABASE_URL = originalUrl;
+    if (originalKey === undefined) delete process.env.SUPABASE_SERVICE_ROLE_KEY;
+    else process.env.SUPABASE_SERVICE_ROLE_KEY = originalKey;
+  }
+});
