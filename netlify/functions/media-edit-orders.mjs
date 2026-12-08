@@ -121,7 +121,7 @@ async function genfloRefreshTask(row,reference){
  details.genflo_credits=task.usage?.credits??details.genflo_credits??null;
  if(details.genflo_generation_status==='success'&&task.output?.url){
   details.genflo_result_url=String(task.output.url);
-  details.genflo_result_type=String(task.output.type||task.type|| (row.service==='Picture to Video Editing'?'video':'image'));
+  details.genflo_result_type=row.service==='Picture to Video Editing'?'video':'image';
   details.genflo_generation_error=null;
   await syncStudioJob(details.ai_studio_job_id,{status:'completed',output_media_url:details.genflo_result_url,completed_at:new Date().toISOString(),error_message:null});
  }else if(['failed','rejected'].includes(details.genflo_generation_status)){
