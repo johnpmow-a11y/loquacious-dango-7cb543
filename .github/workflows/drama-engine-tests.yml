@@ -27,7 +27,7 @@ jobs:
         with:
           node-version: "22"
       - name: Run drama generation Netlify function tests
-        run: node --test netlify/functions/drama-generation-jobs.test.mjs netlify/functions/drama-screenplay-ai.test.mjs
+        run: node --test netlify/functions/drama-generation-jobs.test.mjs netlify/functions/drama-screenplay-ai.test.mjs netlify/functions/drama-continuity-import.test.mjs
       - name: Install lightweight worker test dependency
         run: python -m pip install requests
       - name: Validate self-hosted GPU installer shell syntax
