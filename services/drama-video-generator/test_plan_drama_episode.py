@@ -267,6 +267,39 @@ class EpisodePlannerTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "Duplicate"):
             planner.build_plan(script, EPISODE_ID, WORKFLOW, BIBLE)
 
+    def test_supports_igbo_9jalingo_voice_and_translated_subtitles(self):
+        script = valid_script()
+        script["production_profile"] = {
+            "country": "Nigeria", "language": "Igbo", "subtitle_language": "English"
+        }
+        bible = {"characters": {name: dict(value) for name, value in BIBLE["characters"].items()}}
+        bible["characters"]["Stanley"]["voice"] = "naija:ig:IECT1F11"
+        for scene in script["scenes"]:
+            scene["dialogue"] = [{
+                "speaker": "Stanley", "text": "Ndewo.", "subtitle_text": "Hello."
+            }]
+        jobs = planner.build_plan(script, EPISODE_ID, WORKFLOW, bible)
+        self.assertEqual(jobs[0]["dialogue"][0]["voice"], "naija:ig:IECT1F11")
+        self.assertEqual(jobs[0]["dialogue"][0]["subtitle_text"], "Hello.")
+        self.assertEqual(jobs[0]["production_profile"]["language"], "Igbo")
+
+    def test_supports_hausa_yoruba_and_nigerian_pidgin_voice_families(self):
+        cases = [
+            ("Hausa", "naija:hau:hau_m_954"),
+            ("Yoruba", "naija:yor:YBUT2M21"),
+            ("Nigerian Pidgin", "naija:pcm:PP1F3"),
+        ]
+        for language, voice in cases:
+            with self.subTest(language=language):
+                script = valid_script()
+                script["production_profile"] = {"country": "Nigeria", "language": language}
+                bible = {"characters": {name: dict(value) for name, value in BIBLE["characters"].items()}}
+                bible["characters"]["Stanley"]["voice"] = voice
+                for scene in script["scenes"]:
+                    scene["dialogue"] = [{"speaker": "Stanley", "text": "Hello."}]
+                jobs = planner.build_plan(script, EPISODE_ID, WORKFLOW, bible)
+                self.assertEqual(jobs[0]["dialogue"][0]["voice"], voice)
+
 
 if __name__ == "__main__":
     unittest.main()
