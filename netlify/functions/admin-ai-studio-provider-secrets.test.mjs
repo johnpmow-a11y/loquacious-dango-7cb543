@@ -8,7 +8,7 @@ const encryptionKey = 'deadbeef'.repeat(8); // Test-only key. Never use a produc
 
 test('provider key save encrypts the secret and never returns it to the browser', async () => {
   const originalFetch = globalThis.fetch;
-  const old = { url: process.env.SUPABASE_URL, key: process.env.SUPABASE_SERVICE_ROLE_KEY, encryption: process.env.AAM_STUDIO_SECRETS_ENCRYPTION_KEY };
+  const old = { url: process.env.SUPABASE_URL, key: process.env.SUPABASE_SERVICE_ROLE_KEY, encryption: process.env.AAM_STUDIO_SECRETS_ENCRYPTION_KEY, model: process.env.DRAMA_SCREENPLAY_MODEL };
   process.env.SUPABASE_URL = 'https://example.supabase.co';
   process.env.SUPABASE_SERVICE_ROLE_KEY = 'test-service-role-key';
   process.env.AAM_STUDIO_SECRETS_ENCRYPTION_KEY = encryptionKey;
@@ -43,6 +43,7 @@ test('provider key save encrypts the secret and never returns it to the browser'
     if (old.url === undefined) delete process.env.SUPABASE_URL; else process.env.SUPABASE_URL = old.url;
     if (old.key === undefined) delete process.env.SUPABASE_SERVICE_ROLE_KEY; else process.env.SUPABASE_SERVICE_ROLE_KEY = old.key;
     if (old.encryption === undefined) delete process.env.AAM_STUDIO_SECRETS_ENCRYPTION_KEY; else process.env.AAM_STUDIO_SECRETS_ENCRYPTION_KEY = old.encryption;
+    if (old.model === undefined) delete process.env.DRAMA_SCREENPLAY_MODEL; else process.env.DRAMA_SCREENPLAY_MODEL = old.model;
   }
 });
 
@@ -84,6 +85,7 @@ test('OpenAI screenplay key is verified, encrypted and never returned to the bro
   process.env.SUPABASE_URL = 'https://example.supabase.co';
   process.env.SUPABASE_SERVICE_ROLE_KEY = 'test-service-role-key';
   process.env.AAM_STUDIO_SECRETS_ENCRYPTION_KEY = encryptionKey;
+  process.env.DRAMA_SCREENPLAY_MODEL = 'gpt-6.2-astra';
   const secret = 'sk-test-openai-secret-9876';
   let stored = null;
   globalThis.fetch = async (url, options = {}) => {
