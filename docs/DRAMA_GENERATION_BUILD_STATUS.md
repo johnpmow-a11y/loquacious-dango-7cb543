@@ -74,3 +74,10 @@ The customer-facing Photo Editor is not the same as the customer Movie brief wor
 This path is implemented in source, but no live paid order, Genflo task, generated result, or customer delivery was present in the live database during the latest inspection. The Genflo provider key was absent from the encrypted Studio settings and legacy provider-key table. Netlify environment values were not independently readable in this inspection, so an environment-stored key is not ruled out. The Fal key slot is stored separately but is not consumed by this Photo Editor path.
 
 The latest code correction also preserves the customer's pending photo request if the service price is not configured or the private upload fails. After a successful upload, the private storage path is retained for a retry so the same photo is not uploaded again.
+
+
+## OpenAI key management — 8 December 2026
+
+The Admin AI Studio Provider Keys panel now includes an OpenAI slot for the Movie Studio screenplay endpoint. Keys are verified with the non-generative OpenAI models-list endpoint, encrypted server-side using the existing AES-256-GCM Studio secret store, and displayed only as a configured state plus the last four characters. The screenplay endpoint prefers the encrypted OpenAI key and retains `OPENAI_API_KEY` as a backward-compatible server-environment fallback. No screenplay-generation request was made during this change.
+
+Migration `20261208170000_aam_ai_studio_openai_provider.sql` extends the provider allow-list to include `openai`; it was applied and verified in the existing Supabase project. The encrypted provider table remains empty until an administrator saves a key. Existing environment-based deployments continue to work.
