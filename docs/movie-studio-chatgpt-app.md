@@ -51,3 +51,9 @@ Use the same `DRAMA_CHATGPT_API_KEY` as the Bearer credential in the ChatGPT app
 ## Verification status and limitations
 
 CI tests cover MCP initialization, tool discovery, player resource delivery, ready-episode rendering, no-URL text output, and explicit publication confirmation. A deployed ChatGPT app connection, iOS rendering, live GPU render, MP4 playback, and actual feed publication must still be verified against the deployed site. A widget player is an embedded app surface inside the conversation; it is not a native MP4 attachment in the chat transcript.
+
+## ChatGPT account compatibility
+
+The custom MCP App is the intended in-conversation integration. OpenAI currently documents custom MCP server connections and full write-capable MCP support for ChatGPT Business and Enterprise/Edu on the web. Pro can connect custom MCP servers for read/fetch only; the Movie Studio needs write actions to create screenplays, queue GPU scenes, approve, and publish. Free is not listed as eligible for custom MCP connections. OpenAI also documents that custom MCP connections are not created from the ChatGPT mobile app.
+
+Therefore this app's backend and player can be prepared in this repository, but it cannot be attached to the user's current Free ChatGPT account from the iPhone app. The eligible connection path is ChatGPT Business or Enterprise/Edu on the web, then add the public HTTPS endpoint above with Bearer authentication. A Pro connection would not be sufficient for the Studio's write actions. This is an OpenAI account-access rule, not a limitation of the user's GPU, storage, or Studio.
