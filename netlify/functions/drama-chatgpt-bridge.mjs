@@ -230,10 +230,21 @@ export async function handler(event) {
       }
       if (query.project_id) {
         if (!UUID.test(String(query.project_id))) return json(400, { error: 'Provide a valid project_id.' });
-        const data = await callEpisodeLibrary('list', { movie_project_id: String(query.project_id) });
+        const projectId = String(query.project_id);
+        const [projectData, episodeData] = await Promise.all([
+          callEpisodeLibrary('projects_list'),
+          callEpisodeLibrary('list', { movie_project_id: projectId })
+        ]);
+        const selectedProject = (Array.isArray(projectData.projects) ? projectData.projects : [])
+          .find(project => String(project.id) === projectId);
+        if (!selectedProject) return json(404, { error: 'Movie Studio project not found.' });
         return json(200, {
           ok: true,
-          episodes: (Array.isArray(data.episodes) ? data.episodes : []).map(episode => ({
+          project: {
+            id: selectedProject.id, title: selectedProject.title, genre: selectedProject.genre,
+            logline: selectedProject.logline, project_data: selectedProject.project_data || {}
+          },
+          episodes: (Array.isArray(episodeData.episodes) ? episodeData.episodes : []).map(episode => ({
             id: episode.id, movie_project_id: episode.movie_project_id,
             episode_number: episode.episode_number, title: episode.title, synopsis: episode.synopsis,
             status: episode.status, production_status: episode.production_status,
