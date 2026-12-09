@@ -131,7 +131,8 @@ async function episodeStatus(episodeId) {
 }
 
 async function callEpisodeLibrary(action, fields = {}) {
-  const base = String(process.env.URL || '').replace(/\\/$/, '');
+  const rawBase = String(process.env.URL || '');
+  const base = rawBase.endsWith('/') ? rawBase.slice(0, -1) : rawBase;
   const secret = getInternalSchedulerSecret();
   if (!base.startsWith('https://') || secret.length < 32) {
     throw new Error('The private Movie Studio project service is not configured.');
