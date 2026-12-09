@@ -3,7 +3,7 @@
   "info": {
     "title": "All Ads Manager Movie Studio — ChatGPT Bridge",
     "version": "1.0.0",
-    "description": "Secure ChatGPT access to the existing Movie Studio screenplay job system. Starting a screenplay job does not authorize or start GPU scene rendering. Production queueing and final video retrieval are separate capabilities and are not exposed by this initial bridge."
+    "description": "Secure ChatGPT access to the existing Movie Studio screenplay job system. Starting a screenplay job does not authorize or start GPU scene rendering. Production queueing and final video retrieval are separate capabilities and are not exposed by this initial bridge. The bridge can also list existing movie projects and episodes for selection; these routes are read-only."
   },
   "servers": [
     {
@@ -114,6 +114,28 @@
         "summary": "Check a screenplay job and retrieve its screenplay when complete",
         "parameters": [
           {
+            "name": "projects",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "1"
+              ]
+            },
+            "description": "Set to 1 to list available Movie Studio projects (read-only)."
+          },
+          {
+            "name": "project_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "List episodes belonging to this Movie Studio project (read-only)."
+          },
+          {
             "name": "job_id",
             "in": "query",
             "required": true,
@@ -192,7 +214,8 @@
           "404": {
             "description": "Screenplay job not found."
           }
-        }
+        },
+        "description": "undefined Use projects=1 to list existing projects, or project_id to list episodes in a selected project. These lookups are read-only."
       }
     }
   },
