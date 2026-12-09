@@ -120,11 +120,21 @@
               "type": "string",
               "format": "uuid"
             }
+          },
+          {
+            "name": "episode_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Optional episode ID. When supplied, returns scene progress and a short-lived signed playback URL once the episode status is ready."
           }
         ],
         "responses": {
           "200": {
-            "description": "Current job status or completed screenplay.",
+            "description": "Current screenplay job, completed screenplay, or episode progress and signed private playback URL.",
             "content": {
               "application/json": {
                 "schema": {
@@ -159,6 +169,11 @@
                     },
                     "error": {
                       "type": "string"
+                    },
+                    "episode": {
+                      "type": "object",
+                      "additionalProperties": true,
+                      "description": "Present when episode_id is supplied. Includes scene counts and a short-lived video_url only after the episode is ready."
                     }
                   },
                   "required": [
