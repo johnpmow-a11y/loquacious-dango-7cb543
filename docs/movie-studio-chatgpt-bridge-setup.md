@@ -39,7 +39,13 @@ A successful response is HTTP 202 and includes `job_id`. A 202 means the screenp
 
 ### Check a screenplay
 
-Call `GET /drama-chatgpt-bridge?job_id=<job_id>` until the status is `completed` or `failed`. A completed response includes the screenplay JSON.\n\n### Queue an episode for GPU production\n\nFirst retrieve the existing project and episode lists, then check that the screenplay job is `completed`. Only after the user explicitly approves starting GPU rendering, send `POST /drama-chatgpt-bridge` with `action: "queue_production"`, the `job_id`, `project_id`, `episode_id`, and `confirm_gpu_generation: true`. The server revalidates all 111 scenes, exact 600-second timing, project/episode match, character identity fields, voice assignments, workflows and approved multi-character opening frames before submitting any scene. The action is consequential because it can start GPU work. A partial response reports the number of accepted scenes; retries use the existing durable scene idempotency keys. Queueing never approves or publishes the episode.\n\nFor an existing episode, call `GET /drama-chatgpt-bridge?episode_id=<episode_id>` to retrieve scene-job counts and current production status. A signed private `video_url` is returned only after the episode status is `ready`; it expires after one hour. This URL is a playback/download link, not a guarantee that ChatGPT renders the MP4 as a native inline video attachment. Keep the API key in the Authorization header.
+Call `GET /drama-chatgpt-bridge?job_id=<job_id>` until the status is `completed` or `failed`. A completed response includes the screenplay JSON.
+
+### Queue an episode for GPU production
+
+First retrieve the existing project and episode lists, then check that the screenplay job is `completed`. Only after the user explicitly approves starting GPU rendering, send `POST /drama-chatgpt-bridge` with `action: "queue_production"`, the `job_id`, `project_id`, `episode_id`, and `confirm_gpu_generation: true`. The server revalidates all 111 scenes, exact 600-second timing, project/episode match, character identity fields, voice assignments, workflows and approved multi-character opening frames before submitting any scene. The action is consequential because it can start GPU work. A partial response reports the number of accepted scenes; retries use the existing durable scene idempotency keys. Queueing never approves or publishes the episode.
+
+For an existing episode, call `GET /drama-chatgpt-bridge?episode_id=<episode_id>` to retrieve scene-job counts and current production status. A signed private `video_url` is returned only after the episode status is `ready`; it expires after one hour. This URL is a playback/download link, not a guarantee that ChatGPT renders the MP4 as a native inline video attachment. Keep the API key in the Authorization header.
 
 ## Verification boundary
 
