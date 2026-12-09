@@ -237,6 +237,7 @@ test('admin queues a scene with ordered dialogue and an approved target duration
     if (target.includes('/rest/v1/aam_drama_episodes?')) {
       return new Response(JSON.stringify([{ id: '22222222-2222-4222-8222-222222222222', status: 'draft' }]), { status: 200 });
     }
+    if (target.includes('/rest/v1/aam_drama_generation_jobs?select=id,episode_id,scene_number,status,attempt_count,last_error')) return new Response('[]', { status: 200 });
     if (target.includes('/rest/v1/aam_drama_generation_jobs') && options.method === 'POST') {
       inserted = JSON.parse(options.body)[0];
       return new Response(JSON.stringify([inserted]), { status: 201, headers: { 'content-type': 'application/json' } });
@@ -293,6 +294,7 @@ test('queues a project-owned lead-character reference with a Wan 2.2 workflow', 
         movie_project_id: projectId
       }]), { status: 200 });
     }
+    if (target.includes('/rest/v1/aam_drama_generation_jobs?select=id,episode_id,scene_number,status,attempt_count,last_error')) return new Response('[]', { status: 200 });
     if (target.includes('/rest/v1/aam_drama_generation_jobs') && options.method === 'POST') {
       inserted = JSON.parse(options.body)[0];
       return new Response(JSON.stringify([inserted]), { status: 201 });
@@ -348,6 +350,7 @@ test('rejects a character reference image belonging to another movie project', a
         movie_project_id: '33333333-3333-4333-8333-333333333333'
       }]), { status: 200 });
     }
+    if (target.includes('/rest/v1/aam_drama_generation_jobs?select=id,episode_id,scene_number,status,attempt_count,last_error')) return new Response('[]', { status: 200 });
     if (target.includes('/rest/v1/aam_drama_generation_jobs') && options.method === 'POST') {
       inserted = true;
       return new Response('[]', { status: 201 });
@@ -510,6 +513,7 @@ test('admin can enqueue a scene with an approved group opening frame', async () 
         reference_manifest: [{ character_name: 'Stanley' }, { character_name: 'Amara' }]
       }]), { status: 200 });
     }
+    if (target.includes('/rest/v1/aam_drama_generation_jobs?select=id,episode_id,scene_number,status,attempt_count,last_error')) return new Response('[]', { status: 200 });
     if (target.includes('/rest/v1/aam_drama_generation_jobs') && options.method === 'POST') {
       inserted = JSON.parse(options.body)[0];
       return new Response(JSON.stringify([inserted]), { status: 201, headers: { 'content-type': 'application/json' } });
@@ -567,6 +571,7 @@ test('admin cannot enqueue a group opening frame approved for another scene', as
         reference_manifest: [{ character_name: 'Stanley' }, { character_name: 'Amara' }]
       }]), { status: 200 });
     }
+    if (target.includes('/rest/v1/aam_drama_generation_jobs?select=id,episode_id,scene_number,status,attempt_count,last_error')) return new Response('[]', { status: 200 });
     if (target.includes('/rest/v1/aam_drama_generation_jobs') && options.method === 'POST') {
       inserted = true;
       return new Response(JSON.stringify([]), { status: 201 });
@@ -609,6 +614,7 @@ test('rejects a multi-character scene unless an exact approved group frame is su
     const target = String(url);
     if (target.includes('/rest/v1/admin_sessions')) return new Response(JSON.stringify([{ token: '11111111-1111-4111-8111-111111111111' }]), { status: 200 });
     if (target.includes('/rest/v1/aam_drama_episodes?')) return new Response(JSON.stringify([{ id: '22222222-2222-4222-8222-222222222222', status: 'draft', movie_project_id: '33333333-3333-4333-8333-333333333333' }]), { status: 200 });
+    if (target.includes('/rest/v1/aam_drama_generation_jobs?select=id,episode_id,scene_number,status,attempt_count,last_error')) return new Response('[]', { status: 200 });
     if (target.includes('/rest/v1/aam_drama_generation_jobs') && options.method === 'POST') { inserted = true; return new Response('[]', { status: 201 }); }
     throw new Error('Unexpected fetch: ' + target);
   };
@@ -655,6 +661,7 @@ test('rejects an approved group frame whose character order differs from the sub
       status: 'approved',
       reference_manifest: [{ character_name: 'Stanley' }, { character_name: 'Amara' }]
     }]), { status: 200 });
+    if (target.includes('/rest/v1/aam_drama_generation_jobs?select=id,episode_id,scene_number,status,attempt_count,last_error')) return new Response('[]', { status: 200 });
     if (target.includes('/rest/v1/aam_drama_generation_jobs') && options.method === 'POST') { inserted = true; return new Response('[]', { status: 201 }); }
     throw new Error('Unexpected fetch: ' + target);
   };
@@ -771,6 +778,7 @@ test('persists validated sound design layers with the queued scene', async () =>
       status: 'approved',
       reference_manifest: [{ character_name: 'Stanley' }, { character_name: 'Amara' }]
     }]), { status: 200 });
+    if (target.includes('/rest/v1/aam_drama_generation_jobs?select=id,episode_id,scene_number,status,attempt_count,last_error')) return new Response('[]', { status: 200 });
     if (target.includes('/rest/v1/aam_drama_generation_jobs') && options.method === 'POST') {
       inserted = JSON.parse(options.body)[0];
       return new Response(JSON.stringify([inserted]), { status: 201 });
@@ -836,6 +844,7 @@ test('scene queue accepts all supported Nigerian language voice families', async
         movie_project_id: null
       }]), { status: 200 });
     }
+    if (target.includes('/rest/v1/aam_drama_generation_jobs?select=id,episode_id,scene_number,status,attempt_count,last_error')) return new Response('[]', { status: 200 });
     if (target.includes('/rest/v1/aam_drama_generation_jobs') && options.method === 'POST') {
       const job = JSON.parse(options.body)[0];
       queuedVoices.push(job.dialogue[0].voice);
