@@ -68,6 +68,80 @@ export function episodeReleaseAt(plan, episodeNumber) {
   return new Date(first.getTime() + offset * 86400000).toISOString();
 }
 
+function scheduledScreenplayRequest(project, episode) {
+  const data = project.project_data && typeof project.project_data === 'object' ? project.project_data : {};
+  const profile = data.production_profile && typeof data.production_profile === 'object' ? data.production_profile : {};
+  const archive = Array.isArray(data.story_arc_archive) ? data.story_arc_archive.slice(-12) : [];
+  const continuity = {
+    production_bible: data.production_bible || null,
+    characters: data.characters || {},
+    continuity_notes: String(data.continuity_notes || '').slice(-8000),
+    recent_episodes: archive
+  };
+  const idea = [
+    'Create the next episode of the existing series, not a reboot.',
+    'Series: ' + String(project.title || 'Untitled Movie').slice(0, 160),
+    'Episode number: ' + Number(episode.episode_number),
+    'Series premise: ' + String(project.logline || episode.synopsis || '').slice(0, 2500),
+    'Continue from the supplied project continuity and preserve established character identities, relationships, locations and unresolved story threads.',
+    'Deliver a complete ten-minute episode with exactly 111 scenes and a total runtime of 600 seconds.'
+  ].join('\\n');
+  return {
+    story_idea: idea,
+    episode_number: Number(episode.episode_number),
+    movie_project_id: project.id,
+    episode_id: episode.id,
+    production_profile: profile,
+    continuity_context: continuity
+  };
+}
+
+async function queueScheduledScreenplay(project, episode) {
+  const idempotencyKey = 'movie-screenplay:' + String(episode.id);
+  const existing = await db('aam_ai_studio_jobs?select=id,status&idempotency_key=eq.' + encodeURIComponent(idempotencyKey) + '&limit=1');
+  let job = existing[0] || null;
+  if (!job) {
+    const requestBody = scheduledScreenplayRequest(project, episode);
+    const rows = await db('aam_ai_studio_jobs?on_conflict=idempotency_key', {
+      method: 'POST',
+      headers: { Prefer: 'resolution=ignore-duplicates,return=representation' },
+      body: JSON.stringify([{
+        idempotency_key: idempotencyKey,
+        studio_type: 'movie',
+        status: 'queued',
+        provider: 'openai',
+        model: String(process.env.DRAMA_SCREENPLAY_MODEL || 'gpt-6.2-astra').trim(),
+        prompt: requestBody.story_idea,
+        metadata: {
+          kind: 'screenplay',
+          mode: 'generation',
+          source: 'daily_release_scheduler',
+          scheduled_episode_id: episode.id,
+          scheduled_project_id: project.id,
+          scheduled_episode_number: Number(episode.episode_number),
+          request_body: requestBody
+        }
+      }])
+    });
+    job = rows?.[0] || (await db('aam_ai_studio_jobs?select=id,status&idempotency_key=eq.' + encodeURIComponent(idempotencyKey) + '&limit=1'))[0] || null;
+  }
+  if (!job?.id) throw new Error('The scheduled screenplay job could not be registered.');
+  if (job.status !== 'queued') return { job_id: job.id, status: job.status, dispatched: false };
+  const secret = String(process.env.DRAMA_SCHEDULER_SECRET || '');
+  const siteUrl = String(process.env.URL || '').replace(/\\/$/, '');
+  if (secret.length < 32 || !/^https:\\/\\//i.test(siteUrl)) {
+    return { job_id: job.id, status: 'queued', dispatched: false, reason: 'Internal dispatch is not configured.' };
+  }
+  const response = await fetch(siteUrl + '/.netlify/functions/drama-screenplay-ai-background', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' },
+    body: JSON.stringify({ job_id: job.id, internal_scheduler_secret: secret }),
+    signal: AbortSignal.timeout(12000)
+  });
+  if (!response.ok) throw new Error('The scheduled screenplay job could not be dispatched (' + response.status + ').');
+  return { job_id: job.id, status: 'queued', dispatched: true };
+}
+
 export async function handler(event = {}) {
   // Netlify invokes this function from its scheduler. Reject HTTP requests so
   // the public function URL cannot be used to create drafts on demand.
@@ -75,7 +149,7 @@ export async function handler(event = {}) {
   try {
     const today = new Date().toISOString().slice(0, 10);
     const projects = await db('aam_movie_studio_projects?select=id,title,logline,project_data&order=created_at.asc');
-    const report = { date: today, projects_checked: projects.length, drafts_created: 0, skipped: [], errors: [] };
+    const report = { date: today, projects_checked: projects.length, drafts_created: 0, screenplay_jobs_queued: 0, screenplay_jobs_dispatched: 0, skipped: [], errors: [] };
 
     for (const project of projects) {
       const plan = normalizePlan(project.project_data?.release_plan);
@@ -140,6 +214,25 @@ export async function handler(event = {}) {
         while (firstMissing <= dueCount && existingNumbers.has(firstMissing)) firstMissing++;
         if (firstMissing <= dueCount) {
           report.skipped.push({ project_id: project.id, reason: `Catch-up is bounded; episodes through ${dueCount} remain due for a later run.` });
+        }
+        // Optional, resumable handoff to the existing GPT screenplay queue.
+        // Disabled by default: no provider request occurs unless explicitly enabled.
+        if (process.env.DRAMA_AUTO_SCREENPLAY_ENABLED === 'true') {
+          const dueDrafts = await db(
+            'aam_drama_episodes?select=id,episode_number,title,synopsis,status,production_status,movie_project_id&movie_project_id=eq.' +
+            encodeURIComponent(project.id) + '&status=eq.draft&production_status=eq.queued&episode_number=lte.' + dueCount +
+            '&order=episode_number.asc'
+          );
+          for (const episode of dueDrafts) {
+            try {
+              const queued = await queueScheduledScreenplay(project, episode);
+              if (queued.status === 'queued') report.screenplay_jobs_queued++;
+              if (queued.dispatched) report.screenplay_jobs_dispatched++;
+              if (queued.reason) report.skipped.push({ project_id: project.id, episode_id: episode.id, reason: queued.reason });
+            } catch (queueError) {
+              report.errors.push({ project_id: project.id, episode_id: episode.id, error: queueError.message });
+            }
+          }
         }
       } catch (error) {
         // A uniqueness conflict can occur if an admin creates the same episode
