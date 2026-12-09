@@ -22,6 +22,8 @@ test('Movie Studio MCP initializes and advertises the embedded player resource',
     const player=tools.find(x=>x.name==='show_movie_episode_player');
     assert.equal(player._meta.ui.resourceUri,'ui://movie-studio/episode-player-v1.html');
     assert.equal(tools.some(x=>x.name==='publish_movie_episode'),true);
+    assert.deepEqual(tools.find(x=>x.name==='approve_movie_episode')._meta.ui.visibility,['app']);
+    assert.deepEqual(tools.find(x=>x.name==='publish_movie_episode')._meta.ui.visibility,['app']);
     assert.equal(tools.some(x=>x.name==='create_movie_screenplay'),true);
     assert.equal(tools.some(x=>x.name==='preflight_movie_production'),true);
     assert.equal(tools.some(x=>x.name==='queue_movie_production'),true);
@@ -59,4 +61,15 @@ test('Movie Studio app never publishes without explicit confirmation and complet
     assert.equal(JSON.parse(r.body).result.isError,true);
     assert.match(JSON.parse(r.body).result.content[0].text,/explicit confirmation/);
   } finally {if(old===undefined)delete process.env.DRAMA_CHATGPT_API_KEY;else process.env.DRAMA_CHATGPT_API_KEY=old;}
+});
+
+test('Movie Studio GPU queue requires explicit confirmation before any bridge call',async()=>{
+  const old={key:process.env.DRAMA_CHATGPT_API_KEY,url:process.env.URL};const originalFetch=globalThis.fetch;
+  process.env.DRAMA_CHATGPT_API_KEY=secret;process.env.URL='https://studio.example';
+  let called=false;globalThis.fetch=async()=>{called=true;throw new Error('queue should not run');};
+  try{
+    const r=await handler(event({jsonrpc:'2.0',id:6,method:'tools/call',params:{name:'queue_movie_production',arguments:{job_id:episodeId,project_id:episodeId,episode_id:episodeId,confirm_gpu_generation:false}}}));
+    assert.equal(JSON.parse(r.body).result.isError,true);
+    assert.equal(called,false);
+  }finally{globalThis.fetch=originalFetch;if(old.key===undefined)delete process.env.DRAMA_CHATGPT_API_KEY;else process.env.DRAMA_CHATGPT_API_KEY=old.key;if(old.url===undefined)delete process.env.URL;else process.env.URL=old.url;}
 });
