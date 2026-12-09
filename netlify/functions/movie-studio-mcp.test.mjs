@@ -14,6 +14,14 @@ test('Movie Studio MCP requires its bearer credential',async()=>{
   try { const r=await handler(event({jsonrpc:'2.0',id:1,method:'tools/list'},'Bearer wrong'));assert.equal(r.statusCode,401); }
   finally { if(old===undefined)delete process.env.DRAMA_CHATGPT_API_KEY;else process.env.DRAMA_CHATGPT_API_KEY=old; }
 });
+test('Movie Studio MCP rejects untrusted browser origins',async()=>{
+  const old=process.env.DRAMA_CHATGPT_API_KEY;process.env.DRAMA_CHATGPT_API_KEY=secret;
+  try{
+    const r=await handler({httpMethod:'POST',headers:{authorization:'Bearer '+secret,origin:'https://attacker.example'},body:JSON.stringify({jsonrpc:'2.0',id:9,method:'tools/list'})});
+    assert.equal(r.statusCode,403);
+  }finally{if(old===undefined)delete process.env.DRAMA_CHATGPT_API_KEY;else process.env.DRAMA_CHATGPT_API_KEY=old;}
+});
+
 test('Movie Studio MCP initializes and advertises the embedded player resource',async()=>{
   const old=process.env.DRAMA_CHATGPT_API_KEY;process.env.DRAMA_CHATGPT_API_KEY=secret;
   try {
