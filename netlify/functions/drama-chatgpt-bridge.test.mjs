@@ -1,0 +1,130 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { handler } from './drama-chatgpt-bridge.mjs';
+
+const apiKey = 'chatgpt-bridge-test-secret-that-is-at-least-32-characters';
+const jobId = '44444444-4444-4444-8444-444444444444';
+
+function event(method, body = '', query = {}, authorization = 'Bearer ' + apiKey) {
+  return {
+    httpMethod: method,
+    body,
+    queryStringParameters: query,
+    headers: { authorization }
+  };
+}
+
+test('ChatGPT bridge rejects missing or incorrect API credentials before accessing storage', async () => {
+  const originalFetch = globalThis.fetch;
+  process.env.DRAMA_CHATGPT_API_KEY = apiKey;
+  globalThis.fetch = async () => {
+    throw new Error('Unauthorized requests must not access storage or dispatch.');
+  };
+  try {
+    assert.equal((await handler(event('POST', '{}', {}, ''))).statusCode, 401);
+    assert.equal((await handler(event('POST', '{}', {}, 'Bearer wrong-secret'))).statusCode, 401);
+  } finally {
+    globalThis.fetch = originalFetch;
+    delete process.env.DRAMA_CHATGPT_API_KEY;
+  }
+});
+
+test('ChatGPT bridge queues a screenplay through the existing private background worker without starting GPU rendering', async () => {
+  const originalFetch = globalThis.fetch;
+  const old = {
+    key: process.env.DRAMA_CHATGPT_API_KEY,
+    url: process.env.URL,
+    supabase: process.env.SUPABASE_URL,
+    service: process.env.SUPABASE_SERVICE_ROLE_KEY,
+    scheduler: process.env.DRAMA_SCHEDULER_SECRET
+  };
+  process.env.DRAMA_CHATGPT_API_KEY = apiKey;
+  process.env.URL = 'https://studio.example';
+  process.env.SUPABASE_URL = 'https://example.supabase.co';
+  process.env.SUPABASE_SERVICE_ROLE_KEY = 'server-only-service-role-key-for-bridge-test';
+  delete process.env.DRAMA_SCHEDULER_SECRET;
+  let inserted = null;
+  let dispatchBody = null;
+  globalThis.fetch = async (url, options = {}) => {
+    const target = String(url);
+    if (target.includes('/rest/v1/aam_ai_studio_jobs') && options.method === 'POST') {
+      inserted = JSON.parse(options.body);
+      return new Response(JSON.stringify([{ id: jobId, status: 'queued', model: 'test-model' }]), { status: 201 });
+    }
+    if (target.endsWith('/.netlify/functions/drama-screenplay-ai-background')) {
+      dispatchBody = JSON.parse(options.body);
+      return new Response('', { status: 202 });
+    }
+    throw new Error('Unexpected fetch: ' + target);
+  };
+  try {
+    const response = await handler(event('POST', JSON.stringify({
+      story_idea: 'A heartfelt comedy set in Lagos.',
+      production_profile: { country: 'Nigeria', language: 'English' }
+    })));
+    const data = JSON.parse(response.body);
+    assert.equal(response.statusCode, 202);
+    assert.equal(data.job_id, jobId);
+    assert.equal(data.target_runtime_seconds, 600);
+    assert.equal(data.target_scene_count, 111);
+    assert.equal(data.message.includes('does not start GPU rendering'), true);
+    assert.equal(inserted[0].metadata.request_body.story_idea, 'A heartfelt comedy set in Lagos.');
+    assert.equal(inserted[0].metadata.request_body.target_runtime_seconds, 600);
+    assert.equal(typeof dispatchBody.internal_scheduler_secret, 'string');
+    assert.equal(dispatchBody.internal_scheduler_secret.length >= 32, true);
+    assert.equal(JSON.stringify(dispatchBody).includes(process.env.SUPABASE_SERVICE_ROLE_KEY), false);
+  } finally {
+    globalThis.fetch = originalFetch;
+    for (const [key, value] of Object.entries({
+      DRAMA_CHATGPT_API_KEY: old.key,
+      URL: old.url,
+      SUPABASE_URL: old.supabase,
+      SUPABASE_SERVICE_ROLE_KEY: old.service,
+      DRAMA_SCHEDULER_SECRET: old.scheduler
+    })) {
+      if (value === undefined) delete process.env[key];
+      else process.env[key] = value;
+    }
+  }
+});
+
+test('ChatGPT bridge returns screenplay result and does not expose the stored request payload', async () => {
+  const originalFetch = globalThis.fetch;
+  const old = {
+    key: process.env.DRAMA_CHATGPT_API_KEY,
+    url: process.env.SUPABASE_URL,
+    service: process.env.SUPABASE_SERVICE_ROLE_KEY
+  };
+  process.env.DRAMA_CHATGPT_API_KEY = apiKey;
+  process.env.SUPABASE_URL = 'https://example.supabase.co';
+  process.env.SUPABASE_SERVICE_ROLE_KEY = 'server-only-service-role-key-for-bridge-test';
+  const screenplay = { scenes: [{ scene_number: 1 }], runtime_seconds: 600 };
+  globalThis.fetch = async (url) => {
+    if (String(url).includes('/rest/v1/aam_ai_studio_jobs')) {
+      return new Response(JSON.stringify([{
+        id: jobId,
+        studio_type: 'movie',
+        status: 'completed',
+        model: 'test-model',
+        metadata: {
+          kind: 'screenplay',
+          request_body: { private_internal_context: 'do not return' },
+          result: { ok: true, screenplay }
+        }
+      }]), { status: 200 });
+    }
+    throw new Error('Unexpected fetch: ' + url);
+  };
+  try {
+    const response = await handler(event('GET', '', { job_id: jobId }));
+    const data = JSON.parse(response.body);
+    assert.equal(response.statusCode, 200);
+    assert.deepEqual(data.screenplay, screenplay);
+    assert.equal(JSON.stringify(data).includes('private_internal_context'), false);
+  } finally {
+    globalThis.fetch = originalFetch;
+    if (old.key === undefined) delete process.env.DRAMA_CHATGPT_API_KEY; else process.env.DRAMA_CHATGPT_API_KEY = old.key;
+    if (old.url === undefined) delete process.env.SUPABASE_URL; else process.env.SUPABASE_URL = old.url;
+    if (old.service === undefined) delete process.env.SUPABASE_SERVICE_ROLE_KEY; else process.env.SUPABASE_SERVICE_ROLE_KEY = old.service;
+  }
+});
