@@ -177,3 +177,53 @@ test('daily scheduler catches up at the configured daily batch rate, within its 
     else process.env.SUPABASE_SERVICE_ROLE_KEY = originalKey;
   }
 });
+
+
+test('daily scheduler recovers from an episode inserted concurrently by the admin dashboard', async () => {
+  const originalFetch = globalThis.fetch;
+  const originalUrl = process.env.SUPABASE_URL;
+  const originalKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
+  process.env.SUPABASE_URL = 'https://example.supabase.co';
+  process.env.SUPABASE_SERVICE_ROLE_KEY = 'test-service-role-key';
+  const today = new Date().toISOString().slice(0, 10);
+  let episodeReads = 0;
+  const inserted = [];
+  globalThis.fetch = async (url, options = {}) => {
+    const target = String(url);
+    if (target.includes('/rest/v1/aam_movie_studio_projects?')) {
+      return new Response(JSON.stringify([{
+        id: '44444444-4444-4444-8444-444444444444',
+        title: 'Concurrent Series',
+        logline: 'A test series.',
+        project_data: { release_plan: { first_release_day: today, initial_batch_size: 2, daily_batch_size: 1, final_episode: 5 } }
+      }]), { status: 200 });
+    }
+    if (target.includes('/rest/v1/aam_drama_episodes?select=episode_number')) {
+      episodeReads++;
+      return new Response(JSON.stringify(episodeReads === 1 ? [] : [{ episode_number: 1 }]), { status: 200 });
+    }
+    if (target.endsWith('/rest/v1/aam_drama_episodes') && options.method === 'POST') {
+      const row = JSON.parse(options.body)[0];
+      if (row.episode_number === 1) {
+        return new Response(JSON.stringify({ code: '23505', message: 'duplicate key value violates unique constraint' }), { status: 409 });
+      }
+      inserted.push(row);
+      return new Response(JSON.stringify([{ id: 'episode-' + row.episode_number, ...row }]), { status: 201 });
+    }
+    throw new Error('Unexpected fetch: ' + target);
+  };
+  try {
+    const response = await handler({});
+    const result = JSON.parse(response.body);
+    assert.equal(response.statusCode, 200);
+    assert.equal(result.drafts_created, 1);
+    assert.deepEqual(inserted.map(row => row.episode_number), [2]);
+    assert.deepEqual(result.errors, []);
+  } finally {
+    globalThis.fetch = originalFetch;
+    if (originalUrl === undefined) delete process.env.SUPABASE_URL;
+    else process.env.SUPABASE_URL = originalUrl;
+    if (originalKey === undefined) delete process.env.SUPABASE_SERVICE_ROLE_KEY;
+    else process.env.SUPABASE_SERVICE_ROLE_KEY = originalKey;
+  }
+});
