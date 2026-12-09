@@ -73,7 +73,7 @@ class AutomaticFinalizationTests(unittest.TestCase):
     def test_episode_scoped_scan_only_fetches_the_requested_episode(self):
         episode = {"id": EPISODE_ID, "episode_number": 1, "title": "First Steps"}
         with patch.object(finalizer, "config", return_value=("https://example.supabase.co", "test-key")), \
-             patch.object(finalizer, "patch_rows", return_value=[]), \
+             patch.object(finalizer, "patch_rows", return_value=[]) as patch_db, \
              patch.object(finalizer, "fetch_rows", side_effect=[[episode], ready_jobs()]) as fetch_db, \
              patch.object(finalizer, "finalize_one", return_value=True) as finalize:
             self.assertEqual(finalizer.run(1, EPISODE_ID), 1)
