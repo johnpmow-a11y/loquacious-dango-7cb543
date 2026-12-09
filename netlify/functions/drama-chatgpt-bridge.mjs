@@ -503,6 +503,7 @@ export async function handler(event) {
       let body;
       try { body = JSON.parse(raw || '{}'); }
       catch { return json(400, { error: 'The request body must be valid JSON.' }); }
+      if (body.action === 'queue_production') return await queueProduction(body);
       const storyIdea = String(body.story_idea || '').trim();
       if (storyIdea.length < 5 || storyIdea.length > 12000) {
         return json(400, { error: 'Provide a movie brief between 5 and 12,000 characters.' });
