@@ -14,6 +14,8 @@ on:
 permissions:
   contents: read
 
+# Keep ChatGPT screenplay import, continuity promotion and multi-character fallback covered.
+
 jobs:
   python-checks:
     runs-on: ubuntu-latest
