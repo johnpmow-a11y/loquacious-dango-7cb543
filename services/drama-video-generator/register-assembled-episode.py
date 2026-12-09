@@ -22,9 +22,9 @@ from r2_storage import enabled as r2_enabled, upload_file as upload_r2_file
 
 UUID_RE = re.compile(r"^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$", re.I)
 BUCKET = os.environ.get("DRAMA_MEDIA_BUCKET", "aam-social-media")
-# Supabase Free currently enforces a 50 MiB maximum for each object.
+# Supabase Free currently enforces a 50 MB maximum for each object.
 # A user-configured value must never silently override that plan-level cap.
-SUPABASE_FREE_OBJECT_LIMIT = 50 * 1024 * 1024
+SUPABASE_FREE_OBJECT_LIMIT = 50_000_000
 _configured_max_bytes = int(os.environ.get(
     "DRAMA_MAX_EPISODE_BYTES",
     str(2 * 1024 * 1024 * 1024 if os.environ.get("DRAMA_STORAGE_PROVIDER", "supabase").strip().lower() == "r2" else SUPABASE_FREE_OBJECT_LIMIT),
