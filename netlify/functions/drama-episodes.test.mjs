@@ -934,3 +934,24 @@ test('administrator can see customer episode approvals and requested changes', a
     else process.env.SUPABASE_SERVICE_ROLE_KEY = originalKey;
   }
 });
+
+
+test('private Movie Studio bridge credentials cannot approve or publish episodes', async () => {
+  const { getInternalSchedulerSecret } = await import('./_lib/drama-scheduler-auth.mjs');
+  const oldKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
+  process.env.SUPABASE_SERVICE_ROLE_KEY = 'private-service-role-key-for-scoped-internal-auth-test';
+  const secret = getInternalSchedulerSecret();
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async () => { throw new Error('Scoped internal requests must be rejected before database access.'); };
+  try {
+    const response = await handler({
+      httpMethod: 'POST',
+      body: JSON.stringify({ action: 'publish', episode_id: '22222222-2222-4222-8222-222222222222', internal_scheduler_secret: secret })
+    });
+    assert.equal(response.statusCode, 403);
+  } finally {
+    globalThis.fetch = originalFetch;
+    if (oldKey === undefined) delete process.env.SUPABASE_SERVICE_ROLE_KEY;
+    else process.env.SUPABASE_SERVICE_ROLE_KEY = oldKey;
+  }
+});
