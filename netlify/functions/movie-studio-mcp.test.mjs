@@ -30,6 +30,11 @@ test('Movie Studio MCP initializes and advertises the embedded player resource',
     assert.match(html,/<video id="player" controls playsinline/);
     assert.match(html,/Save video/);
     assert.match(html,/Publish to Home feed/);
+    assert.match(html,/ui\/initialize/);
+    assert.match(html,/ui\/notifications\/initialized/);
+    assert.match(html,/ui\/notifications\/tool-result/);
+    assert.match(html,/request\('tools\/call'/);
+    assert.doesNotMatch(html,/api\?\.callTool/);
   } finally { if(old===undefined)delete process.env.DRAMA_CHATGPT_API_KEY;else process.env.DRAMA_CHATGPT_API_KEY=old; }
 });
 test('ready episode is returned to the embedded player as structured data, not a URL message',async()=>{
