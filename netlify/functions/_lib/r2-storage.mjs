@@ -37,8 +37,12 @@ export function decodeR2Path(uri) {
   if (uriBucket !== bucket || !key || key.split('/').some(part => part === '..')) throw new Error('Invalid R2 media reference.');
   return { Bucket: bucket, Key: key };
 }
-export async function signR2Get(uri, expiresIn = 3600) {
-  return getSignedUrl(s3(), new GetObjectCommand(decodeR2Path(uri)), { expiresIn });
+export async function signR2Get(uri, expiresIn = 3600, downloadFilename = '') {
+  const filename = String(downloadFilename || '').replace(/[^A-Za-z0-9._-]/g, '-').slice(0, 120);
+  return getSignedUrl(s3(), new GetObjectCommand({
+    ...decodeR2Path(uri),
+    ...(filename ? { ResponseContentDisposition: 'attachment; filename="' + filename + '"' } : {})
+  }), { expiresIn });
 }
 export async function signR2Put(key, contentType, expiresIn = 900) {
   return getSignedUrl(s3(), new PutObjectCommand({ Bucket: bucket, Key: key, ContentType: contentType }), { expiresIn });
