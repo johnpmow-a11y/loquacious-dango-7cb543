@@ -89,7 +89,7 @@ async function signedMedia(path, expiresIn = 3600) {
   return signed?.startsWith('http') ? signed : signed ? `${url}/storage/v1${signed}` : null;
 }
 
-async function listSupabaseBucketUsage() {
+async function listSupabaseBucketUsage(bucket) {
   const { url, key } = config();
   const pending = [''];
   const visited = new Set();
@@ -106,10 +106,11 @@ async function listSupabaseBucketUsage() {
     visited.add(prefix);
     foldersScanned++;
     if (foldersScanned > maxFolders) {
-      throw new Error('Supabase Storage contains too many folders for a complete usage scan.');
+      throw new Error(`Supabase Storage bucket ${bucket.id} has too many folders for a complete usage scan.`);
     }
+    let completedPrefix = false;
     for (let offset = 0; offset < 100000; offset += pageSize) {
-      const response = await fetch(`${url}/storage/v1/object/list/${BUCKET}`, {
+      const response = await fetch(`${url}/storage/v1/object/list/${encodeURIComponent(bucket.id)}`, {
         method: 'POST',
         headers: headers(key, { 'Content-Type': 'application/json' }),
         body: JSON.stringify({
@@ -122,7 +123,7 @@ async function listSupabaseBucketUsage() {
       });
       const rows = await response.json().catch(() => []);
       if (!response.ok || !Array.isArray(rows)) {
-        throw new Error('Could not list the private Supabase media bucket: ' + (rows?.message || response.status));
+        throw new Error(`Could not completely list Supabase Storage bucket ${bucket.id}: ` + (rows?.message || response.status));
       }
       for (const item of rows) {
         if (!item || typeof item.name !== 'string') continue;
@@ -130,24 +131,53 @@ async function listSupabaseBucketUsage() {
           pending.push(prefix ? `${prefix}/${item.name}` : item.name);
           continue;
         }
-        const size = Number(item.metadata?.size || item.metadata?.contentLength || 0);
-        if (Number.isFinite(size) && size >= 0) {
-          objectCount++;
-          totalBytes += size;
-          largestObjectBytes = Math.max(largestObjectBytes, size);
+        const rawSize = item.metadata?.size ?? item.metadata?.contentLength;
+        const size = Number(rawSize);
+        if (!Number.isFinite(size) || size < 0) {
+          throw new Error(`Supabase Storage returned an invalid object size in bucket ${bucket.id}; usage is incomplete.`);
         }
+        objectCount++;
+        totalBytes += size;
+        largestObjectBytes = Math.max(largestObjectBytes, size);
       }
-      if (rows.length < pageSize) break;
+      if (rows.length < pageSize) {
+        completedPrefix = true;
+        break;
+      }
+    }
+    if (!completedPrefix) {
+      throw new Error(`Supabase Storage bucket ${bucket.id} exceeded the safe listing limit; usage is incomplete.`);
     }
   }
   return {
-    bucket: BUCKET,
+    bucket: bucket.id,
+    name: bucket.name || bucket.id,
+    public: Boolean(bucket.public),
     object_count: objectCount,
     total_bytes: totalBytes,
     largest_object_bytes: largestObjectBytes,
-    per_object_limit_bytes: 100 * 1024 * 1024,
-    folders_scanned: foldersScanned,
-    note: 'This is usage in the aam-social-media bucket, not the project-wide storage quota or the separate Cloudflare R2 bucket.'
+    per_object_limit_bytes: Number(bucket.file_size_limit || bucket.fileSizeLimit || 0) || null,
+    folders_scanned: foldersScanned
+  };
+}
+
+async function getSupabaseStorageUsage() {
+  const buckets = await storage('bucket');
+  if (!Array.isArray(buckets)) throw new Error('Supabase Storage did not return a complete bucket list.');
+  const usage = [];
+  for (const bucket of buckets) {
+    if (!bucket?.id) throw new Error('Supabase Storage returned a bucket without an identifier; usage is incomplete.');
+    usage.push(await listSupabaseBucketUsage(bucket));
+  }
+  return {
+    provider: 'supabase',
+    bucket_count: usage.length,
+    object_count: usage.reduce((sum, item) => sum + item.object_count, 0),
+    total_bytes: usage.reduce((sum, item) => sum + item.total_bytes, 0),
+    largest_object_bytes: usage.reduce((max, item) => Math.max(max, item.largest_object_bytes), 0),
+    buckets: usage,
+    complete: true,
+    note: 'Scans every bucket returned by the Supabase Storage API. Project-wide plan quota and monthly egress are reported separately by Supabase billing.'
   };
 }
 
@@ -162,13 +192,13 @@ export async function handler(event) {
     const action = String(body.action || '');
 
     if (action === 'supabase_usage') {
-      const usage = await listSupabaseBucketUsage();
+      const usage = await getSupabaseStorageUsage();
       return json(200, { ok: true, usage });
     }
 
     if (action === 'r2_usage') {
       if (!r2Configured()) return json(409, { error: 'R2 is not configured yet. Supabase remains the active storage.' });
-      const usage = await listR2Objects({ prefix: 'admin/', maxItems: 250 });
+      const usage = await listR2Objects({ prefix: '', maxItems: 250 });
       return json(200, { ok: true, usage });
     }
 
