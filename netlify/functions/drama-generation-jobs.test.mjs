@@ -891,3 +891,47 @@ test('scene queue accepts all supported Nigerian language voice families', async
     if (oldConverterUrl === undefined) delete process.env.DRAMA_VIDEO_CONVERTER_URL; else process.env.DRAMA_VIDEO_CONVERTER_URL = oldConverterUrl;
   }
 });
+
+
+test('re-importing a scene returns its existing idempotent job without creating duplicate GPU work', async () => {
+  const originalFetch = globalThis.fetch;
+  const episodeId = '22222222-2222-4222-8222-222222222222';
+  const existingJob = { id: '55555555-5555-4555-8555-555555555555', episode_id: episodeId, scene_number: 7, status: 'queued', attempt_count: 0, last_error: null };
+  let inserts = 0;
+  globalThis.fetch = async (url, options = {}) => {
+    const target = String(url);
+    if (target.includes('/rest/v1/admin_sessions')) return new Response(JSON.stringify([{ token: '11111111-1111-4111-8111-111111111111' }]), { status: 200 });
+    if (target.includes('/rest/v1/aam_drama_episodes?')) return new Response(JSON.stringify([{ id: episodeId, status: 'draft', movie_project_id: null }]), { status: 200 });
+    if (target.includes('/rest/v1/aam_drama_generation_jobs?select=id,episode_id,scene_number,status,attempt_count,last_error&idempotency_key=')) return new Response(JSON.stringify([existingJob]), { status: 200 });
+    if (target.includes('/rest/v1/aam_drama_generation_jobs') && options.method === 'POST') {
+      inserts++;
+      return new Response('[]', { status: 201 });
+    }
+    throw new Error('Unexpected fetch: ' + target);
+  };
+  try {
+    const response = await handler({
+      httpMethod: 'POST',
+      body: JSON.stringify({
+        token: '11111111-1111-4111-8111-111111111111',
+        action: 'enqueue',
+        episode_id: episodeId,
+        scene_number: 7,
+        prompt: 'A cinematic scene that continues the existing story.',
+        expected_duration_seconds: 5,
+        dialogue: [{ speaker: 'Stanley', text: 'We should move.' }],
+        workflow: {
+          '1': { class_type: 'CLIPTextEncode', inputs: { text: '{{DRAMA_PROMPT}}' } },
+          '2': { class_type: 'SaveVideo', inputs: { filename_prefix: 'aam-drama/test' } }
+        }
+      })
+    });
+    const result = JSON.parse(response.body);
+    assert.equal(response.statusCode, 200);
+    assert.equal(result.job.id, existingJob.id);
+    assert.equal(result.already_queued, true);
+    assert.equal(inserts, 0);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
