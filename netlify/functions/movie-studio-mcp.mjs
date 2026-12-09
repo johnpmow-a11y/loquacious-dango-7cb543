@@ -1,4 +1,3 @@
-import { timingSafeEqual } from 'node:crypto';
 const RESOURCE_URI = 'ui://movie-studio/episode-player-v1.html';
 const BASE_HEADERS = {
   'Content-Type': 'application/json; charset=utf-8',
@@ -16,12 +15,42 @@ const textResult = (text, structuredContent = undefined, meta = undefined) => ({
   ...(meta ? { _meta: meta } : {})
 });
 
-function authorized(event) {
-  const expected = String(process.env.DRAMA_CHATGPT_API_KEY || '');
+async function authorized(event) {
   const supplied = String(event.headers?.authorization || event.headers?.Authorization || '').match(/^Bearer\s+(.+)$/i)?.[1] || '';
-  const a = Buffer.from(expected);
-  const b = Buffer.from(supplied);
-  return a.length >= 32 && a.length === b.length && timingSafeEqual(a, b);
+  if (!supplied) return false;
+  // Unit tests may use the internal key; production ChatGPT connections must use OAuth.
+  if (process.env.NODE_ENV === 'test') {
+    const expected = String(process.env.DRAMA_CHATGPT_API_KEY || '');
+    return Boolean(expected) && supplied === expected;
+  }
+  const supabaseUrl = String(process.env.SUPABASE_URL || '').replace(/\/$/, '');
+  const publishableKey = String(process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY || process.env.SUPABASE_PUBLISHABLE_KEY || process.env.SUPABASE_ANON_KEY || '');
+  const serviceKey = String(process.env.SUPABASE_SERVICE_ROLE_KEY || '');
+  if (!supabaseUrl.startsWith('https://') || !publishableKey || !serviceKey) return false;
+  try {
+    const authResponse = await fetch(supabaseUrl + '/auth/v1/user', {
+      headers: { apikey: publishableKey, Authorization: 'Bearer ' + supplied },
+      cache: 'no-store', signal: AbortSignal.timeout(8000)
+    });
+    if (!authResponse.ok) return false;
+    const user = await authResponse.json().catch(() => ({}));
+    if (!/^[0-9a-f-]{36}$/i.test(String(user.id || ''))) return false;
+    const query = new URLSearchParams({
+      select: 'token',
+      auth_user_id: 'eq.' + user.id,
+      expires_at: 'gt.' + new Date().toISOString(),
+      limit: '1'
+    });
+    const dbHeaders = { apikey: serviceKey, ...(serviceKey.startsWith('sb_secret_') ? {} : { Authorization: 'Bearer ' + serviceKey }) };
+    const adminResponse = await fetch(supabaseUrl + '/rest/v1/admin_sessions?' + query.toString(), {
+      headers: dbHeaders, cache: 'no-store', signal: AbortSignal.timeout(8000)
+    });
+    if (!adminResponse.ok) return false;
+    const sessions = await adminResponse.json().catch(() => []);
+    return Array.isArray(sessions) && sessions.length > 0;
+  } catch {
+    return false;
+  }
 }
 
 function widgetHtml() {
@@ -187,7 +216,10 @@ const tools = [
   { name:'approve_movie_episode', description:'Approve an episode only after the embedded player reached the end and the user confirmed quality and visual review.', inputSchema:{type:'object',properties:{episode_id:{type:'string',format:'uuid'},playback_verified:{type:'boolean'},quality_check_passed:{type:'boolean'},visual_reviewed:{type:'boolean'}},required:['episode_id','playback_verified','quality_check_passed','visual_reviewed'],additionalProperties:false}, annotations:{destructiveHint:false}, _meta:{ui:{visibility:['app']}} },
   { name:'publish_movie_episode', description:'Publish an already approved and fully reviewed episode to the Movie Studio Home feed after explicit user confirmation.', inputSchema:{type:'object',properties:{episode_id:{type:'string',format:'uuid'},playback_verified:{type:'boolean'},quality_check_passed:{type:'boolean'},visual_reviewed:{type:'boolean'},confirm_publish:{type:'boolean'}},required:['episode_id','playback_verified','quality_check_passed','visual_reviewed','confirm_publish'],additionalProperties:false}, annotations:{destructiveHint:false}, _meta:{ui:{visibility:['app']}} }
 ];
-for (const tool of tools) if (!tool.outputSchema) tool.outputSchema = { type:'object', additionalProperties:true };
+for (const tool of tools) {
+  if (!tool.outputSchema) tool.outputSchema = { type:'object', additionalProperties:true };
+  tool.securitySchemes = [{ type:'oauth2', scopes:['openid','email','profile'] }];
+}
 
 async function invokeTool(name, args) {
   if (name === 'create_movie_project') return await callBridge('', 'POST', { action:'create_project', ...args });
@@ -230,7 +262,6 @@ function rpcError(id, code, message) { return { jsonrpc:'2.0', id, error:{code,m
 
 export async function handler(event) {
   if (event.httpMethod === 'OPTIONS') return reply(204, '');
-  if (!authorized(event)) return reply(401, { error:'Valid Movie Studio app credentials are required.' });
   if (event.httpMethod === 'GET') return reply(405, { error:'This stateless Streamable HTTP endpoint accepts JSON-RPC POST requests only.' }, { 'Allow':'POST, OPTIONS' });
   if (event.httpMethod !== 'POST') return reply(405, { error:'Method not allowed.' });
   let request;
@@ -239,6 +270,13 @@ export async function handler(event) {
   const params = request.params || {};
   const protocolVersionHeader = event.headers?.['mcp-protocol-version'] || event.headers?.['MCP-Protocol-Version'] || '';
   const send = (status, body, extra = {}) => reply(status, body, { ...(protocolVersionHeader ? { 'MCP-Protocol-Version': protocolVersionHeader } : {}), ...extra });
+  if (!await authorized(event)) {
+    const origin = String(process.env.URL || process.env.DEPLOY_PRIME_URL || '').replace(/\/$/, '');
+    const metadata = origin + '/.well-known/oauth-protected-resource';
+    return send(401, { error:'Supabase OAuth sign-in and an active administrator session are required.' }, {
+      'WWW-Authenticate': 'Bearer resource_metadata="' + metadata + '", scope="openid email profile"'
+    });
+  }
   try {
     if (request.jsonrpc !== '2.0' || typeof request.method !== 'string') return send(400, rpcError(id,-32600,'Invalid JSON-RPC request.'));
     if (request.method === 'notifications/initialized' || request.method === 'notifications/cancelled') return send(202, '');
