@@ -10,6 +10,7 @@ import { S3Client, PutObjectCommand, GetObjectCommand } from '@aws-sdk/client-s3
 
 const PORT = Number(process.env.PORT || 8080);
 const MAX_BYTES = 50 * 1024 * 1024;
+const MAX_EPISODE_MEDIA_BYTES = 500 * 1024 * 1024;
 let busy = false;
 let downloadBusy = false;
 const r2Account = process.env.R2_ACCOUNT_ID || process.env.CLOUDFLARE_ACCOUNT_ID || '';
@@ -202,6 +203,8 @@ async function convert(req, res) {
         Math.abs(segmentDurations.reduce((sum, value) => sum + value, 0) - 600) > 0.1)
       throw new Error('HLS segments do not represent the complete 600-second episode.');
     const totalBytes = segments.reduce((sum, item) => sum + item.size, 0) + Buffer.byteLength(playlist);
+    if (totalBytes > MAX_EPISODE_MEDIA_BYTES)
+      throw new Error('The segmented episode exceeds the 500 MiB safety limit for one temporary episode package.');
     const mediaFolder = randomUUID();
     const objectPrefix = 'admin/episodes/' + mediaFolder;
     const fsApi = await import('node:fs');
@@ -337,11 +340,12 @@ async function downloadEpisode(url, req, res) {
         segments.push(value);
       }
     }
-    if (!segments.length || segments.length !== durations.length ||
+    if (!segments.length || segments.length > 300 || segments.length !== durations.length ||
         Math.abs(durations.reduce((sum, value) => sum + value, 0) - 600) > 0.1)
-      throw new Error('The stored HLS segments do not represent a complete 600-second episode.');
+      throw new Error('The stored HLS segments do not represent a complete 600-second episode or exceed the segment-count safety limit.');
 
     const fsApi = await import('node:fs');
+    let downloadedBytes = 0;
     for (const name of segments) {
       const target = path.join(work, name);
       if (sourceIsR2) {
@@ -360,6 +364,9 @@ async function downloadEpisode(url, req, res) {
       const info = await fs.stat(target);
       if (!info.isFile() || info.size < 188 || info.size > MAX_BYTES)
         throw new Error('A downloaded episode segment is missing or exceeds the 50 MiB object limit.');
+      downloadedBytes += info.size;
+      if (downloadedBytes > MAX_EPISODE_MEDIA_BYTES)
+        throw new Error('The temporary episode download exceeds the 500 MiB safety limit.');
     }
 
     const localPlaylist = path.join(work, 'index.m3u8');
@@ -381,7 +388,7 @@ async function downloadEpisode(url, req, res) {
     await run(process.env.FFMPEG_PATH || 'ffmpeg',
       ['-nostdin', '-v', 'error', '-i', output, '-map', '0:v:0', '-map', '0:a:0', '-f', 'null', '-'], 600000);
     const stat = await fs.stat(output);
-    if (!stat.size || stat.size > 500 * 1024 * 1024)
+    if (!stat.size || stat.size > MAX_EPISODE_MEDIA_BYTES)
       throw new Error('The prepared MP4 is empty or exceeds the safe temporary download limit.');
 
     res.writeHead(200, {
