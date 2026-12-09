@@ -10,7 +10,7 @@ This integration is a separate ChatGPT MCP App, not a Custom GPT OpenAPI Action.
 - `preflight_movie_production`: validate the complete 111-scene / 600-second plan without GPU work.
 - `queue_movie_production`: submit scenes to the existing GPU queue only after explicit user confirmation.
 - `get_movie_episode_status`: read rendering progress.
-- `show_movie_episode_player`: render a completed MP4 in an inline ChatGPT UI component. The video address is supplied to the component as structured tool data and is not printed in the assistant's text response.
+- `show_movie_episode_player`: render a completed MP4 in an inline ChatGPT UI component. The signed video address is returned only in MCP tool-result `_meta.privateContent`, which is delivered to the widget and hidden from the model; the model-visible `structuredContent` contains episode metadata without media URLs.
 - `get_movie_episode_download`: issue a short-lived signed attachment URL for the player’s Save action; the URL stays in the player data and is not printed in chat.
 - The player has native video controls and a Save control.
 - The player only enables approval after the video reaches its end and the user checks both quality and visual-review confirmations.
@@ -44,7 +44,7 @@ Use the same `DRAMA_CHATGPT_API_KEY` as the Bearer credential in the ChatGPT app
 
 ## Security boundaries
 
-- The browser component receives only the short-lived signed media URL needed for playback; storage object paths and service-role credentials remain server-side.
+- The browser component receives only the short-lived signed media URL needed for playback through widget-only `_meta.privateContent`; model-visible content and `structuredContent` never contain signed playback or download URLs. Storage object paths and service-role credentials remain server-side.
 - The app credential sent to the Episode Library is separately scoped to the `approve` and `publish` actions. The scheduler's internal credential remains unable to approve or publish.
 - The Episode Library still enforces ready status, media existence, quality review, visual review, prior approval, and publication-state checks.
 - No automatic GPU render, approval, or publication is triggered by connecting the app.
