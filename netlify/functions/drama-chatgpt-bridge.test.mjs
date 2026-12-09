@@ -256,9 +256,9 @@ test('ChatGPT bridge lists existing projects and project episodes through scoped
     calls.push({ url: String(url), body: JSON.parse(options.body || '{}') });
     if (String(url).endsWith('/.netlify/functions/drama-episodes')) {
       if (calls.at(-1).body.action === 'projects_list') {
-        return new Response(JSON.stringify({ ok: true, projects: [{ id: 'p1', title: 'Existing Project', genre: 'Drama', project_data: { private: true } }] }), { status: 200 });
+        return new Response(JSON.stringify({ ok: true, projects: [{ id: '55555555-5555-4555-8555-555555555555', title: 'Existing Project', genre: 'Drama', project_data: { continuity: 'Keep character identities consistent.' } }] }), { status: 200 });
       }
-      return new Response(JSON.stringify({ ok: true, episodes: [{ id: 'e1', movie_project_id: 'p1', episode_number: 2, title: 'Next', status: 'draft', production_status: 'queued', playback_url: 'private' }] }), { status: 200 });
+      return new Response(JSON.stringify({ ok: true, episodes: [{ id: 'e1', movie_project_id: '55555555-5555-4555-8555-555555555555', episode_number: 2, title: 'Next', status: 'draft', production_status: 'queued', playback_url: 'private' }] }), { status: 200 });
     }
     throw new Error('Unexpected fetch: ' + url);
   };
@@ -273,6 +273,7 @@ test('ChatGPT bridge lists existing projects and project episodes through scoped
     const episodes = JSON.parse(episodesResponse.body);
     assert.equal(episodesResponse.statusCode, 200);
     assert.equal(episodes.episodes[0].episode_number, 2);
+    assert.equal(episodes.project.project_data.continuity, 'Keep character identities consistent.');
     assert.equal(JSON.stringify(episodes).includes('playback_url'), false);
     assert.equal(calls[1].body.action, 'list');
   } finally {
