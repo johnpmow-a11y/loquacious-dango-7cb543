@@ -1,6 +1,6 @@
 import { timingSafeEqual } from 'node:crypto';
 import { getInternalSchedulerSecret } from './_lib/drama-scheduler-auth.mjs';
-import { createScreenplayJob, getScreenplayJob } from './_lib/drama-screenplay-jobs.mjs';
+import { createImportedScreenplayJob, getScreenplayJob } from './_lib/drama-screenplay-jobs.mjs';
 import { isR2Path, signR2Get } from './_lib/r2-storage.mjs';
 
 const json = (statusCode, body) => ({
@@ -597,7 +597,7 @@ export async function handler(event) {
   try {
     if (event.httpMethod === 'POST') {
       const raw = String(event.body || '');
-      if (Buffer.byteLength(raw, 'utf8') > 220000) {
+      if (Buffer.byteLength(raw, 'utf8') > 800000) {
         return json(413, { error: 'The movie brief is too large to queue safely.' });
       }
       let body;
@@ -627,43 +627,10 @@ export async function handler(event) {
           movie_project_id: projectId, episode_number: episodeNumber, title, synopsis, release_at: releaseAt
         }));
       }
-      if (body.action === 'preflight_production') return await queueProduction(body, { dryRun: true });
-      if (body.action === 'queue_production') return await queueProduction(body);
-      const storyIdea = String(body.story_idea || '').trim();
-      if (storyIdea.length < 5 || storyIdea.length > 12000) {
-        return json(400, { error: 'Provide a movie brief between 5 and 12,000 characters.' });
-      }
-      const requestBody = {
-        story_idea: storyIdea,
-        production_profile: body.production_profile && typeof body.production_profile === 'object' && !Array.isArray(body.production_profile)
-          ? body.production_profile : {},
-        continuity_context: body.continuity_context && typeof body.continuity_context === 'object' && !Array.isArray(body.continuity_context)
-          ? body.continuity_context : {},
-        target_runtime_seconds: 600,
-        target_scene_count: 111,
-        source: 'chatgpt_movie_studio_bridge'
-      };
-      const job = await createScreenplayJob(requestBody);
-      try {
-        await dispatch(job.id);
-      } catch (error) {
-        console.error('ChatGPT Movie Studio dispatch failed:', error.message);
-        return json(503, {
-          ok: false,
-          job_id: job.id,
-          status: 'queued',
-          retryable: true,
-          error: 'The screenplay was saved, but the private background worker did not confirm acceptance. Check this job before retrying.'
-        });
-      }
-      return json(202, {
-        ok: true,
-        job_id: job.id,
-        status: 'queued',
-        target_runtime_seconds: 600,
-        target_scene_count: 111,
-        message: 'Screenplay job accepted by the existing Movie Studio background worker. This does not start GPU rendering.'
-      });
+      if (body.action === 'import_screenplay') {
+        const projectId = String(body.project_id || '');
+        const episodeId = String(body.episode_id || '');
+        return json(400, { error: 'Write the screenplay in this ChatGPT conversation, then save it with the import_screenplay action.' });
     }
 
     if (event.httpMethod === 'GET') {

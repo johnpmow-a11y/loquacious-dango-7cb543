@@ -46,3 +46,41 @@ export async function claimScreenplayJob(jobId){
 export async function updateScreenplayJob(jobId,values){
  await db('aam_ai_studio_jobs?id=eq.'+encodeURIComponent(jobId)+'&studio_type=eq.movie',{method:'PATCH',headers:{Prefer:'return=minimal'},body:JSON.stringify(values)});
 }
+
+export async function createImportedScreenplayJob(requestBody){
+ const prompt=String(requestBody?.story_idea||'').trim();
+ const projectId=String(requestBody?.project_id||'');
+ const episodeId=String(requestBody?.episode_id||'');
+ const screenplay=requestBody?.screenplay;
+ if(prompt.length<5||prompt.length>12000)throw new Error('Enter a story brief between 5 and 12,000 characters.');
+ if(!UUID.test(projectId)||!UUID.test(episodeId))throw new Error('Choose a valid Movie Studio project and episode.');
+ if(!screenplay||typeof screenplay!=='object'||Array.isArray(screenplay))throw new Error('Provide the complete screenplay object written in this ChatGPT conversation.');
+ const encoded=JSON.stringify(screenplay);
+ if(Buffer.byteLength(encoded,'utf8')>700000)throw new Error('The screenplay is too large to save in one request. Split it into smaller sections.');
+ const scenes=screenplay.scenes;
+ const ordered=Array.isArray(scenes)?[...scenes].sort((a,b)=>Number(a?.scene_number)-Number(b?.scene_number)):[];
+ if(ordered.length!==111||ordered.some((scene,index)=>Number(scene?.scene_number)!==index+1)||
+    ordered.some(scene=>!Number.isFinite(Number(scene?.duration_seconds))||Number(scene.duration_seconds)<1||Number(scene.duration_seconds)>30)||
+    Math.abs(ordered.reduce((sum,scene)=>sum+Number(scene.duration_seconds),0)-600)>0.05){
+  throw new Error('The screenplay must contain 111 consecutive scenes totalling exactly 600 seconds, with each scene between 1 and 30 seconds.');
+ }
+ const characters=screenplay.character_bible?.characters;
+ const bible=screenplay.production_bible;
+ const requiredBible=['setting_country','setting_region_or_city','time_period','cultural_grounding','language_and_register','visual_rules','avoid_stereotypes_notes'];
+ if(!characters||typeof characters!=='object'||Array.isArray(characters)||!bible||requiredBible.some(key=>!String(bible[key]||'').trim())){
+  throw new Error('The screenplay must include a character bible and complete production bible.');
+ }
+ const now=new Date().toISOString();
+ const rows=await db('aam_ai_studio_jobs',{method:'POST',headers:{Prefer:'return=representation'},body:JSON.stringify({
+  studio_type:'movie',status:'completed',provider:'chatgpt_conversation',model:'chatgpt',
+  prompt,started_at:now,completed_at:now,updated_at:now,
+  metadata:{
+   kind:'screenplay',mode:'chatgpt_conversation_import',
+   request_body:{story_idea:prompt,project_id:projectId,episode_id:episodeId,source:'chatgpt_conversation'},
+   result:{ok:true,screenplay,validation:{scene_count:111,target_runtime_seconds:600,source:'chatgpt_conversation'}}
+  }
+ })});
+ const job=Array.isArray(rows)?rows[0]:null;
+ if(!job?.id)throw new Error('The ChatGPT-written screenplay could not be saved to the Movie Studio registry.');
+ return job;
+}

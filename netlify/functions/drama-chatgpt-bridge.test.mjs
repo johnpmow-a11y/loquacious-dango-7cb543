@@ -43,62 +43,65 @@ test('ChatGPT bridge rejects malformed JSON with a client error', async () => {
   }
 });
 
-test('ChatGPT bridge queues a screenplay through the existing private background worker without starting GPU rendering', async () => {
+test('ChatGPT bridge saves a screenplay authored in this conversation without an external API call or GPU dispatch', async () => {
   const originalFetch = globalThis.fetch;
   const old = {
     key: process.env.DRAMA_CHATGPT_API_KEY,
-    url: process.env.URL,
-    supabase: process.env.SUPABASE_URL,
-    service: process.env.SUPABASE_SERVICE_ROLE_KEY,
-    scheduler: process.env.DRAMA_SCHEDULER_SECRET
+    url: process.env.SUPABASE_URL,
+    service: process.env.SUPABASE_SERVICE_ROLE_KEY
   };
   process.env.DRAMA_CHATGPT_API_KEY = apiKey;
-  process.env.URL = 'https://studio.example';
   process.env.SUPABASE_URL = 'https://example.supabase.co';
   process.env.SUPABASE_SERVICE_ROLE_KEY = 'server-only-service-role-key-for-bridge-test';
-  delete process.env.DRAMA_SCHEDULER_SECRET;
+  const projectId = '55555555-5555-4555-8555-555555555555';
+  const episodeId = '66666666-6666-4666-8666-666666666666';
+  const screenplay = {
+    episode_number: 1,
+    scenes: Array.from({ length: 111 }, (_, index) => ({
+      scene_number: index + 1, duration_seconds: 600 / 111
+    })),
+    character_bible: { characters: { Stanley: {} } },
+    production_bible: {
+      setting_country: 'Nigeria', setting_region_or_city: 'Lagos',
+      time_period: 'Present day', cultural_grounding: 'Contemporary urban family life',
+      language_and_register: 'English and Nigerian Pidgin',
+      visual_rules: 'Natural cinematic realism', avoid_stereotypes_notes: 'Use specific, respectful characterization.'
+    }
+  };
   let inserted = null;
-  let dispatchBody = null;
   globalThis.fetch = async (url, options = {}) => {
     const target = String(url);
     if (target.includes('/rest/v1/aam_ai_studio_jobs') && options.method === 'POST') {
       inserted = JSON.parse(options.body);
-      return new Response(JSON.stringify([{ id: jobId, status: 'queued', model: 'test-model' }]), { status: 201 });
+      return new Response(JSON.stringify([{ id: jobId, status: 'completed' }]), { status: 201 });
     }
-    if (target.endsWith('/.netlify/functions/drama-screenplay-ai-background')) {
-      dispatchBody = JSON.parse(options.body);
-      return new Response('', { status: 202 });
+    if (target.includes('drama-screenplay-ai-background')) {
+      throw new Error('Conversation screenplay import must not dispatch an API generation job.');
     }
     throw new Error('Unexpected fetch: ' + target);
   };
   try {
     const response = await handler(event('POST', JSON.stringify({
-      story_idea: 'A heartfelt comedy set in Lagos.',
-      production_profile: { country: 'Nigeria', language: 'English' }
+      action: 'import_screenplay', project_id: projectId, episode_id: episodeId,
+      story_idea: 'A heartfelt Nigerian family comedy with an unexpected mystery.',
+      screenplay
     })));
     const data = JSON.parse(response.body);
-    assert.equal(response.statusCode, 202);
+    assert.equal(response.statusCode, 201);
     assert.equal(data.job_id, jobId);
+    assert.equal(data.source, 'chatgpt_conversation');
+    assert.equal(data.scene_count, 111);
     assert.equal(data.target_runtime_seconds, 600);
-    assert.equal(data.target_scene_count, 111);
-    assert.equal(data.message.includes('does not start GPU rendering'), true);
-    assert.equal(inserted.metadata.request_body.story_idea, 'A heartfelt comedy set in Lagos.');
-    assert.equal(inserted.metadata.request_body.target_runtime_seconds, 600);
-    assert.equal(typeof dispatchBody.internal_scheduler_secret, 'string');
-    assert.equal(dispatchBody.internal_scheduler_secret.length >= 32, true);
-    assert.equal(JSON.stringify(dispatchBody).includes(process.env.SUPABASE_SERVICE_ROLE_KEY), false);
+    assert.equal(inserted.status, 'completed');
+    assert.equal(inserted.provider, 'chatgpt_conversation');
+    assert.equal(inserted.model, 'chatgpt');
+    assert.equal(inserted.metadata.mode, 'chatgpt_conversation_import');
+    assert.deepEqual(inserted.metadata.result.screenplay, screenplay);
   } finally {
     globalThis.fetch = originalFetch;
-    for (const [key, value] of Object.entries({
-      DRAMA_CHATGPT_API_KEY: old.key,
-      URL: old.url,
-      SUPABASE_URL: old.supabase,
-      SUPABASE_SERVICE_ROLE_KEY: old.service,
-      DRAMA_SCHEDULER_SECRET: old.scheduler
-    })) {
-      if (value === undefined) delete process.env[key];
-      else process.env[key] = value;
-    }
+    if (old.key === undefined) delete process.env.DRAMA_CHATGPT_API_KEY; else process.env.DRAMA_CHATGPT_API_KEY = old.key;
+    if (old.url === undefined) delete process.env.SUPABASE_URL; else process.env.SUPABASE_URL = old.url;
+    if (old.service === undefined) delete process.env.SUPABASE_SERVICE_ROLE_KEY; else process.env.SUPABASE_SERVICE_ROLE_KEY = old.service;
   }
 });
 

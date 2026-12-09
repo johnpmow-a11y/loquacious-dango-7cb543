@@ -6,7 +6,7 @@ This integration is a separate ChatGPT MCP App, not a Custom GPT OpenAPI Action.
 
 - `list_movie_projects`: discover existing Movie Studio projects.
 - `create_movie_project` and `create_movie_episode`: create a new Studio project and its next sequential draft episode through the existing Episode Library.
-- `create_movie_screenplay` and `get_movie_screenplay_job`: create and track a 10-minute screenplay through the existing GPT screenplay pipeline.
+- `import_movie_screenplay`: save the complete screenplay ChatGPT wrote in this conversation into the existing Movie Studio. The script contains 111 scenes totalling exactly 600 seconds, plus its character and production bibles.
 - `preflight_movie_production`: validate the complete 111-scene / 600-second plan without GPU work.
 - `queue_movie_production`: submit scenes to the existing GPU queue only after explicit user confirmation.
 - `get_movie_episode_status`: read rendering progress.
@@ -49,8 +49,8 @@ The consent page requires both an existing Supabase Auth sign-in and the existin
 ## Intended conversation flow
 
 1. Ask ChatGPT to create a movie or episode in the existing Studio.
-2. The app discovers the selected project and episode, submits the screenplay through the existing bridge, and polls the existing job/episode status tools.
-3. The existing Studio scene queue, GPU worker, audio pipeline, 600-second finalizer, and private storage remain the production path.
+2. The app discovers the selected project and episode. ChatGPT writes the screenplay in the conversation, saves it with `import_movie_screenplay`, and runs preflight against the existing episode library.
+3. The existing Studio scene queue, GPU worker, audio pipeline, 600-second finalizer, and private storage remain the production path. Screenplay generation uses the current ChatGPT conversation; no separate OpenAI API screenplay call is made.
 4. When the episode status reports a ready MP4, call `show_movie_episode_player`. ChatGPT renders the player UI in the conversation instead of presenting a URL in its message.
 5. The user can play and save the video in the player. For publication, the user must complete playback, explicitly confirm quality and visual review, approve, and then explicitly confirm publishing to the Home feed.
 
