@@ -163,7 +163,7 @@ export async function handler(event) {
     if (request.method === 'resources/list') return reply(200,rpcResult(id,{resources:[{uri:RESOURCE_URI,name:'Movie Studio episode player',mimeType:'text/html;profile=mcp-app'}]}));
     if (request.method === 'resources/read') {
       if (params.uri !== RESOURCE_URI) return reply(200,rpcError(id,-32002,'Resource not found.'));
-      return reply(200,rpcResult(id,{contents:[{uri:RESOURCE_URI,mimeType:'text/html;profile=mcp-app',text:widgetHtml(),_meta:{ui:{prefersBorder:true,domain:String(process.env.URL||'').replace(/^https:\/\//,'').replace(/\/$/,''),csp:{connectDomains:[process.env.SUPABASE_URL,process.env.R2_ENDPOINT].filter(Boolean),resourceDomains:[process.env.SUPABASE_URL,process.env.R2_ENDPOINT].filter(Boolean)}}}}]}));
+      return reply(200,rpcResult(id,{contents:[{uri:RESOURCE_URI,mimeType:'text/html;profile=mcp-app',text:widgetHtml(),_meta:{ui:{prefersBorder:true,domain:String(process.env.URL||'').replace(/\/$/,''),csp:{connectDomains:[process.env.SUPABASE_URL,process.env.R2_ENDPOINT].filter(Boolean),resourceDomains:[process.env.SUPABASE_URL,process.env.R2_ENDPOINT].filter(Boolean)}}}}]}));
     }
     if (request.method === 'tools/call') {
       const name=String(params.name||''); const args=params.arguments||{};
