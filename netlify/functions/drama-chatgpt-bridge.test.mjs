@@ -335,7 +335,7 @@ test('ChatGPT bridge does not enqueue scenes when the screenplay job is missing'
     throw new Error('Unexpected backend call: ' + url);
   };
   try {
-    const response = await handler(event('POST', {
+    const response = await handler(event('POST', JSON.stringify({
       action: 'queue_production',
       job_id: '55555555-5555-4555-8555-555555555555',
       project_id: '66666666-6666-4666-8666-666666666666',
