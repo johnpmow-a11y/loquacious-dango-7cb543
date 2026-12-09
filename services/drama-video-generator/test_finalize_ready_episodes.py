@@ -54,7 +54,8 @@ class AutomaticFinalizationTests(unittest.TestCase):
         episode = {"id": EPISODE_ID, "episode_number": 1, "title": "First Steps"}
         with tempfile.TemporaryDirectory() as tmp, patch.object(finalizer, "patch_rows", return_value=[episode]) as patch_db, patch.object(finalizer.subprocess, "run") as run:
             self.assertTrue(finalizer.finalize_one("https://example.supabase.co", "test-key", episode, Path(tmp)))
-        self.assertEqual(run.call_count, 4)\n        self.assertIn('--hls-dir', run.call_args_list[3].args[0])
+        self.assertEqual(run.call_count, 4)
+        self.assertIn('--hls-dir', run.call_args_list[3].args[0])
         self.assertIn("production_status", patch_db.call_args.args[3])
         self.assertEqual(patch_db.call_args.args[3]["production_status"], "assembling")
 
