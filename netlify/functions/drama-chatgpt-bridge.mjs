@@ -650,7 +650,12 @@ export async function handler(event) {
           ok: true,
           project: {
             id: selectedProject.id, title: selectedProject.title, genre: selectedProject.genre,
-            logline: selectedProject.logline, project_data: selectedProject.project_data || {}
+            logline: selectedProject.logline,
+            project_data: Object.fromEntries(
+              ['characters', 'production_profile', 'production_bible', 'continuity_notes', 'story_arc_archive', 'last_episode_direction', 'release_plan']
+                .filter(key => Object.hasOwn(selectedProject.project_data || {}, key))
+                .map(key => [key, selectedProject.project_data[key]])
+            )
           },
           episodes: (Array.isArray(episodeData.episodes) ? episodeData.episodes : []).map(episode => ({
             id: episode.id, movie_project_id: episode.movie_project_id,
