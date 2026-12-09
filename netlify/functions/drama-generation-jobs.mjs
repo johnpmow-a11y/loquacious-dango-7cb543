@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { isInternalSchedulerSecret } from './_lib/drama-scheduler-auth.mjs';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const KOKORO_VOICE = /^[abefhijpz][fm]_[a-z]+$/i;
@@ -118,8 +119,10 @@ export async function handler(event) {
   if (event.httpMethod !== 'POST') return json(405, { error: 'Method not allowed.' });
   try {
     const body = JSON.parse(event.body || '{}');
-    if (!await requireAdmin(String(body.token || ''))) return json(401, { error: 'Administrator login required.' });
+    const internal = isInternalSchedulerSecret(body.internal_scheduler_secret);
+    if (!internal && !await requireAdmin(String(body.token || ''))) return json(401, { error: 'Administrator login required.' });
     const action = String(body.action || '');
+    if (internal && !['enqueue', 'list'].includes(action)) return json(403, { error: 'This private service credential cannot perform that generation action.' });
 
     if (action === 'pause' || action === 'resume') {
       const isPaused = action === 'pause';
