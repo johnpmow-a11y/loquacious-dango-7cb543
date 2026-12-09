@@ -39,7 +39,7 @@ A successful response is HTTP 202 and includes `job_id`. A 202 means the screenp
 
 ### Check a screenplay
 
-Call `GET /drama-chatgpt-bridge?job_id=<job_id>` until the status is `completed` or `failed`. A completed response includes the screenplay JSON. Keep the API key in the Authorization header.
+Call `GET /drama-chatgpt-bridge?job_id=<job_id>` until the status is `completed` or `failed`. A completed response includes the screenplay JSON.\n\nFor an existing episode, call `GET /drama-chatgpt-bridge?episode_id=<episode_id>` to retrieve scene-job counts and current production status. A signed private `video_url` is returned only after the episode status is `ready`; it expires after one hour. This URL is a playback/download link, not a guarantee that ChatGPT renders the MP4 as a native inline video attachment. Keep the API key in the Authorization header.
 
 ## Verification boundary
 
