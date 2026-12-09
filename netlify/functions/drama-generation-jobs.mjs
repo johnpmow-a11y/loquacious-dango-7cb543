@@ -361,6 +361,7 @@ export async function handler(event) {
         );
         sceneJob = priorJobs?.[0] || null;
       }
+      const alreadyQueued = Boolean(sceneJob);
       if (!sceneJob) {
         const rows = await db('aam_drama_generation_jobs?on_conflict=idempotency_key', {
           method: 'POST',
@@ -385,7 +386,7 @@ export async function handler(event) {
       }
       if (!sceneJob?.id) throw new Error('The scene job could not be registered or recovered after an idempotent queue request.');
       const wake = sceneJob.status === 'queued' ? await wakeConverterService() : { requested: false, confirmed: false };
-      return json(200, { ok: true, job: sceneJob, already_queued: sceneJob.status !== 'queued', converter_wake_requested: wake.requested, converter_wake_confirmed: wake.confirmed });
+      return json(200, { ok: true, job: sceneJob, already_queued: alreadyQueued, converter_wake_requested: wake.requested, converter_wake_confirmed: wake.confirmed });
     }
 
     if (action === 'list') {
