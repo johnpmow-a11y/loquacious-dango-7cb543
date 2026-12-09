@@ -130,6 +130,24 @@ async function episodeStatus(episodeId) {
   });
 }
 
+async function callEpisodeLibrary(action, fields = {}) {
+  const base = String(process.env.URL || '').replace(/\\/$/, '');
+  const secret = getInternalSchedulerSecret();
+  if (!base.startsWith('https://') || secret.length < 32) {
+    throw new Error('The private Movie Studio project service is not configured.');
+  }
+  const response = await fetch(base + '/.netlify/functions/drama-episodes', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ action, ...fields, internal_scheduler_secret: secret }),
+    cache: 'no-store',
+    signal: AbortSignal.timeout(15000)
+  });
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error(data.error || 'The Movie Studio project service rejected the request.');
+  return data;
+}
+
 async function dispatch(jobId) {
   const base = String(process.env.URL || '').replace(/\/$/, '');
   const secret = getInternalSchedulerSecret();
@@ -200,6 +218,29 @@ export async function handler(event) {
 
     if (event.httpMethod === 'GET') {
       const query = event.queryStringParameters || {};
+      if (query.projects === '1') {
+        const data = await callEpisodeLibrary('projects_list');
+        return json(200, {
+          ok: true,
+          projects: (Array.isArray(data.projects) ? data.projects : []).map(project => ({
+            id: project.id, title: project.title, genre: project.genre, logline: project.logline,
+            created_at: project.created_at, updated_at: project.updated_at
+          }))
+        });
+      }
+      if (query.project_id) {
+        if (!UUID.test(String(query.project_id))) return json(400, { error: 'Provide a valid project_id.' });
+        const data = await callEpisodeLibrary('list', { movie_project_id: String(query.project_id) });
+        return json(200, {
+          ok: true,
+          episodes: (Array.isArray(data.episodes) ? data.episodes : []).map(episode => ({
+            id: episode.id, movie_project_id: episode.movie_project_id,
+            episode_number: episode.episode_number, title: episode.title, synopsis: episode.synopsis,
+            status: episode.status, production_status: episode.production_status,
+            created_at: episode.created_at, updated_at: episode.updated_at
+          }))
+        });
+      }
       if (query.episode_id) return await episodeStatus(String(query.episode_id));
       const jobId = String(query.job_id || '');
       if (!jobId) return json(400, { error: 'Provide the screenplay job_id.' });
