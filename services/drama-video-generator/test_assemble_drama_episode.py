@@ -42,6 +42,11 @@ class SubtitlePreservationTests(unittest.TestCase):
 
 
 class EpisodeManifestTests(unittest.TestCase):
+    def test_final_runtime_requires_millisecond_precision(self):
+        source = MODULE_PATH.read_text(encoding="utf-8")
+        self.assertIn("if abs(duration - target_seconds) > 0.001:", source)
+        self.assertNotIn("(±0.05s encoding tolerance)", source)
+
     def test_final_runtime_encode_respects_100_mib_storage_budget(self):
         source = MODULE_PATH.read_text(encoding="utf-8")
         self.assertIn('video_bitrate = os.environ.get("DRAMA_FINAL_VIDEO_BITRATE", "2500k" if use_r2 else "1050k")', source)
