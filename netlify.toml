@@ -4,3 +4,16 @@
 
 [functions]
   node_bundler = "esbuild"
+
+# Stable public endpoints for the authenticated Movie Studio MCP app.
+[[redirects]]
+  from = "/mcp"
+  to = "/.netlify/functions/movie-studio-mcp"
+  status = 200
+  force = true
+
+[[redirects]]
+  from = "/.well-known/oauth-protected-resource"
+  to = "/.netlify/functions/movie-studio-oauth-protected-resource"
+  status = 200
+  force = true
