@@ -25,6 +25,8 @@ test('Movie Studio MCP initializes and advertises the embedded player resource',
     assert.deepEqual(tools.find(x=>x.name==='approve_movie_episode')._meta.ui.visibility,['app']);
     assert.deepEqual(tools.find(x=>x.name==='publish_movie_episode')._meta.ui.visibility,['app']);
     assert.equal(tools.some(x=>x.name==='create_movie_screenplay'),true);
+    assert.equal(tools.some(x=>x.name==='create_movie_project'),true);
+    assert.equal(tools.some(x=>x.name==='create_movie_episode'),true);
     assert.equal(tools.some(x=>x.name==='preflight_movie_production'),true);
     assert.equal(tools.some(x=>x.name==='queue_movie_production'),true);
     const resource=await handler(event({jsonrpc:'2.0',id:3,method:'resources/read',params:{uri:'ui://movie-studio/episode-player-v1.html'}}));
@@ -72,4 +74,19 @@ test('Movie Studio GPU queue requires explicit confirmation before any bridge ca
     assert.equal(JSON.parse(r.body).result.isError,true);
     assert.equal(called,false);
   }finally{globalThis.fetch=originalFetch;if(old.key===undefined)delete process.env.DRAMA_CHATGPT_API_KEY;else process.env.DRAMA_CHATGPT_API_KEY=old.key;if(old.url===undefined)delete process.env.URL;else process.env.URL=old.url;}
+});
+
+test('project and episode creation route through the existing Studio bridge',async()=>{
+ const old={key:process.env.DRAMA_CHATGPT_API_KEY,url:process.env.URL};const originalFetch=globalThis.fetch;
+ process.env.DRAMA_CHATGPT_API_KEY=secret;process.env.URL='https://studio.example';
+ const calls=[];globalThis.fetch=async(url,options)=>{calls.push({url:String(url),body:JSON.parse(options.body)});return new Response(JSON.stringify({ok:true,project:{id:episodeId},episode:{id:episodeId}}),{status:200});};
+ try{
+  await handler(event({jsonrpc:'2.0',id:7,method:'tools/call',params:{name:'create_movie_project',arguments:{title:'Test Movie',genre:'Comedy',logline:'A test'}}}));
+  await handler(event({jsonrpc:'2.0',id:8,method:'tools/call',params:{name:'create_movie_episode',arguments:{project_id:episodeId,episode_number:1,title:'Pilot'}}}));
+  assert.equal(calls.length,2);
+  assert.equal(calls[0].body.action,'create_project');
+  assert.equal(calls[1].body.action,'create_episode');
+  assert.equal(calls[1].body.movie_project_id,episodeId);
+  assert.ok(calls[1].body.release_at);
+ }finally{globalThis.fetch=originalFetch;if(old.key===undefined)delete process.env.DRAMA_CHATGPT_API_KEY;else process.env.DRAMA_CHATGPT_API_KEY=old.key;if(old.url===undefined)delete process.env.URL;else process.env.URL=old.url;}
 });
