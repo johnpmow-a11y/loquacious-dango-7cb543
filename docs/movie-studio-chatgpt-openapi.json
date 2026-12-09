@@ -3,7 +3,7 @@
   "info": {
     "title": "All Ads Manager Movie Studio — ChatGPT Bridge",
     "version": "1.0.0",
-    "description": "Secure ChatGPT access to the existing Movie Studio screenplay job system. Starting a screenplay job does not authorize or start GPU scene rendering. Production queueing and final video retrieval are separate capabilities and are not exposed by this initial bridge. The bridge can also list existing movie projects and episodes for selection; these routes are read-only."
+    "description": "Secure ChatGPT access to the existing Movie Studio screenplay, project and episode systems. Screenplay generation and confirmed production queueing are separate consequential actions. Production uses the existing private GPU worker and never approves or publishes episodes."
   },
   "servers": [
     {
@@ -95,39 +95,93 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "properties": {
-                    "ok": {
-                      "type": "boolean"
+                  "oneOf": [
+                    {
+                      "type": "object",
+                      "required": [
+                        "ok",
+                        "job_id",
+                        "status",
+                        "target_runtime_seconds",
+                        "target_scene_count"
+                      ],
+                      "properties": {
+                        "ok": {
+                          "type": "boolean"
+                        },
+                        "job_id": {
+                          "type": "string",
+                          "format": "uuid"
+                        },
+                        "status": {
+                          "type": "string",
+                          "const": "queued"
+                        },
+                        "target_runtime_seconds": {
+                          "type": "integer",
+                          "const": 600
+                        },
+                        "target_scene_count": {
+                          "type": "integer",
+                          "const": 111
+                        },
+                        "message": {
+                          "type": "string"
+                        }
+                      }
                     },
-                    "job_id": {
-                      "type": "string",
-                      "format": "uuid"
-                    },
-                    "status": {
-                      "type": "string",
-                      "enum": [
-                        "queued"
-                      ]
-                    },
-                    "target_runtime_seconds": {
-                      "type": "integer",
-                      "const": 600
-                    },
-                    "target_scene_count": {
-                      "type": "integer",
-                      "const": 111
-                    },
-                    "message": {
-                      "type": "string"
+                    {
+                      "type": "object",
+                      "required": [
+                        "ok",
+                        "job_id",
+                        "project_id",
+                        "episode_id",
+                        "status",
+                        "queued_scene_count",
+                        "total_scene_count",
+                        "target_runtime_seconds"
+                      ],
+                      "properties": {
+                        "ok": {
+                          "type": "boolean"
+                        },
+                        "job_id": {
+                          "type": "string",
+                          "format": "uuid"
+                        },
+                        "project_id": {
+                          "type": "string",
+                          "format": "uuid"
+                        },
+                        "episode_id": {
+                          "type": "string",
+                          "format": "uuid"
+                        },
+                        "status": {
+                          "type": "string",
+                          "const": "queued"
+                        },
+                        "queued_scene_count": {
+                          "type": "integer",
+                          "const": 111
+                        },
+                        "total_scene_count": {
+                          "type": "integer",
+                          "const": 111
+                        },
+                        "target_runtime_seconds": {
+                          "type": "integer",
+                          "const": 600
+                        },
+                        "continuity_saved": {
+                          "type": "boolean"
+                        },
+                        "message": {
+                          "type": "string"
+                        }
+                      }
                     }
-                  },
-                  "required": [
-                    "ok",
-                    "job_id",
-                    "status",
-                    "target_runtime_seconds",
-                    "target_scene_count"
                   ]
                 }
               }
