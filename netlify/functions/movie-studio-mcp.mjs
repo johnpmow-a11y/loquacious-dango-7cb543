@@ -223,7 +223,7 @@ function rpcError(id, code, message) { return { jsonrpc:'2.0', id, error:{code,m
 export async function handler(event) {
   if (event.httpMethod === 'OPTIONS') return reply(204, '');
   if (!authorized(event)) return reply(401, { error:'Valid Movie Studio app credentials are required.' });
-  if (event.httpMethod === 'GET') return reply(200, { name:'Movie Studio MCP', version:'1.0.0', transport:'streamable-http', endpoint:'POST' });
+  if (event.httpMethod === 'GET') return reply(405, { error:'This stateless Streamable HTTP endpoint accepts JSON-RPC POST requests only.' }, { 'Allow':'POST, OPTIONS' });
   if (event.httpMethod !== 'POST') return reply(405, { error:'Method not allowed.' });
   let request;
   try { request = JSON.parse(event.body || '{}'); } catch { return reply(400, { error:'Invalid JSON-RPC body.' }); }
@@ -238,21 +238,23 @@ export async function handler(event) {
       serverInfo:{name:'movie-studio-chatgpt',version:'1.0.0'},
       instructions:'Use this app to create and manage videos in the user’s existing Movie Studio. For a new movie, create a project, create its next episode, create the screenplay, preflight it, and only queue GPU rendering after explicit user confirmation. Render ready episodes using show_movie_episode_player so the video appears in the conversation widget, not as a text URL.'
     }), {'MCP-Protocol-Version':params.protocolVersion || '2025-11-25'});
-    if (request.method === 'ping') return reply(200,rpcResult(id,{}));
-    if (request.method === 'tools/list') return reply(200,rpcResult(id,{tools}));
-    if (request.method === 'resources/list') return reply(200,rpcResult(id,{resources:[{uri:RESOURCE_URI,name:'Movie Studio episode player',mimeType:'text/html;profile=mcp-app'}]}));
+    const protocolVersionHeader = event.headers?.['mcp-protocol-version'] || event.headers?.['MCP-Protocol-Version'] || '';
+    const send = (status, body, extra = {}) => reply(status, body, { ...(protocolVersionHeader ? { 'MCP-Protocol-Version': protocolVersionHeader } : {}), ...extra });
+    if (request.method === 'ping') return send(200,rpcResult(id,{}));
+    if (request.method === 'tools/list') return send(200,rpcResult(id,{tools}));
+    if (request.method === 'resources/list') return send(200,rpcResult(id,{resources:[{uri:RESOURCE_URI,name:'Movie Studio episode player',mimeType:'text/html;profile=mcp-app'}]}));
     if (request.method === 'resources/read') {
-      if (params.uri !== RESOURCE_URI) return reply(200,rpcError(id,-32002,'Resource not found.'));
-      return reply(200,rpcResult(id,{contents:[{uri:RESOURCE_URI,mimeType:'text/html;profile=mcp-app',text:widgetHtml(),_meta:{ui:{prefersBorder:true,domain:String(process.env.URL||'').replace(/\/$/,''),csp:{connectDomains:[process.env.SUPABASE_URL,process.env.R2_ENDPOINT].filter(Boolean),resourceDomains:[process.env.SUPABASE_URL,process.env.R2_ENDPOINT].filter(Boolean)}}}}]}));
+      if (params.uri !== RESOURCE_URI) return send(200,rpcError(id,-32002,'Resource not found.'));
+      return send(200,rpcResult(id,{contents:[{uri:RESOURCE_URI,mimeType:'text/html;profile=mcp-app',text:widgetHtml(),_meta:{ui:{prefersBorder:true,domain:String(process.env.URL||'').replace(/\/$/,''),csp:{connectDomains:[process.env.SUPABASE_URL,process.env.R2_ENDPOINT].filter(Boolean),resourceDomains:[process.env.SUPABASE_URL,process.env.R2_ENDPOINT].filter(Boolean)}}}}]}));
     }
     if (request.method === 'tools/call') {
       const name=String(params.name||''); const args=params.arguments||{};
       const result=await invokeTool(name,args);
-      if(name==='show_movie_episode_player') return reply(200,rpcResult(id,textResult('The completed episode is ready in the embedded Movie Studio player.',{episode:result.episode},{'openai/outputTemplate':RESOURCE_URI,'ui/resourceUri':RESOURCE_URI})));
-      return reply(200,rpcResult(id,textResult(JSON.stringify(result),result)));
+      if(name==='show_movie_episode_player') return send(200,rpcResult(id,textResult('The completed episode is ready in the embedded Movie Studio player.',{episode:result.episode},{'openai/outputTemplate':RESOURCE_URI,'ui/resourceUri':RESOURCE_URI})));
+      return send(200,rpcResult(id,textResult(JSON.stringify(result).replace(/https?:\\/\\/[^\\s\"\\\\]+/g,'[private media URL]'),result)));
     }
-    return reply(200,rpcError(id,-32601,'Method not found.'));
+    return send(200,rpcError(id,-32601,'Method not found.'));
   } catch(error) {
-    return reply(200,rpcResult(id,{isError:true,content:[{type:'text',text:String(error?.message||'Movie Studio app request failed.').slice(0,1000)}]}));
+    return send(200,rpcResult(id,{isError:true,content:[{type:'text',text:String(error?.message||'Movie Studio app request failed.').slice(0,1000)}]}));
   }
 }
