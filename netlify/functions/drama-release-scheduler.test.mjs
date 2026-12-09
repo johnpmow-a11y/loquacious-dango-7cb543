@@ -92,3 +92,45 @@ test('daily release scheduler rejects public HTTP invocation', async () => {
   assert.equal(response.statusCode, 405);
   assert.match(JSON.parse(response.body).error, /Method not allowed/);
 });
+
+
+test('daily scheduler fills a missing episode number before advancing the series', async () => {
+  const originalFetch = globalThis.fetch;
+  const originalUrl = process.env.SUPABASE_URL;
+  const originalKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
+  process.env.SUPABASE_URL = 'https://example.supabase.co';
+  process.env.SUPABASE_SERVICE_ROLE_KEY = 'test-service-role-key';
+  const today = new Date().toISOString().slice(0, 10);
+  const inserted = [];
+  globalThis.fetch = async (url, options = {}) => {
+    const target = String(url);
+    if (target.includes('/rest/v1/aam_movie_studio_projects?')) {
+      return new Response(JSON.stringify([{
+        id: '22222222-2222-4222-8222-222222222222',
+        title: 'Gap Repair',
+        logline: 'A test series.',
+        project_data: { release_plan: { first_release_day: today, initial_batch_size: 3, daily_batch_size: 1, final_episode: 3 } }
+      }]), { status: 200 });
+    }
+    if (target.includes('/rest/v1/aam_drama_episodes?select=episode_number')) {
+      return new Response(JSON.stringify([{ episode_number: 1 }, { episode_number: 3 }]), { status: 200 });
+    }
+    if (target.endsWith('/rest/v1/aam_drama_episodes') && options.method === 'POST') {
+      const row = JSON.parse(options.body)[0];
+      inserted.push(row);
+      return new Response(JSON.stringify([{ id: 'episode-' + row.episode_number, ...row }]), { status: 201 });
+    }
+    throw new Error('Unexpected fetch: ' + target);
+  };
+  try {
+    const response = await handler({});
+    assert.equal(response.statusCode, 200);
+    assert.deepEqual(inserted.map(row => row.episode_number), [2]);
+  } finally {
+    globalThis.fetch = originalFetch;
+    if (originalUrl === undefined) delete process.env.SUPABASE_URL;
+    else process.env.SUPABASE_URL = originalUrl;
+    if (originalKey === undefined) delete process.env.SUPABASE_SERVICE_ROLE_KEY;
+    else process.env.SUPABASE_SERVICE_ROLE_KEY = originalKey;
+  }
+});
