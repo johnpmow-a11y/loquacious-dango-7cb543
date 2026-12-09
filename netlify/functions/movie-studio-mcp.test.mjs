@@ -21,7 +21,10 @@ test('Movie Studio MCP initializes and advertises the embedded player resource',
     const tools=JSON.parse(listed.body).result.tools;
     const player=tools.find(x=>x.name==='show_movie_episode_player');
     assert.equal(player._meta.ui.resourceUri,'ui://movie-studio/episode-player-v1.html');
-    assert.equal(tools.some(x=>x.name==='publish_movie_episode'),true);\n    assert.equal(tools.some(x=>x.name==='create_movie_screenplay'),true);\n    assert.equal(tools.some(x=>x.name==='preflight_movie_production'),true);\n    assert.equal(tools.some(x=>x.name==='queue_movie_production'),true);
+    assert.equal(tools.some(x=>x.name==='publish_movie_episode'),true);
+    assert.equal(tools.some(x=>x.name==='create_movie_screenplay'),true);
+    assert.equal(tools.some(x=>x.name==='preflight_movie_production'),true);
+    assert.equal(tools.some(x=>x.name==='queue_movie_production'),true);
     const resource=await handler(event({jsonrpc:'2.0',id:3,method:'resources/read',params:{uri:'ui://movie-studio/episode-player-v1.html'}}));
     const html=JSON.parse(resource.body).result.contents[0].text;
     assert.match(html,/<video id="player" controls playsinline/);
