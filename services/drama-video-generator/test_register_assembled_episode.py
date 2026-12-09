@@ -32,6 +32,29 @@ class AssembledEpisodeRegistrationTests(unittest.TestCase):
             ]
         }), "")
 
+    def test_validates_complete_ten_minute_hls_playlist_and_segments(self):
+        hls = Path(self.temp.name) / "hls"
+        hls.mkdir()
+        (hls / "part-000.ts").write_bytes(b"x" * 2048)
+        (hls / "part-001.ts").write_bytes(b"x" * 2048)
+        playlist = hls / "index.m3u8"
+        playlist.write_text(
+            "#EXTM3U\\n#EXT-X-VERSION:3\\n#EXTINF:300.000,\\npart-000.ts\\n"
+            "#EXTINF:300.000,\\npart-001.ts\\n#EXT-X-ENDLIST\\n",
+            encoding="utf-8",
+        )
+        segments = register.validate_hls_playlist(playlist, hls)
+        self.assertEqual([item.name for item in segments], ["part-000.ts", "part-001.ts"])
+
+    def test_rejects_incomplete_hls_runtime(self):
+        hls = Path(self.temp.name) / "hls-short"
+        hls.mkdir()
+        (hls / "part-000.ts").write_bytes(b"x" * 2048)
+        playlist = hls / "index.m3u8"
+        playlist.write_text("#EXTM3U\\n#EXTINF:599.000,\\npart-000.ts\\n#EXT-X-ENDLIST\\n", encoding="utf-8")
+        with self.assertRaisesRegex(RuntimeError, "not the complete 600-second"):
+            register.validate_hls_playlist(playlist, hls)
+
     @patch.object(register, "run")
     def test_accepts_complete_tagged_ten_minute_portrait_mp4(self, mocked_run):
         mocked_run.side_effect = [self.probe_result(), CompletedProcess([], 0, "", "")]
