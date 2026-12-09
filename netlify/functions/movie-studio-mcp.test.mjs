@@ -17,6 +17,9 @@ test('Movie Studio MCP initializes and advertises the embedded player resource',
   try {
     const init=await handler(event({jsonrpc:'2.0',id:1,method:'initialize',params:{protocolVersion:'2025-06-18'}}));
     assert.equal(JSON.parse(init.body).result.serverInfo.name,'movie-studio-chatgpt');
+    assert.equal(init.headers['MCP-Protocol-Version'],'2025-06-18');
+    const get=await handler({httpMethod:'GET',headers:{authorization:'Bearer '+secret}});
+    assert.equal(get.statusCode,405);
     const listed=await handler(event({jsonrpc:'2.0',id:2,method:'tools/list'}));
     const tools=JSON.parse(listed.body).result.tools;
     const player=tools.find(x=>x.name==='show_movie_episode_player');
