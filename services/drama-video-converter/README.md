@@ -1,6 +1,6 @@
 # All Ads Manager — Drama Video Converter
 
-The converter is a standalone Docker web service for turning uploaded MP4, MOV, WebM or M4V episodes into broadly compatible H.264/yuv420p MP4 files. It works with the existing All Ads Manager Supabase project and Episode Library table; it does not create a second project. Supabase remains the default storage. Cloudflare R2 is supported when `DRAMA_STORAGE_PROVIDER=r2` and the required server-side S3 credentials are configured.
+The converter is a standalone Docker web service for validating an uploaded ten-minute source video, encoding a compatible H.264/yuv420p MP4 master, then packaging it as private HLS transport-stream segments and a VOD playlist. Supabase remains the default storage; this segmented output keeps every individual object below the current Supabase Free 50 MiB per-file ceiling without pretending the full MP4 fits. Cloudflare R2 remains optional when `DRAMA_STORAGE_PROVIDER=r2` and the required server-side S3 credentials are configured.
 
 ## Free hosting configuration (Render)
 
@@ -36,7 +36,7 @@ Keep both values server-side; never use `NEXT_PUBLIC_`. The existing Netlify fun
 - The administrator dashboard includes **Drama Video Converter & Episode Library** controls in `public/index.html`.
 - The API validates the existing `admin_sessions` token before allowing episode creation, signed upload, conversion, playback links or publishing.
 - Episode metadata is stored in the existing `public.aam_drama_episodes` table.
-- Converted MP4 files are stored in the existing private `aam-social-media` Supabase bucket under `admin/episodes/` by default, or in the configured private R2 bucket under the same object prefix when R2 is enabled.
+- HLS segments (`video/mp2t`) and the playlist (`application/vnd.apple.mpegurl`) are stored in the existing private `aam-social-media` Supabase bucket under `admin/episodes/<media-id>/` by default, or in the configured private R2 bucket under the same object prefix when R2 is enabled. The dashboard and ChatGPT bridge rewrite playlists with individually signed segment URLs. A single-file MP4 download is not available for HLS-only episodes on the current Supabase Free storage setup.
 - Publishing creates an admin video post in `aam_social_posts` and links it back to the episode. Signed playback URLs are generated for the private media.
 
 ## Endpoints and media limits
@@ -44,7 +44,7 @@ Keep both values server-side; never use `NEXT_PUBLIC_`. The existing Netlify fun
 - `GET /_healthz` — health check.
 - `POST /internal/drama-video-convert` — requires the short-lived HMAC-SHA256 bearer ticket created by the authenticated Netlify function.
 
-The converter accepts only signed tickets for the expected private staging path, expiring within six minutes. The conversion is launched by a Netlify Background Function (up to 15 minutes), so the browser does not have to keep a long synchronous request open. Input videos are limited to 180 seconds, 100 MB and 1920 pixels in either dimension. It preserves an available audio track, converts video to H.264/yuv420p and audio to AAC, then verifies the output with ffprobe before storing it. The output MP4 is limited to 100 MB. The original staging upload is deliberately retained as a recoverable source copy; cleanup is a separate, explicit retention task.
+The converter accepts only signed tickets for the expected private staging path, expiring within six minutes. The conversion is launched by a Netlify Background Function (up to 15 minutes), so the browser does not have to keep a long synchronous request open. Source uploads are limited to 50 MiB on the current Supabase Free plan and must already be exactly 600 seconds (10 minutes); shorter and longer files are rejected. Source dimensions are limited to 1920 pixels in either dimension. The converter requires an audio track, encodes H.264/yuv420p video and AAC audio, verifies the full MP4 decode, and checks the exact 600-second output before segmenting it. Each HLS segment is independently checked against the 50 MiB per-object ceiling, and the playlist segment durations must total 600 seconds. The original staging upload is deliberately retained as a recoverable source copy; cleanup is a separate, explicit retention task. HLS solves the per-object upload limit, not the 1 GB total Free storage quota or monthly bandwidth allowance. Supabase must also allow `video/mp2t`, `application/vnd.apple.mpegurl`, and `text/vtt` in the private bucket's MIME allow-list; the matching SQL migration is included in this branch and must be applied before HLS uploads can succeed.
 
 ## Deployment status
 
