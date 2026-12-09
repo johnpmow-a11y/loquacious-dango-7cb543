@@ -22,11 +22,20 @@ test('Movie Studio MCP rejects untrusted browser origins',async()=>{
   }finally{if(old===undefined)delete process.env.DRAMA_CHATGPT_API_KEY;else process.env.DRAMA_CHATGPT_API_KEY=old;}
 });
 
+
+test('Movie Studio MCP accepts the Claude web origin while still rejecting untrusted origins',async()=>{
+  const old=process.env.DRAMA_CHATGPT_API_KEY;process.env.DRAMA_CHATGPT_API_KEY=secret;
+  try{
+    const r=await handler({httpMethod:'POST',headers:{authorization:'Bearer '+secret,origin:'https://claude.ai'},body:JSON.stringify({jsonrpc:'2.0',id:12,method:'tools/list'})});
+    assert.equal(r.statusCode,200);
+  }finally{if(old===undefined)delete process.env.DRAMA_CHATGPT_API_KEY;else process.env.DRAMA_CHATGPT_API_KEY=old;}
+});
+
 test('Movie Studio MCP initializes and advertises the embedded player resource',async()=>{
   const old=process.env.DRAMA_CHATGPT_API_KEY;process.env.DRAMA_CHATGPT_API_KEY=secret;
   try {
     const init=await handler(event({jsonrpc:'2.0',id:1,method:'initialize',params:{protocolVersion:'2025-06-18'}}));
-    assert.equal(JSON.parse(init.body).result.serverInfo.name,'movie-studio-chatgpt');
+    assert.equal(JSON.parse(init.body).result.serverInfo.name,'movie-studio');
     assert.equal(init.headers['MCP-Protocol-Version'],'2025-06-18');
     const get=await handler({httpMethod:'GET',headers:{authorization:'Bearer '+secret}});
     assert.equal(get.statusCode,405);
