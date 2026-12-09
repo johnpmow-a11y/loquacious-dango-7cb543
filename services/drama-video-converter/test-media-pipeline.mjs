@@ -71,8 +71,8 @@ try {
     if (!/^[A-Za-z0-9][A-Za-z0-9._-]{0,180}\.ts$/.test(name))
       throw new Error('HLS playlist contains an unsafe segment path.');
     const info = await stat(path.join(hlsDir, name));
-    if (!info.isFile() || info.size < 188 || info.size > 50 * 1024 * 1024)
-      throw new Error('HLS segment is missing or exceeds the 50 MiB object limit.');
+    if (!info.isFile() || info.size < 188 || info.size > 50_000_000)
+      throw new Error('HLS segment is missing or exceeds the 50 MB object limit.');
   }
 
   const remuxed = path.join(dir, 'remuxed.mp4');
