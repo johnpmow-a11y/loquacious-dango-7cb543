@@ -20,7 +20,7 @@
       "post": {
         "operationId": "startMovieStudioScreenplay",
         "summary": "Start a screenplay job in the existing Movie Studio",
-        "description": "Submit a natural-language film brief. The existing Movie Studio creates a screenplay job for an exactly 600-second, 111-scene episode and dispatches it to the existing private screenplay background worker. This does not start GPU rendering.",
+        "description": "Submit a natural-language film brief. The existing Movie Studio creates a screenplay job for an exactly 600-second, 111-scene episode and dispatches it to the existing private screenplay background worker. This does not start GPU rendering. Because screenplay generation may consume the configured API provider's usage or credits, the ChatGPT Action should request user confirmation before submitting this operation.",
         "requestBody": {
           "required": true,
           "content": {
@@ -106,7 +106,8 @@
           "503": {
             "description": "Job saved but private background dispatch was not confirmed; inspect the returned job_id before retrying."
           }
-        }
+        },
+        "x-openai-isConsequential": true
       },
       "get": {
         "operationId": "getMovieStudioScreenplayStatus",
