@@ -79,7 +79,7 @@ button:disabled{opacity:.45;cursor:not-allowed}#status{margin-top:10px;font-size
   state.episode=e;
   el('title').textContent='Episode '+String(e.episode_number||'')+': '+(e.title||'Untitled');
   el('meta').textContent=(e.status||'')+' · '+(e.production_status||'')+' · '+(e.runtime_seconds?e.runtime_seconds+' seconds':'');
-  if(e.video_url){el('player').src=e.video_url;el('save').href=e.video_url;el('save').download='episode-'+String(e.episode_number||'video')+'.mp4';}
+  if(e.video_url){el('player').src=e.video_url;el('save').download='episode-'+String(e.episode_number||'video')+'.mp4';}
   else{el('meta').textContent='The finished video is not ready yet. Refresh episode status after rendering completes.';el('save').hidden=true;}
   el('publishPanel').hidden=!e.video_url;
   state.approved=Boolean(e.approved);
@@ -92,17 +92,16 @@ button:disabled{opacity:.45;cursor:not-allowed}#status{margin-top:10px;font-size
   el('publish').disabled=!state.approved||!el('quality').checked||!el('visual').checked;
  }
  el('save').addEventListener('click',async event=>{
-  const url=el('save').href;if(!url)return;event.preventDefault();
+  event.preventDefault();
   try{
-   const response=await fetch(url,{mode:'cors',credentials:'omit'});
-   if(!response.ok)throw new Error('Download request failed');
-   const blob=await response.blob();const objectUrl=URL.createObjectURL(blob);
-   const a=document.createElement('a');a.href=objectUrl;a.download=el('save').download||'movie-studio-episode.mp4';
-   document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(objectUrl),60000);
-  }catch(error){
-   el('status').textContent='Your browser blocked direct saving. Use the video player’s Share or Download control.';
-   window.open(url,'_blank','noopener');
-  }
+   el('status').textContent='Preparing your private video download…';
+   const result=await call('get_movie_episode_download',{episode_id:state.episode.id});
+   const url=result?.structuredContent?.download_url;
+   if(!url)throw new Error('The secure download could not be prepared. Refresh the episode and try again.');
+   const a=document.createElement('a');a.href=url;a.download=result.structuredContent.filename||el('save').download||'movie-studio-episode.mp4';a.rel='noopener';
+   document.body.appendChild(a);a.click();a.remove();
+   el('status').textContent='Your video download has started.';
+  }catch(error){el('status').textContent=error.message||'Download failed.';}
  });
  function videoFullyWatched(){
   const video=el('player'),duration=video.duration;
@@ -201,6 +200,7 @@ async function invokeTool(name, args) {
   }
   if (name === 'list_movie_projects') return await callBridge('?projects=1');
   if (name === 'get_movie_project') return await callBridge('?project_id=' + encodeURIComponent(String(args.project_id || '')));
+  if (name === 'get_movie_episode_download') return await callBridge('?episode_id=' + encodeURIComponent(String(args.episode_id || '')) + '&download=1');
   if (name === 'get_movie_episode_status' || name === 'show_movie_episode_player') {
     const data = await callBridge('?episode_id=' + encodeURIComponent(String(args.episode_id || '')));
     if (name === 'show_movie_episode_player' && !data.episode?.video_url) throw new Error('This episode is not ready for playback. The finished MP4 has not been registered yet.');
@@ -255,6 +255,7 @@ export async function handler(event) {
       const name=String(params.name||''); const args=params.arguments||{};
       const result=await invokeTool(name,args);
       if(name==='show_movie_episode_player') return send(200,rpcResult(id,textResult('The completed episode is ready in the embedded Movie Studio player.',{episode:result.episode},{'openai/outputTemplate':RESOURCE_URI,'ui/resourceUri':RESOURCE_URI})));
+      if(name==='get_movie_episode_download') return send(200,rpcResult(id,textResult('A secure temporary download is ready for the player.',{download_url:result.episode?.download_url,filename:result.episode?.download_filename})));
       return send(200,rpcResult(id,textResult(JSON.stringify(result, (key, value) => typeof value === 'string' ? value.replace(/https?:\/\/[^\s"\\]+/g, '[private media URL]') : value),result)));
     }
     return send(200,rpcError(id,-32601,'Method not found.'));
