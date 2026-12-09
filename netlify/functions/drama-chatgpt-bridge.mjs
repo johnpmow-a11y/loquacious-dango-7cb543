@@ -1,4 +1,5 @@
 import { timingSafeEqual } from 'node:crypto';
+import { getInternalSchedulerSecret } from './_lib/drama-scheduler-auth.mjs';
 import { createImportedScreenplayJob, getScreenplayJob } from './_lib/drama-screenplay-jobs.mjs';
 import { isR2Path, signR2Get } from './_lib/r2-storage.mjs';
 
