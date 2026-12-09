@@ -1,4 +1,4 @@
-import { mkdtemp, rm } from 'node:fs/promises';
+import { mkdtemp, rm, mkdir, readFile, stat } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { promisify } from 'node:util';
@@ -47,9 +47,38 @@ try {
     throw new Error('Generated MP4 duration is outside the expected range.');
 
   await run('ffmpeg', ['-hide_banner', '-loglevel', 'error', '-nostdin', '-i', output, '-f', 'null', '-']);
+
+  const hlsDir = path.join(dir, 'hls');
+  await mkdir(hlsDir, { recursive: true });
+  const playlistPath = path.join(hlsDir, 'index.m3u8');
+  await run('ffmpeg', [
+    '-hide_banner', '-loglevel', 'error', '-nostdin', '-y', '-i', output,
+    '-map', '0:v:0', '-map', '0:a:0', '-c', 'copy',
+    '-f', 'hls', '-hls_time', '2', '-hls_list_size', '0',
+    '-hls_playlist_type', 'vod', '-hls_flags', 'independent_segments',
+    '-hls_segment_filename', path.join(hlsDir, 'segment_%05d.ts'), playlistPath
+  ]);
+  const playlist = await readFile(playlistPath, 'utf8');
+  if (!playlist.startsWith('#EXTM3U') || !playlist.includes('#EXT-X-ENDLIST'))
+    throw new Error('HLS output is not a complete VOD playlist.');
+  const segmentNames = playlist.split(/\r?\n/).filter(line => line.trim() && !line.startsWith('#'));
+  const durations = playlist.split(/\r?\n/).filter(line => line.startsWith('#EXTINF:'))
+    .map(line => Number(line.slice(8).split(',')[0]));
+  if (!segmentNames.length || segmentNames.length !== durations.length ||
+      Math.abs(durations.reduce((sum, value) => sum + value, 0) - duration) > 0.1)
+    throw new Error('HLS segments do not preserve the complete source runtime.');
+  for (const name of segmentNames) {
+    if (!/^[A-Za-z0-9][A-Za-z0-9._-]{0,180}\.ts$/.test(name))
+      throw new Error('HLS playlist contains an unsafe segment path.');
+    const info = await stat(path.join(hlsDir, name));
+    if (!info.isFile() || info.size < 188 || info.size > 50 * 1024 * 1024)
+      throw new Error('HLS segment is missing or exceeds the 50 MiB object limit.');
+  }
+
   console.log('PASS: MP4 contains H.264/yuv420p video and AAC audio.');
   console.log('PASS: Full generated file decoded without FFmpeg errors.');
   console.log('PASS: Duration and portrait dimensions verified.');
+  console.log('PASS: HLS VOD playlist and all storage-safe segments preserve runtime.');
 } finally {
   await rm(dir, { recursive: true, force: true });
 }
