@@ -9,7 +9,7 @@ import path from 'node:path';
 import { S3Client, PutObjectCommand, GetObjectCommand } from '@aws-sdk/client-s3';
 
 const PORT = Number(process.env.PORT || 8080);
-const MAX_BYTES = 50 * 1024 * 1024;
+const MAX_BYTES = 50_000_000;
 const MAX_EPISODE_MEDIA_BYTES = 500 * 1024 * 1024;
 let busy = false;
 let downloadBusy = false;
