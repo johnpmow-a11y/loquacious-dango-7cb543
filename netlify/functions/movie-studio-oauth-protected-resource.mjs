@@ -7,6 +7,8 @@ export async function handler(event) {
   return { statusCode:200, headers:{'Content-Type':'application/json; charset=utf-8','Cache-Control':'public, max-age=300','Access-Control-Allow-Origin':'*'}, body:JSON.stringify({
     resource: origin + '/mcp',
     authorization_servers: [supabase + '/auth/v1'],
-    bearer_methods_supported: ['header']
+    bearer_methods_supported: ['header'],
+    scopes_supported: ['openid', 'email', 'profile'],
+    resource_documentation: origin + '/docs/movie-studio-chatgpt-app.md'
   }) };
 }
