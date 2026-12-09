@@ -108,9 +108,25 @@ def finalize_one(url: str, key: str, episode: dict, work_root: Path) -> bool:
                  "--target-seconds", "600", "--tolerance-seconds", "1"],
                 check=True, capture_output=True, text=True, timeout=7200,
             )
+            # Store the finished episode as short HLS transport-stream objects.
+            # This keeps every Supabase Storage object below its 50 MiB Free-plan cap
+            # without reducing the approved MP4's video bitrate or visual quality.
+            hls_dir = output_dir / "hls"
+            hls_dir.mkdir(parents=True, exist_ok=True)
+            playlist = hls_dir / "index.m3u8"
+            subprocess.run(
+                ["ffmpeg", "-nostdin", "-y", "-i", str(video),
+                 "-map", "0:v:0", "-map", "0:a:0", "-c", "copy",
+                 "-f", "hls", "-hls_time", "6", "-hls_list_size", "0",
+                 "-hls_playlist_type", "vod", "-hls_flags", "independent_segments",
+                 "-hls_segment_filename", str(hls_dir / "segment_%05d.ts"),
+                 str(playlist)],
+                check=True, capture_output=True, text=True, timeout=1800,
+            )
             subprocess.run(
                 [sys.executable, str(HERE / "register-assembled-episode.py"),
-                 "--episode-id", episode_id, "--video", str(video), "--manifest", str(manifest)],
+                 "--episode-id", episode_id, "--video", str(video), "--manifest", str(manifest),
+                 "--hls-dir", str(hls_dir)],
                 check=True, capture_output=True, text=True, timeout=1800,
             )
         print(f"FINALIZATION_COMPLETE episode_id={episode_id}; status=quality_check")
