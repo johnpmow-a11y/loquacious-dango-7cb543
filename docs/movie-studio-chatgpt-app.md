@@ -11,6 +11,7 @@ This integration is a separate ChatGPT MCP App, not a Custom GPT OpenAPI Action.
 - `queue_movie_production`: submit scenes to the existing GPU queue only after explicit user confirmation.
 - `get_movie_episode_status`: read rendering progress.
 - `show_movie_episode_player`: render a completed MP4 in an inline ChatGPT UI component. The video address is supplied to the component as structured tool data and is not printed in the assistant's text response.
+- `get_movie_episode_download`: issue a short-lived signed attachment URL for the player’s Save action; the URL stays in the player data and is not printed in chat.
 - The player has native video controls and a Save control.
 - The player only enables approval after the video reaches its end and the user checks both quality and visual-review confirmations.
 - Publish is a separate explicit action and requires an already approved episode.
