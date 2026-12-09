@@ -1,6 +1,4 @@
 import { timingSafeEqual } from 'node:crypto';
-import { getInternalSchedulerSecret } from './_lib/drama-scheduler-auth.mjs';
-
 const RESOURCE_URI = 'ui://movie-studio/episode-player-v1.html';
 const BASE_HEADERS = {
   'Content-Type': 'application/json; charset=utf-8',
@@ -90,11 +88,11 @@ async function callBridge(path, method = 'GET', body = undefined) {
 
 async function callEpisodeAction(action, args) {
   const base = String(process.env.URL || '').replace(/\/$/, '');
-  const secret = getInternalSchedulerSecret();
-  if (!base.startsWith('https://') || secret.length < 32) throw new Error('Private Movie Studio service is not configured.');
+  const appSecret = String(process.env.DRAMA_CHATGPT_API_KEY || '');
+  if (!base.startsWith('https://') || appSecret.length < 32) throw new Error('Private Movie Studio app service is not configured.');
   const response = await fetch(base + '/.netlify/functions/drama-episodes', {
     method: 'POST', headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ action, ...args, internal_scheduler_secret: secret }),
+    body: JSON.stringify({ action, ...args, chatgpt_app_secret: appSecret }),
     cache: 'no-store', signal: AbortSignal.timeout(20000)
   });
   const data = await response.json().catch(() => ({}));
