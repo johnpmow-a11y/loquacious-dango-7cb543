@@ -2,6 +2,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { handler, scheduledDueCount, episodeReleaseAt } from './drama-release-scheduler.mjs';
 
+// Tests must not inherit an owner's optional production auto-screenplay setting.
+process.env.DRAMA_AUTO_SCREENPLAY_ENABLED = 'false';
+
 test('release calculations honor the initial batch, daily cadence and final episode', () => {
   const plan = { first_release_day: '2026-12-09', initial_batch_size: 3, daily_batch_size: 1, final_episode: 5 };
   assert.equal(scheduledDueCount(plan, '2026-12-08'), 0);
