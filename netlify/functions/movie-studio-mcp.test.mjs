@@ -56,9 +56,10 @@ test('ready episode is returned to the embedded player as structured data, not a
   try {
     const r=await handler(event({jsonrpc:'2.0',id:4,method:'tools/call',params:{name:'show_movie_episode_player',arguments:{episode_id:episodeId}}}));
     const data=JSON.parse(r.body).result;
-    assert.equal(data.structuredContent.episode.video_url,'https://private.example/signed.mp4');
+    assert.equal(data.structuredContent.episode.video_url,undefined);
+    assert.equal(data._meta.privateContent.episode.video_url,'https://private.example/signed.mp4');
     assert.match(data.content[0].text,/embedded Movie Studio player/);
-    assert.equal(data.content[0].text.includes('https://'),false);
+    assert.equal(JSON.stringify({content:data.content,structuredContent:data.structuredContent}).includes('https://'),false);
   } finally {globalThis.fetch=originalFetch;if(old.key===undefined)delete process.env.DRAMA_CHATGPT_API_KEY;else process.env.DRAMA_CHATGPT_API_KEY=old.key;if(old.url===undefined)delete process.env.URL;else process.env.URL=old.url;}
 });
 test('Movie Studio app never publishes without explicit confirmation and completed review',async()=>{
@@ -106,7 +107,8 @@ test('download URL is returned only as structured player data',async()=>{
  try{
   const r=await handler(event({jsonrpc:'2.0',id:9,method:'tools/call',params:{name:'get_movie_episode_download',arguments:{episode_id:episodeId}}}));
   const result=JSON.parse(r.body).result;
-  assert.equal(result.structuredContent.download_url,'https://private.example/episode.mp4?token=secret');
-  assert.equal(result.content[0].text.includes('https://'),false);
+  assert.equal(result.structuredContent.download_url,undefined);
+  assert.equal(result._meta.privateContent.download_url,'https://private.example/episode.mp4?token=secret');
+  assert.equal(JSON.stringify({content:result.content,structuredContent:result.structuredContent}).includes('https://'),false);
  }finally{globalThis.fetch=originalFetch;if(old.key===undefined)delete process.env.DRAMA_CHATGPT_API_KEY;else process.env.DRAMA_CHATGPT_API_KEY=old.key;if(old.url===undefined)delete process.env.URL;else process.env.URL=old.url;}
 });
