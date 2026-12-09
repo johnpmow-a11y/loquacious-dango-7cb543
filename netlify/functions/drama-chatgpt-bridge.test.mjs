@@ -141,3 +141,100 @@ test('ChatGPT bridge returns screenplay result and does not expose the stored re
     if (old.service === undefined) delete process.env.SUPABASE_SERVICE_ROLE_KEY; else process.env.SUPABASE_SERVICE_ROLE_KEY = old.service;
   }
 });
+
+
+test('ChatGPT bridge reports episode progress and returns a short-lived signed private video URL only when ready', async () => {
+  const originalFetch = globalThis.fetch;
+  const old = {
+    key: process.env.DRAMA_CHATGPT_API_KEY,
+    url: process.env.SUPABASE_URL,
+    service: process.env.SUPABASE_SERVICE_ROLE_KEY
+  };
+  process.env.DRAMA_CHATGPT_API_KEY = apiKey;
+  process.env.SUPABASE_URL = 'https://example.supabase.co';
+  process.env.SUPABASE_SERVICE_ROLE_KEY = 'server-only-service-role-key-for-bridge-test';
+  const episodeId = '55555555-5555-4555-8555-555555555555';
+  const calls = [];
+  globalThis.fetch = async (url, options = {}) => {
+    const target = String(url);
+    calls.push({ target, method: options.method || 'GET' });
+    if (target.includes('/rest/v1/aam_drama_episodes')) {
+      return new Response(JSON.stringify([{
+        id: episodeId,
+        episode_number: 4,
+        title: 'The Next Chapter',
+        status: 'ready',
+        production_status: 'quality_check',
+        media_path: 'admin/episodes/episode-004.mp4',
+        approved_at: null,
+        quality_check_passed_at: '2026-12-09T00:00:00.000Z',
+        visual_reviewed_at: null
+      }]), { status: 200 });
+    }
+    if (target.includes('/rest/v1/aam_drama_generation_jobs')) {
+      return new Response(JSON.stringify([
+        { status: 'ready' }, { status: 'ready' }, { status: 'queued' }, { status: 'failed' }
+      ]), { status: 200 });
+    }
+    if (target.includes('/storage/v1/object/sign/')) {
+      return new Response(JSON.stringify({ signedURL: '/object/sign/aam-social-media/private-video?token=temporary' }), { status: 200 });
+    }
+    throw new Error('Unexpected fetch: ' + target);
+  };
+  try {
+    const response = await handler(event('GET', '', { episode_id: episodeId }));
+    const data = JSON.parse(response.body);
+    assert.equal(response.statusCode, 200);
+    assert.equal(data.episode.status, 'ready');
+    assert.equal(data.episode.scene_counts.ready, 2);
+    assert.equal(data.episode.scene_counts.queued, 1);
+    assert.equal(data.episode.scene_counts.failed, 1);
+    assert.equal(data.episode.approved, false);
+    assert.equal(data.episode.video_url, 'https://example.supabase.co/storage/v1/object/sign/aam-social-media/private-video?token=temporary');
+    assert.equal(data.episode.video_url_expires_in_seconds, 3600);
+    assert.equal(JSON.stringify(data).includes('admin/episodes/'), false);
+  } finally {
+    globalThis.fetch = originalFetch;
+    if (old.key === undefined) delete process.env.DRAMA_CHATGPT_API_KEY; else process.env.DRAMA_CHATGPT_API_KEY = old.key;
+    if (old.url === undefined) delete process.env.SUPABASE_URL; else process.env.SUPABASE_URL = old.url;
+    if (old.service === undefined) delete process.env.SUPABASE_SERVICE_ROLE_KEY; else process.env.SUPABASE_SERVICE_ROLE_KEY = old.service;
+  }
+});
+
+test('ChatGPT bridge does not sign episode media until the episode is ready', async () => {
+  const originalFetch = globalThis.fetch;
+  const old = {
+    key: process.env.DRAMA_CHATGPT_API_KEY,
+    url: process.env.SUPABASE_URL,
+    service: process.env.SUPABASE_SERVICE_ROLE_KEY
+  };
+  process.env.DRAMA_CHATGPT_API_KEY = apiKey;
+  process.env.SUPABASE_URL = 'https://example.supabase.co';
+  process.env.SUPABASE_SERVICE_ROLE_KEY = 'server-only-service-role-key-for-bridge-test';
+  const episodeId = '55555555-5555-4555-8555-555555555555';
+  let signed = false;
+  globalThis.fetch = async (url) => {
+    const target = String(url);
+    if (target.includes('/rest/v1/aam_drama_episodes')) {
+      return new Response(JSON.stringify([{
+        id: episodeId, episode_number: 2, title: 'Rendering', status: 'draft',
+        production_status: 'queued', media_path: 'admin/episodes/episode-002.mp4'
+      }]), { status: 200 });
+    }
+    if (target.includes('/rest/v1/aam_drama_generation_jobs')) return new Response('[]', { status: 200 });
+    if (target.includes('/storage/v1/object/sign/')) signed = true;
+    throw new Error('Unexpected fetch: ' + target);
+  };
+  try {
+    const response = await handler(event('GET', '', { episode_id: episodeId }));
+    const data = JSON.parse(response.body);
+    assert.equal(response.statusCode, 200);
+    assert.equal(data.episode.video_url, null);
+    assert.equal(signed, false);
+  } finally {
+    globalThis.fetch = originalFetch;
+    if (old.key === undefined) delete process.env.DRAMA_CHATGPT_API_KEY; else process.env.DRAMA_CHATGPT_API_KEY = old.key;
+    if (old.url === undefined) delete process.env.SUPABASE_URL; else process.env.SUPABASE_URL = old.url;
+    if (old.service === undefined) delete process.env.SUPABASE_SERVICE_ROLE_KEY; else process.env.SUPABASE_SERVICE_ROLE_KEY = old.service;
+  }
+});
