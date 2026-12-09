@@ -49,7 +49,7 @@ test('Movie Studio MCP initializes and advertises the embedded player resource',
     assert.deepEqual(tools.find(x=>x.name==='publish_movie_episode')._meta.securitySchemes,[{type:'oauth2',scopes:['openid','email','profile']}]);
     assert.deepEqual(tools.find(x=>x.name==='approve_movie_episode')._meta.ui.visibility,['app']);
     assert.deepEqual(tools.find(x=>x.name==='publish_movie_episode')._meta.ui.visibility,['app']);
-    assert.equal(tools.some(x=>x.name==='create_movie_screenplay'),true);
+    assert.equal(tools.some(x=>x.name==='import_movie_screenplay'),true);
     assert.equal(tools.some(x=>x.name==='create_movie_project'),true);
     assert.equal(tools.some(x=>x.name==='create_movie_episode'),true);
     assert.equal(tools.some(x=>x.name==='get_movie_episode_download'),true);

@@ -1,5 +1,4 @@
 import { timingSafeEqual } from 'node:crypto';
-import { getInternalSchedulerSecret } from './_lib/drama-scheduler-auth.mjs';
 import { createImportedScreenplayJob, getScreenplayJob } from './_lib/drama-screenplay-jobs.mjs';
 import { isR2Path, signR2Get } from './_lib/r2-storage.mjs';
 
@@ -570,24 +569,6 @@ async function queueProduction(body, { dryRun = false } = {}) {
     continuity_saved: continuitySaved,
     message: 'All 111 scenes were submitted to the existing Movie Studio queue. This does not approve or publish the episode.'
   });
-}
-
-async function dispatch(jobId) {
-  const base = String(process.env.URL || '').replace(/\/$/, '');
-  const secret = getInternalSchedulerSecret();
-  if (!base.startsWith('https://') || secret.length < 32) {
-    throw new Error('The private Movie Studio background dispatcher is not configured.');
-  }
-  const response = await fetch(base + '/.netlify/functions/drama-screenplay-ai-background', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ job_id: jobId, internal_scheduler_secret: secret }),
-    cache: 'no-store',
-    signal: AbortSignal.timeout(8000)
-  });
-  if (!response.ok && response.status !== 202) {
-    throw new Error('The Movie Studio background worker did not accept the screenplay job.');
-  }
 }
 
 export async function handler(event) {
