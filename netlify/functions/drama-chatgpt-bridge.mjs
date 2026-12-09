@@ -383,6 +383,28 @@ async function queueProduction(body) {
   if (missingFrame) {
     return json(409, { error: 'Scene ' + missingFrame.scene_number + ' has multiple characters but no administrator-approved opening frame for this exact episode, scene and cast order. No scene was queued.' });
   }
+  for (const scene of prepared) {
+    const frame = findFrame(scene);
+    if (frame && (!UUID.test(String(frame.id || '')) ||
+        String(frame.movie_project_id || '') !== projectId ||
+        String(frame.episode_id || '') !== episodeId ||
+        Number(frame.scene_number) !== scene.scene_number)) {
+      return json(409, { error: 'Scene ' + scene.scene_number + ' has an approved opening frame that does not match its exact project, episode and scene. Nothing was queued.' });
+    }
+    if (!frame && scene.characters.length === 1) {
+      const reference = savedReferences[scene.characters[0]];
+      if (reference?.storage_path) {
+        const prefix = 'admin/drama-character-references/' + projectId + '/';
+        const path = String(reference.storage_path);
+        const mime = String(reference.mime_type || '').toLowerCase();
+        if (!path.startsWith(prefix) || path.split('/').includes('..') ||
+            !/^[a-z0-9-]+[.](?:jpg|png|webp)$/i.test(path.slice(prefix.length)) ||
+            !['image/jpeg', 'image/png', 'image/webp'].includes(mime)) {
+          return json(409, { error: 'Scene ' + scene.scene_number + ' has an invalid saved character reference. Nothing was queued.' });
+        }
+      }
+    }
+  }
   const hasReference = prepared.some(scene => scene.characters.length === 1 && savedReferences[scene.characters[0]]?.storage_path);
   const hasGroupFrame = prepared.some(scene => Boolean(findFrame(scene)));
   const standardWorkflow = await fetchWorkflow(base, 'wan21-t2v-1.3b-api.json');
@@ -455,12 +477,18 @@ async function queueProduction(body) {
     continuity_notes: [projectData.continuity_notes, screenplay.continuity_notes].filter(Boolean).join('\n\n').slice(-8000),
     story_arc_archive: archive.slice(-50)
   };
-  await callEpisodeLibrary('project_update', { movie_project_id: projectId, project_data: updatedProjectData });
+  let continuitySaved = true;
+  try {
+    await callEpisodeLibrary('project_update', { movie_project_id: projectId, project_data: updatedProjectData });
+  } catch (error) {
+    continuitySaved = false;
+    console.error('Movie Studio continuity archive save failed after scene queueing:', String(error?.message || '').slice(0, 300));
+  }
   if (lastError) {
     return json(502, {
       ok: false, job_id: jobId, episode_id: episodeId,
       queued_scene_count: queued, total_scene_count: 111,
-      partial: queued > 0, error: lastError,
+      partial: queued > 0, continuity_saved: continuitySaved, error: lastError,
       message: 'Production stopped safely after the first rejected scene. Existing scene jobs are idempotent; inspect status before retrying.'
     });
   }
@@ -468,6 +496,7 @@ async function queueProduction(body) {
     ok: true, job_id: jobId, project_id: projectId, episode_id: episodeId,
     status: 'queued', queued_scene_count: queued, total_scene_count: 111,
     target_runtime_seconds: 600,
+    continuity_saved: continuitySaved,
     message: 'All 111 scenes were submitted to the existing Movie Studio queue. This does not approve or publish the episode.'
   });
 }
