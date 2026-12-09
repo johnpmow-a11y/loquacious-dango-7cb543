@@ -68,8 +68,8 @@ test('ChatGPT bridge queues a screenplay through the existing private background
     assert.equal(data.target_runtime_seconds, 600);
     assert.equal(data.target_scene_count, 111);
     assert.equal(data.message.includes('does not start GPU rendering'), true);
-    assert.equal(inserted[0].metadata.request_body.story_idea, 'A heartfelt comedy set in Lagos.');
-    assert.equal(inserted[0].metadata.request_body.target_runtime_seconds, 600);
+    assert.equal(inserted.metadata.request_body.story_idea, 'A heartfelt comedy set in Lagos.');
+    assert.equal(inserted.metadata.request_body.target_runtime_seconds, 600);
     assert.equal(typeof dispatchBody.internal_scheduler_secret, 'string');
     assert.equal(dispatchBody.internal_scheduler_secret.length >= 32, true);
     assert.equal(JSON.stringify(dispatchBody).includes(process.env.SUPABASE_SERVICE_ROLE_KEY), false);
