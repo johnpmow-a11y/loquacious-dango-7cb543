@@ -238,3 +238,50 @@ test('ChatGPT bridge does not sign episode media until the episode is ready', as
     if (old.service === undefined) delete process.env.SUPABASE_SERVICE_ROLE_KEY; else process.env.SUPABASE_SERVICE_ROLE_KEY = old.service;
   }
 });
+
+test('ChatGPT bridge lists existing projects and project episodes through scoped private access', async () => {
+  const originalFetch = globalThis.fetch;
+  const old = {
+    key: process.env.DRAMA_CHATGPT_API_KEY, url: process.env.URL,
+    supabase: process.env.SUPABASE_URL, service: process.env.SUPABASE_SERVICE_ROLE_KEY,
+    scheduler: process.env.DRAMA_SCHEDULER_SECRET
+  };
+  process.env.DRAMA_CHATGPT_API_KEY = apiKey;
+  process.env.URL = 'https://studio.example';
+  process.env.SUPABASE_URL = 'https://example.supabase.co';
+  process.env.SUPABASE_SERVICE_ROLE_KEY = 'server-only-service-role-key-for-bridge-test';
+  delete process.env.DRAMA_SCHEDULER_SECRET;
+  const calls = [];
+  globalThis.fetch = async (url, options = {}) => {
+    calls.push({ url: String(url), body: JSON.parse(options.body || '{}') });
+    if (String(url).endsWith('/.netlify/functions/drama-episodes')) {
+      if (calls.at(-1).body.action === 'projects_list') {
+        return new Response(JSON.stringify({ ok: true, projects: [{ id: 'p1', title: 'Existing Project', genre: 'Drama', project_data: { private: true } }] }), { status: 200 });
+      }
+      return new Response(JSON.stringify({ ok: true, episodes: [{ id: 'e1', movie_project_id: 'p1', episode_number: 2, title: 'Next', status: 'draft', production_status: 'queued', playback_url: 'private' }] }), { status: 200 });
+    }
+    throw new Error('Unexpected fetch: ' + url);
+  };
+  try {
+    const projectsResponse = await handler(event('GET', '', { projects: '1' }));
+    const projects = JSON.parse(projectsResponse.body);
+    assert.equal(projectsResponse.statusCode, 200);
+    assert.equal(projects.projects[0].id, 'p1');
+    assert.equal(JSON.stringify(projects).includes('private'), false);
+    assert.equal(typeof calls[0].body.internal_scheduler_secret, 'string');
+    const episodesResponse = await handler(event('GET', '', { project_id: '55555555-5555-4555-8555-555555555555' }));
+    const episodes = JSON.parse(episodesResponse.body);
+    assert.equal(episodesResponse.statusCode, 200);
+    assert.equal(episodes.episodes[0].episode_number, 2);
+    assert.equal(JSON.stringify(episodes).includes('playback_url'), false);
+    assert.equal(calls[1].body.action, 'list');
+  } finally {
+    globalThis.fetch = originalFetch;
+    for (const [key, value] of Object.entries({
+      DRAMA_CHATGPT_API_KEY: old.key, URL: old.url, SUPABASE_URL: old.supabase,
+      SUPABASE_SERVICE_ROLE_KEY: old.service, DRAMA_SCHEDULER_SECRET: old.scheduler
+    })) {
+      if (value === undefined) delete process.env[key]; else process.env[key] = value;
+    }
+  }
+});
