@@ -53,6 +53,7 @@ class AutomaticFinalizationTests(unittest.TestCase):
     def test_claims_episode_runs_three_stages_and_leaves_quality_gate_to_admin(self):
         episode = {"id": EPISODE_ID, "episode_number": 1, "title": "First Steps"}
         with tempfile.TemporaryDirectory() as tmp, patch.object(finalizer, "patch_rows", return_value=[episode]) as patch_db, patch.object(finalizer.subprocess, "run") as run:
+            run.return_value = subprocess.CompletedProcess([], 0, '{"streams":[]}', '')
             self.assertTrue(finalizer.finalize_one("https://example.supabase.co", "test-key", episode, Path(tmp)))
         self.assertEqual(run.call_count, 4)
         self.assertIn('--hls-dir', run.call_args_list[3].args[0])
