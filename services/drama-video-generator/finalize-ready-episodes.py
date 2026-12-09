@@ -123,6 +123,20 @@ def finalize_one(url: str, key: str, episode: dict, work_root: Path) -> bool:
                  str(playlist)],
                 check=True, capture_output=True, text=True, timeout=1800,
             )
+            # Preserve the first embedded subtitle track as a separate WebVTT
+            # sidecar so the HLS player can display captions without losing them.
+            subtitle_probe = subprocess.run(
+                ["ffprobe", "-v", "error", "-select_streams", "s",
+                 "-show_entries", "stream=index", "-of", "json", str(video)],
+                check=True, capture_output=True, text=True, timeout=60,
+            )
+            subtitle_streams = __import__("json").loads(subtitle_probe.stdout).get("streams", [])
+            if subtitle_streams:
+                subprocess.run(
+                    ["ffmpeg", "-nostdin", "-y", "-i", str(video), "-map", "0:s:0",
+                     "-c:s", "webvtt", str(hls_dir / "subtitles.vtt")],
+                    check=True, capture_output=True, text=True, timeout=300,
+                )
             subprocess.run(
                 [sys.executable, str(HERE / "register-assembled-episode.py"),
                  "--episode-id", episode_id, "--video", str(video), "--manifest", str(manifest),
