@@ -56,7 +56,7 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-
 const SUPABASE_BUCKET = 'aam-social-media';
 
 function supabaseConfig() {
-  const url = String(process.env.SUPABASE_URL || '').replace(/\\/$/, '');
+  const url = String(process.env.SUPABASE_URL || '').replace(/\/$/, '');
   const key = String(process.env.SUPABASE_SERVICE_ROLE_KEY || '');
   if (!url || !key) throw new Error('Movie Studio storage is not configured.');
   return { url, key };
