@@ -1,4 +1,5 @@
 import { createHmac, randomUUID } from 'node:crypto';
+import { isInternalSchedulerSecret } from './_lib/drama-scheduler-auth.mjs';
 import { sendPush } from './_push.mjs';
 import { buildOpeningFrameReviewPatch, validateOpeningFrameManifest, validateOpeningFramePath } from './drama-opening-frame-approval.mjs';
 import { isR2Path, signR2Get, signR2Put, encodeR2Path, r2Configured, listR2Objects, decodeR2Path, deleteR2Object } from './_lib/r2-storage.mjs';
@@ -187,9 +188,13 @@ export async function handler(event) {
   try {
     const body = JSON.parse(event.body || '{}');
     const token = String(body.token || '');
-    if (!await requireAdmin(token)) return json(401, { error: 'Administrator login required.' });
+    const internal = isInternalSchedulerSecret(body.internal_scheduler_secret);
+    if (!internal && !await requireAdmin(token)) return json(401, { error: 'Administrator login required.' });
 
     const action = String(body.action || '');
+    if (internal && !['projects_list', 'project_create', 'project_update', 'list', 'create', 'opening_frame_list'].includes(action)) {
+      return json(403, { error: 'This private service credential cannot perform that Episode Library action.' });
+    }
 
     if (action === 'supabase_usage') {
       const usage = await getSupabaseStorageUsage();
