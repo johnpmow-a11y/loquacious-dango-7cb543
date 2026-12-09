@@ -266,7 +266,7 @@ test('ChatGPT bridge lists existing projects and project episodes through scoped
     const projectsResponse = await handler(event('GET', '', { projects: '1' }));
     const projects = JSON.parse(projectsResponse.body);
     assert.equal(projectsResponse.statusCode, 200);
-    assert.equal(projects.projects[0].id, 'p1');
+    assert.equal(projects.projects[0].id, '55555555-5555-4555-8555-555555555555');
     assert.equal(JSON.stringify(projects).includes('private'), false);
     assert.equal(typeof calls[0].body.internal_scheduler_secret, 'string');
     const episodesResponse = await handler(event('GET', '', { project_id: '55555555-5555-4555-8555-555555555555' }));
@@ -275,7 +275,8 @@ test('ChatGPT bridge lists existing projects and project episodes through scoped
     assert.equal(episodes.episodes[0].episode_number, 2);
     assert.equal(episodes.project.project_data.continuity, 'Keep character identities consistent.');
     assert.equal(JSON.stringify(episodes).includes('playback_url'), false);
-    assert.equal(calls[1].body.action, 'list');
+    assert.equal(calls[1].body.action, 'projects_list');
+    assert.equal(calls[2].body.action, 'list');
   } finally {
     globalThis.fetch = originalFetch;
     for (const [key, value] of Object.entries({
