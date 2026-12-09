@@ -95,7 +95,7 @@ export async function handler(event = {}) {
         // Fill the earliest missing due episode, rather than relying on MAX().
         // This repairs gaps left by interrupted or manually removed drafts.
         // Bounded catch-up prevents an old plan from flooding the episode table.
-        const runLimit = Math.min(plan.initial_batch_size, 3);
+        const runLimit = Math.min(Math.max(plan.initial_batch_size, plan.daily_batch_size), 3);
         while (createdForProject < runLimit) {
           let nextNumber = 1;
           while (nextNumber <= dueCount && existingNumbers.has(nextNumber)) nextNumber++;
