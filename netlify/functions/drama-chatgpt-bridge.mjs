@@ -199,7 +199,9 @@ export async function handler(event) {
     }
 
     if (event.httpMethod === 'GET') {
-      const jobId = String(event.queryStringParameters?.job_id || '');
+      const query = event.queryStringParameters || {};
+      if (query.episode_id) return await episodeStatus(String(query.episode_id));
+      const jobId = String(query.job_id || '');
       if (!jobId) return json(400, { error: 'Provide the screenplay job_id.' });
       const job = await getScreenplayJob(jobId);
       if (!job) return json(404, { error: 'Movie Studio screenplay job not found.' });
