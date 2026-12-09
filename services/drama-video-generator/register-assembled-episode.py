@@ -22,10 +22,14 @@ from r2_storage import enabled as r2_enabled, upload_file as upload_r2_file
 
 UUID_RE = re.compile(r"^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$", re.I)
 BUCKET = os.environ.get("DRAMA_MEDIA_BUCKET", "aam-social-media")
-MAX_BYTES = int(os.environ.get(
+# Supabase Free currently enforces a 50 MiB maximum for each object.
+# A user-configured value must never silently override that plan-level cap.
+SUPABASE_FREE_OBJECT_LIMIT = 50 * 1024 * 1024
+_configured_max_bytes = int(os.environ.get(
     "DRAMA_MAX_EPISODE_BYTES",
-    str(2 * 1024 * 1024 * 1024 if os.environ.get("DRAMA_STORAGE_PROVIDER", "supabase").strip().lower() == "r2" else 100 * 1024 * 1024),
+    str(2 * 1024 * 1024 * 1024 if os.environ.get("DRAMA_STORAGE_PROVIDER", "supabase").strip().lower() == "r2" else SUPABASE_FREE_OBJECT_LIMIT),
 ))
+MAX_BYTES = _configured_max_bytes if r2_enabled() else min(_configured_max_bytes, SUPABASE_FREE_OBJECT_LIMIT)
 
 
 def run(args: list[str], timeout: int = 900) -> subprocess.CompletedProcess:
@@ -37,7 +41,11 @@ def inspect_video(path: Path, expected_number: int, expected_title: str, expecte
     if not path.is_file() or path.stat().st_size < 1024:
         raise RuntimeError("Finished episode MP4 is missing or empty.")
     if path.stat().st_size > MAX_BYTES:
-        raise RuntimeError(f"Episode MP4 exceeds the configured {MAX_BYTES}-byte upload limit.")
+        raise RuntimeError(
+            f"Episode MP4 is {path.stat().st_size} bytes, above the active {MAX_BYTES}-byte "
+            "single-object limit. Supabase Free cannot store this episode as one MP4; "
+            "the worker and player must use segmented HLS storage for this file."
+        )
     result = run([
         "ffprobe", "-v", "error", "-show_entries",
         "format=duration:format_tags=title,episode_number,date:stream=codec_type,codec_name,width,height",
