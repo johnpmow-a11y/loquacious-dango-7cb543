@@ -224,10 +224,10 @@ def assemble(manifest_path: Path, output: Path, target_seconds: float = 600.0, t
     if int(video.get("width", 0)) != 1080 or int(video.get("height", 0)) != 1920:
         raise RuntimeError("Final episode is not 1080x1920 portrait.")
     full_decode(output)
-    if abs(duration - target_seconds) > 0.05:
+    if abs(duration - target_seconds) > 0.001:
         raise RuntimeError(
             f"Final encoded episode is {duration:.3f}s; it must be exactly "
-            f"{target_seconds:.3f}s (±0.05s encoding tolerance)."
+            f"{target_seconds:.3f}s (±0.001s container-duration tolerance)."
         )
     print(f"EPISODE_READY series={series_title!r} episode={episode_number:03d} title={episode_title!r} release_date={release_date} file={output} scenes={len(inputs)} duration_seconds={duration:.3f}")
     return output
