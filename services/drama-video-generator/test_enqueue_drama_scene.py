@@ -88,6 +88,15 @@ class SceneQueuePayloadTests(unittest.TestCase):
                 "A sufficiently long scene prompt.", "", VALID_WORKFLOW, dialogue,
             )
 
+    def test_accepts_supported_9jalingo_igbo_voice(self):
+        dialogue = [{"speaker": "Stanley", "text": "Ndewo.", "voice": "naija:ig:IECT1F11"}]
+        payload = module.build_payload(
+            "00000000-0000-4000-8000-000000000001", 1,
+            "Stanley greets his neighbour in the village.", "",
+            VALID_WORKFLOW, dialogue,
+        )
+        self.assertEqual(payload["dialogue"][0]["voice"], "naija:ig:IECT1F11")
+
 
 if __name__ == "__main__":
     unittest.main()
