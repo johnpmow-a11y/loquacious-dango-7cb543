@@ -50,7 +50,15 @@ test('one-prompt generation restores its button when continuity preflight exits 
   const end = html.indexOf('\\nasync function adminDramaReviseScreenplay()', start);
   const generator = html.slice(start, end);
   assert.notEqual(start, -1, 'one-prompt generator exists');
-  assert.match(generator, /episode history was stopped:[\\s\\S]*?button\\.disabled=false;button\\.textContent='Create Video from My Text';return;/);
-  assert.match(generator, /selected episode is not in this movie project[\\s\\S]*?button\\.disabled=false;button\\.textContent='Create Video from My Text';return;/);
-  assert.match(generator, /canonical continuity record[\\s\\S]*?button\\.disabled=false;button\\.textContent='Create Video from My Text';return;/);
+  const recovery = "button.disabled=false;button.textContent='Create Video from My Text';return;";
+  for (const guard of [
+    'Could not load the project episode history.',
+    'The selected episode is not in this movie project.',
+    'canonical continuity record'
+  ]) {
+    const guardAt = generator.indexOf(guard);
+    assert.notEqual(guardAt, -1, 'guard exists: ' + guard);
+    const recoveryAt = generator.indexOf(recovery, guardAt);
+    assert.notEqual(recoveryAt, -1, 'button is restored after: ' + guard);
+  }
 });
