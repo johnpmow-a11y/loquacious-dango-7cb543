@@ -426,7 +426,7 @@ const server = createServer(async (req, res) => {
       if (supabaseBase.startsWith('https://') && supabaseKey) {
         try {
           const heartbeatResponse = await fetch(
-            supabaseBase + '/rest/v1/aam_drama_worker_heartbeats?select=status,last_seen_at,comfyui_reachable&order=last_seen_at.desc&limit=1',
+            supabaseBase + '/rest/v1/aam_drama_worker_heartbeats?select=status,last_seen_at,comfyui_reachable&order=last_seen_at.desc&limit=10',
             {
               headers: {
                 apikey: supabaseKey,
@@ -439,14 +439,20 @@ const server = createServer(async (req, res) => {
           if (heartbeatResponse.ok) {
             heartbeatSource = 'supabase';
             const rows = await heartbeatResponse.json();
-            const latest = Array.isArray(rows) ? rows[0] : null;
-            const seenAt = latest ? Date.parse(latest.last_seen_at) : NaN;
-            if (Number.isFinite(seenAt)) {
-              workerHeartbeatAgeSeconds = Math.max(0, (Date.now() - seenAt) / 1000);
-              workerAlive = latest.status === 'active' && workerHeartbeatAgeSeconds <= 35;
-              comfyuiEngine = workerHeartbeatAgeSeconds <= 35
-                ? (latest.comfyui_reachable === true ? 'reachable' : 'unavailable')
-                : 'stale_heartbeat';
+            const validRows = Array.isArray(rows)
+              ? rows.filter(row => Number.isFinite(Date.parse(row?.last_seen_at)))
+              : [];
+            const now = Date.now();
+            const activeRows = validRows.filter(row =>
+              row.status === 'active' && now - Date.parse(row.last_seen_at) <= 35000
+            );
+            const selected = (activeRows.length ? activeRows : validRows)[0] || null;
+            if (selected) {
+              workerHeartbeatAgeSeconds = Math.max(0, (now - Date.parse(selected.last_seen_at)) / 1000);
+              workerAlive = selected.status === 'active' && workerHeartbeatAgeSeconds <= 35;
+              comfyuiEngine = workerAlive
+                ? (selected.comfyui_reachable === true ? 'reachable' : 'unavailable')
+                : (selected.status === 'stopped' ? 'worker_stopped' : 'stale_heartbeat');
             } else {
               comfyuiEngine = 'no_worker_heartbeat';
             }
