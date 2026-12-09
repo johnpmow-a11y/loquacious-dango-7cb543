@@ -18,7 +18,7 @@ const textResult = (text, structuredContent = undefined, meta = undefined) => ({
 async function authorized(event) {
   const supplied = String(event.headers?.authorization || event.headers?.Authorization || '').match(/^Bearer\s+(.+)$/i)?.[1] || '';
   if (!supplied) return false;
-  // Unit tests may use the internal key; production ChatGPT connections must use OAuth.
+  // Unit tests may use the internal key; production AI-assistant connections must use OAuth.
   if (process.env.NODE_ENV === 'test') {
     const expected = String(process.env.DRAMA_CHATGPT_API_KEY || '');
     return Boolean(expected) && supplied === expected;
@@ -273,6 +273,8 @@ export async function handler(event) {
     const allowed = new Set([
       'https://chatgpt.com',
       'https://chat.openai.com',
+      'https://claude.ai',
+      'https://www.claude.ai',
       String(process.env.URL || '').replace(/\/$/,''),
       ...configured
     ].filter(value => value.startsWith('https://')));
@@ -288,7 +290,7 @@ export async function handler(event) {
     const origin = String(process.env.URL || process.env.DEPLOY_PRIME_URL || '').replace(/\/$/, '');
     const metadata = origin + '/.well-known/oauth-protected-resource';
     const challenge = 'Bearer resource_metadata="' + metadata + '", scope="openid email profile"';
-    // ChatGPT uses this tool-result metadata to open the OAuth linking flow.
+    // MCP clients use this tool-result metadata to open the OAuth linking flow.
     if (request.method === 'tools/call' && id !== null) {
       return send(200, rpcResult(id, {
         isError:true,
@@ -306,8 +308,8 @@ export async function handler(event) {
     if (request.method === 'initialize') return send(200, rpcResult(id,{
       protocolVersion: params.protocolVersion || '2025-11-25',
       capabilities:{ tools:{listChanged:false}, resources:{subscribe:false,listChanged:false} },
-      serverInfo:{name:'movie-studio-chatgpt',version:'1.0.0'},
-      instructions:'Use this app to create and manage videos in the user’s existing Movie Studio. For a new movie, create a project, create its next episode, create the screenplay, preflight it, and only queue GPU rendering after explicit user confirmation. Render ready episodes using show_movie_episode_player so the video appears in the conversation widget, not as a text URL.'
+      serverInfo:{name:'movie-studio',version:'1.1.0'},
+      instructions:'Use this app to create and manage videos in the user’s existing Movie Studio from a connected AI assistant. For a new movie, create a project, create its next episode, create the screenplay, preflight it, and only queue GPU rendering after explicit user confirmation. Render ready episodes using show_movie_episode_player so the video appears in the conversation widget, not as a text URL.'
     }), {'MCP-Protocol-Version':params.protocolVersion || '2025-11-25'});
     if (request.method === 'ping') return send(200,rpcResult(id,{}));
     if (request.method === 'tools/list') return send(200,rpcResult(id,{tools}));
