@@ -1,4 +1,5 @@
-import { createDecipheriv, timingSafeEqual } from "node:crypto";
+import { createDecipheriv } from "node:crypto";
+import { isInternalSchedulerSecret } from "./_lib/drama-scheduler-auth.mjs";
 const json = (statusCode, body) => ({
   statusCode,
   headers: { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" },
@@ -17,10 +18,7 @@ function dbConfig() {
   return { url, key };
 }
 async function requireAdmin(token, internalSecret = "") {
-  const expectedSecret = String(process.env.DRAMA_SCHEDULER_SECRET || "");
-  const suppliedSecret = String(internalSecret || "");
-  if (expectedSecret.length >= 32 && suppliedSecret.length === expectedSecret.length &&
-      timingSafeEqual(Buffer.from(suppliedSecret), Buffer.from(expectedSecret))) return true;
+  if (isInternalSchedulerSecret(internalSecret)) return true;
   if (!UUID.test(token)) return false;
   const { url, key } = dbConfig();
   const response = await fetch(`${url}/rest/v1/admin_sessions?select=token&token=eq.${encodeURIComponent(token)}&expires_at=gt.${encodeURIComponent(new Date().toISOString())}&limit=1`, {
