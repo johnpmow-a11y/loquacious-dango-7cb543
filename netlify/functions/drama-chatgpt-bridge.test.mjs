@@ -29,6 +29,19 @@ test('ChatGPT bridge rejects missing or incorrect API credentials before accessi
   }
 });
 
+test('ChatGPT bridge rejects malformed JSON with a client error', async () => {
+  const old = process.env.DRAMA_CHATGPT_API_KEY;
+  process.env.DRAMA_CHATGPT_API_KEY = apiKey;
+  try {
+    const response = await handler(event('POST', '{not-json'));
+    assert.equal(response.statusCode, 400);
+    assert.match(JSON.parse(response.body).error, /valid JSON/i);
+  } finally {
+    if (old === undefined) delete process.env.DRAMA_CHATGPT_API_KEY;
+    else process.env.DRAMA_CHATGPT_API_KEY = old;
+  }
+});
+
 test('ChatGPT bridge queues a screenplay through the existing private background worker without starting GPU rendering', async () => {
   const originalFetch = globalThis.fetch;
   const old = {
