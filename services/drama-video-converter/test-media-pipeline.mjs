@@ -75,10 +75,29 @@ try {
       throw new Error('HLS segment is missing or exceeds the 50 MiB object limit.');
   }
 
+  const remuxed = path.join(dir, 'remuxed.mp4');
+  await run('ffmpeg', [
+    '-hide_banner', '-loglevel', 'error', '-nostdin', '-y', '-i', playlistPath,
+    '-map', '0:v:0', '-map', '0:a:0', '-c', 'copy', '-movflags', '+faststart', remuxed
+  ]);
+  const remuxProbe = await run('ffprobe', [
+    '-v', 'error', '-show_entries', 'format=duration:stream=codec_type,codec_name',
+    '-of', 'json', remuxed
+  ]);
+  const remuxMedia = JSON.parse(remuxProbe.stdout);
+  const remuxDuration = Number(remuxMedia.format?.duration);
+  const remuxStreams = remuxMedia.streams || [];
+  if (!remuxStreams.some(stream => stream.codec_type === 'video' && stream.codec_name === 'h264') ||
+      !remuxStreams.some(stream => stream.codec_type === 'audio' && stream.codec_name === 'aac') ||
+      !Number.isFinite(remuxDuration) || Math.abs(remuxDuration - duration) > 0.1)
+    throw new Error('Temporary HLS-to-MP4 remux did not preserve H.264/AAC or the full runtime.');
+  await run('ffmpeg', ['-hide_banner', '-loglevel', 'error', '-nostdin', '-i', remuxed, '-f', 'null', '-']);
+
   console.log('PASS: MP4 contains H.264/yuv420p video and AAC audio.');
   console.log('PASS: Full generated file decoded without FFmpeg errors.');
   console.log('PASS: Duration and portrait dimensions verified.');
   console.log('PASS: HLS VOD playlist and all storage-safe segments preserve runtime.');
+  console.log('PASS: Temporary HLS-to-MP4 remux is playable and preserves the full duration.');
 } finally {
   await rm(dir, { recursive: true, force: true });
 }
