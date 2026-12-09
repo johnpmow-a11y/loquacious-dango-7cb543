@@ -208,6 +208,24 @@ class EpisodePlannerTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "does not match the selected Japanese dialogue language"):
             planner.build_plan(script, EPISODE_ID, WORKFLOW, BIBLE)
 
+    def test_supports_multilingual_cast_with_per_character_voice_languages(self):
+        script = valid_script()
+        script["production_profile"] = {"country": "Nigeria", "language": "English"}
+        bible = {"characters": {
+            "Stanley": dict(BIBLE["characters"]["Stanley"]),
+            "Amara": {**BIBLE["characters"]["Amara"], "spoken_language": "Igbo", "voice": "naija:ig:IECT1F11"},
+        }}
+        script["scenes"][0]["dialogue"] = [
+            {"speaker": "Stanley", "text": "Good morning."},
+            {"speaker": "Amara", "text": "Ụtụtụ ọma."},
+        ]
+        jobs = planner.build_plan(script, EPISODE_ID, WORKFLOW, bible)
+        self.assertEqual(
+            [line["voice"] for line in jobs[0]["dialogue"]],
+            ["am_michael", "naija:ig:IECT1F11"],
+        )
+        self.assertIn("spoken language: Igbo", jobs[0]["prompt"])
+
     def test_rejects_language_without_an_installed_local_voice_family(self):
         script = valid_script()
         script["production_profile"] = {"country": "South Korea", "language": "Korean"}
