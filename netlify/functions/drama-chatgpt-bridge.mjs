@@ -608,10 +608,26 @@ export async function handler(event) {
           movie_project_id: projectId, episode_number: episodeNumber, title, synopsis, release_at: releaseAt
         }));
       }
+      if (body.action === 'preflight_production') return await queueProduction(body, { dryRun: true });
+      if (body.action === 'queue_production') return await queueProduction(body);
       if (body.action === 'import_screenplay') {
         const projectId = String(body.project_id || '');
         const episodeId = String(body.episode_id || '');
-        return json(400, { error: 'Write the screenplay in this ChatGPT conversation, then save it with the import_screenplay action.' });
+        const storyIdea = String(body.story_idea || '').trim();
+        if (!UUID.test(projectId) || !UUID.test(episodeId) || storyIdea.length < 5 || storyIdea.length > 12000 ||
+            !body.screenplay || typeof body.screenplay !== 'object' || Array.isArray(body.screenplay)) {
+          return json(400, { error: 'Provide valid project and episode IDs, a story brief, and the complete screenplay object.' });
+        }
+        const job = await createImportedScreenplayJob({
+          story_idea: storyIdea, project_id: projectId, episode_id: episodeId, screenplay: body.screenplay
+        });
+        return json(201, {
+          ok: true, job_id: job.id, status: 'completed',
+          source: 'chatgpt_conversation', scene_count: 111, target_runtime_seconds: 600,
+          message: 'The screenplay written by ChatGPT in this conversation has been saved to your Movie Studio. No separate OpenAI API screenplay request or GPU rendering was started.'
+        });
+      }
+      return json(400, { error: 'Use import_screenplay with the complete screenplay written in this ChatGPT conversation.' });
     }
 
     if (event.httpMethod === 'GET') {
