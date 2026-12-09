@@ -1,0 +1,54 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { handler } from './movie-studio-mcp.mjs';
+
+const secret='movie-studio-mcp-test-secret-at-least-thirty-two-characters';
+const episodeId='55555555-5555-4555-8555-555555555555';
+function event(body, authorization='Bearer '+secret) {
+  return {httpMethod:'POST',headers:{authorization},body:JSON.stringify(body)};
+}
+test('Movie Studio MCP requires its bearer credential',async()=>{
+  const old=process.env.DRAMA_CHATGPT_API_KEY;process.env.DRAMA_CHATGPT_API_KEY=secret;
+  try { const r=await handler(event({jsonrpc:'2.0',id:1,method:'tools/list'},'Bearer wrong'));assert.equal(r.statusCode,401); }
+  finally { if(old===undefined)delete process.env.DRAMA_CHATGPT_API_KEY;else process.env.DRAMA_CHATGPT_API_KEY=old; }
+});
+test('Movie Studio MCP initializes and advertises the embedded player resource',async()=>{
+  const old=process.env.DRAMA_CHATGPT_API_KEY;process.env.DRAMA_CHATGPT_API_KEY=secret;
+  try {
+    const init=await handler(event({jsonrpc:'2.0',id:1,method:'initialize',params:{protocolVersion:'2025-06-18'}}));
+    assert.equal(JSON.parse(init.body).result.serverInfo.name,'movie-studio-chatgpt');
+    const listed=await handler(event({jsonrpc:'2.0',id:2,method:'tools/list'}));
+    const tools=JSON.parse(listed.body).result.tools;
+    const player=tools.find(x=>x.name==='show_movie_episode_player');
+    assert.equal(player._meta.ui.resourceUri,'ui://movie-studio/episode-player-v1.html');
+    assert.equal(tools.some(x=>x.name==='publish_movie_episode'),true);
+    const resource=await handler(event({jsonrpc:'2.0',id:3,method:'resources/read',params:{uri:'ui://movie-studio/episode-player-v1.html'}}));
+    const html=JSON.parse(resource.body).result.contents[0].text;
+    assert.match(html,/<video id="player" controls playsinline/);
+    assert.match(html,/Save video/);
+    assert.match(html,/Publish to Home feed/);
+  } finally { if(old===undefined)delete process.env.DRAMA_CHATGPT_API_KEY;else process.env.DRAMA_CHATGPT_API_KEY=old; }
+});
+test('ready episode is returned to the embedded player as structured data, not a URL message',async()=>{
+  const old={key:process.env.DRAMA_CHATGPT_API_KEY,url:process.env.URL};const originalFetch=globalThis.fetch;
+  process.env.DRAMA_CHATGPT_API_KEY=secret;process.env.URL='https://studio.example';
+  globalThis.fetch=async url=>{
+    assert.match(String(url),/drama-chatgpt-bridge\?episode_id=/);
+    return new Response(JSON.stringify({ok:true,episode:{id:episodeId,episode_number:1,title:'Pilot',status:'ready',video_url:'https://private.example/signed.mp4',approved:false}}),{status:200});
+  };
+  try {
+    const r=await handler(event({jsonrpc:'2.0',id:4,method:'tools/call',params:{name:'show_movie_episode_player',arguments:{episode_id:episodeId}}}));
+    const data=JSON.parse(r.body).result;
+    assert.equal(data.structuredContent.episode.video_url,'https://private.example/signed.mp4');
+    assert.match(data.content[0].text,/embedded Movie Studio player/);
+    assert.equal(data.content[0].text.includes('https://'),false);
+  } finally {globalThis.fetch=originalFetch;if(old.key===undefined)delete process.env.DRAMA_CHATGPT_API_KEY;else process.env.DRAMA_CHATGPT_API_KEY=old.key;if(old.url===undefined)delete process.env.URL;else process.env.URL=old.url;}
+});
+test('Movie Studio app never publishes without explicit confirmation and completed review',async()=>{
+  const old=process.env.DRAMA_CHATGPT_API_KEY;process.env.DRAMA_CHATGPT_API_KEY=secret;
+  try {
+    const r=await handler(event({jsonrpc:'2.0',id:5,method:'tools/call',params:{name:'publish_movie_episode',arguments:{episode_id:episodeId,confirm_publish:false,playback_verified:true,quality_check_passed:true,visual_reviewed:true}}}));
+    assert.equal(JSON.parse(r.body).result.isError,true);
+    assert.match(JSON.parse(r.body).result.content[0].text,/explicit confirmation/);
+  } finally {if(old===undefined)delete process.env.DRAMA_CHATGPT_API_KEY;else process.env.DRAMA_CHATGPT_API_KEY=old;}
+});
