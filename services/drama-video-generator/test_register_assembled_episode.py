@@ -39,8 +39,8 @@ class AssembledEpisodeRegistrationTests(unittest.TestCase):
         (hls / "part-001.ts").write_bytes(b"x" * 2048)
         playlist = hls / "index.m3u8"
         playlist.write_text(
-            "#EXTM3U\\n#EXT-X-VERSION:3\\n#EXTINF:300.000,\\npart-000.ts\\n"
-            "#EXTINF:300.000,\\npart-001.ts\\n#EXT-X-ENDLIST\\n",
+            "#EXTM3U\n#EXT-X-VERSION:3\n#EXTINF:300.000,\npart-000.ts\n"
+            "#EXTINF:300.000,\npart-001.ts\n#EXT-X-ENDLIST\n",
             encoding="utf-8",
         )
         segments = register.validate_hls_playlist(playlist, hls)
@@ -51,7 +51,7 @@ class AssembledEpisodeRegistrationTests(unittest.TestCase):
         hls.mkdir()
         (hls / "part-000.ts").write_bytes(b"x" * 2048)
         playlist = hls / "index.m3u8"
-        playlist.write_text("#EXTM3U\\n#EXTINF:599.000,\\npart-000.ts\\n#EXT-X-ENDLIST\\n", encoding="utf-8")
+        playlist.write_text("#EXTM3U\n#EXTINF:599.000,\npart-000.ts\n#EXT-X-ENDLIST\n", encoding="utf-8")
         with self.assertRaisesRegex(RuntimeError, "not the complete 600-second"):
             register.validate_hls_playlist(playlist, hls)
 
