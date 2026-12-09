@@ -1,4 +1,4 @@
-import {isInternalSchedulerSecret} from './_lib/drama-scheduler-auth.mjs';
+import {getInternalSchedulerSecret,isInternalSchedulerSecret} from './_lib/drama-scheduler-auth.mjs';
 import {handler as processScreenplay} from './drama-screenplay-ai.mjs';
 import {requireScreenplayAdmin,getScreenplayJob,claimScreenplayJob,updateScreenplayJob} from './_lib/drama-screenplay-jobs.mjs';
 
@@ -21,7 +21,7 @@ export async function handler(event){
   if(!claimed)return json(200,{ok:true,already_claimed:true});
   const requestBody=job.metadata?.request_body;
   if(!requestBody||typeof requestBody!=='object'||Array.isArray(requestBody))throw new Error('The queued screenplay request is missing or invalid.');
-  const result=await processScreenplay({httpMethod:'POST',body:JSON.stringify({...requestBody,token:internal?'':token,internal_scheduler_secret:internal?String(process.env.DRAMA_SCHEDULER_SECRET || (await import('./_lib/drama-scheduler-auth.mjs')).getInternalSchedulerSecret()):''})});
+  const result=await processScreenplay({httpMethod:'POST',body:JSON.stringify({...requestBody,token:internal?'':token,internal_scheduler_secret:internal?getInternalSchedulerSecret():''})});
   const data=JSON.parse(result.body||'{}');
   if(result.statusCode===200&&data.ok&&data.screenplay){
    await updateScreenplayJob(jobId,{
