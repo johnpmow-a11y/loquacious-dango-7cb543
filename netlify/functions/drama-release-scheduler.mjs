@@ -27,6 +27,7 @@ async function db(path, options = {}) {
   if (!response.ok) {
     const error = new Error(data?.message || data?.details || `Movie Studio scheduler database error (${response.status}).`);
     error.status = response.status;
+    error.code = data?.code || null;
     throw error;
   }
   return data;
@@ -105,22 +106,35 @@ export async function handler(event = {}) {
             ? String(project.title || 'Untitled Movie').slice(0, 160)
             : `${String(project.title || 'Untitled Movie').slice(0, 145)} — Episode ${padded}`;
           const synopsis = String(project.logline || '').slice(0, 3000);
-          await db('aam_drama_episodes', {
-            method: 'POST',
-            headers: { Prefer: 'return=representation' },
-            body: JSON.stringify([{
-              movie_project_id: project.id,
-              episode_number: nextNumber,
-              title,
-              synopsis,
-              release_at: episodeReleaseAt(plan, nextNumber),
-              status: 'draft',
-              production_status: 'queued'
-            }])
-          });
-          existingNumbers.add(nextNumber);
-          report.drafts_created++;
-          createdForProject++;
+          try {
+            await db('aam_drama_episodes', {
+              method: 'POST',
+              headers: { Prefer: 'return=representation' },
+              body: JSON.stringify([{
+                movie_project_id: project.id,
+                episode_number: nextNumber,
+                title,
+                synopsis,
+                release_at: episodeReleaseAt(plan, nextNumber),
+                status: 'draft',
+                production_status: 'queued'
+              }])
+            });
+            existingNumbers.add(nextNumber);
+            report.drafts_created++;
+            createdForProject++;
+          } catch (insertError) {
+            // The admin dashboard or another scheduler invocation may have
+            // inserted this episode after our initial read. Re-read the
+            // authoritative set and continue only when the unique row exists.
+            if (insertError.code !== '23505' && insertError.status !== 409) throw insertError;
+            const refreshed = await db(`aam_drama_episodes?select=episode_number&movie_project_id=eq.${encodeURIComponent(project.id)}&order=episode_number.asc`);
+            for (const row of refreshed) {
+              const number = Number(row.episode_number);
+              if (Number.isInteger(number) && number > 0) existingNumbers.add(number);
+            }
+            if (!existingNumbers.has(nextNumber)) throw insertError;
+          }
         }
         let firstMissing = 1;
         while (firstMissing <= dueCount && existingNumbers.has(firstMissing)) firstMissing++;
