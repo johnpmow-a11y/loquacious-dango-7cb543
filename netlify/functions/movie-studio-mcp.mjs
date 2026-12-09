@@ -265,6 +265,19 @@ export async function handler(event) {
   if (event.httpMethod === 'OPTIONS') return reply(204, '');
   if (event.httpMethod === 'GET') return reply(405, { error:'This stateless Streamable HTTP endpoint accepts JSON-RPC POST requests only.' }, { 'Allow':'POST, OPTIONS' });
   if (event.httpMethod !== 'POST') return reply(405, { error:'Method not allowed.' });
+  const suppliedOrigin = String(event.headers?.origin || event.headers?.Origin || '').trim();
+  if (suppliedOrigin) {
+    let origin;
+    try { origin = new URL(suppliedOrigin).origin; } catch { return reply(403,{error:'Invalid request origin.'}); }
+    const configured = String(process.env.MCP_ALLOWED_ORIGINS || '').split(',').map(value => value.trim()).filter(Boolean);
+    const allowed = new Set([
+      'https://chatgpt.com',
+      'https://chat.openai.com',
+      String(process.env.URL || '').replace(/\/$/,''),
+      ...configured
+    ].filter(value => value.startsWith('https://')));
+    if (!allowed.has(origin)) return reply(403,{error:'Request origin is not allowed.'});
+  }
   let request;
   try { request = JSON.parse(event.body || '{}'); } catch { return reply(400, { error:'Invalid JSON-RPC body.' }); }
   const id = request.id ?? null;
