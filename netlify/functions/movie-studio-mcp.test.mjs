@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { handler } from './movie-studio-mcp.mjs';
 
+process.env.NODE_ENV='test';
 const secret='movie-studio-mcp-test-secret-at-least-thirty-two-characters';
 const episodeId='55555555-5555-4555-8555-555555555555';
 function event(body, authorization='Bearer '+secret) {
@@ -24,7 +25,9 @@ test('Movie Studio MCP initializes and advertises the embedded player resource',
     const tools=JSON.parse(listed.body).result.tools;
     const player=tools.find(x=>x.name==='show_movie_episode_player');
     assert.equal(player._meta.ui.resourceUri,'ui://movie-studio/episode-player-v1.html');
+    assert.deepEqual(player.securitySchemes,[{type:'oauth2',scopes:['openid','email','profile']}]);
     assert.equal(tools.some(x=>x.name==='publish_movie_episode'),true);
+    assert.deepEqual(tools.find(x=>x.name==='publish_movie_episode').securitySchemes,[{type:'oauth2',scopes:['openid','email','profile']}]);
     assert.deepEqual(tools.find(x=>x.name==='approve_movie_episode')._meta.ui.visibility,['app']);
     assert.deepEqual(tools.find(x=>x.name==='publish_movie_episode')._meta.ui.visibility,['app']);
     assert.equal(tools.some(x=>x.name==='create_movie_screenplay'),true);
@@ -111,4 +114,13 @@ test('download URL is returned only as structured player data',async()=>{
   assert.equal(result._meta.privateContent.download_url,'https://private.example/episode.mp4?token=secret');
   assert.equal(JSON.stringify({content:result.content,structuredContent:result.structuredContent}).includes('https://'),false);
  }finally{globalThis.fetch=originalFetch;if(old.key===undefined)delete process.env.DRAMA_CHATGPT_API_KEY;else process.env.DRAMA_CHATGPT_API_KEY=old.key;if(old.url===undefined)delete process.env.URL;else process.env.URL=old.url;}
+});
+
+test('Movie Studio MCP rejects missing credentials with the OAuth discovery challenge',async()=>{
+  const old=process.env.URL;process.env.URL='https://studio.example';
+  try{
+    const r=await handler({httpMethod:'POST',headers:{},body:JSON.stringify({jsonrpc:'2.0',id:10,method:'tools/list'})});
+    assert.equal(r.statusCode,401);
+    assert.match(r.headers['WWW-Authenticate'],/resource_metadata="https:\/\/studio\.example\/\.well-known\/oauth-protected-resource"/);
+  }finally{if(old===undefined)delete process.env.URL;else process.env.URL=old;}
 });
