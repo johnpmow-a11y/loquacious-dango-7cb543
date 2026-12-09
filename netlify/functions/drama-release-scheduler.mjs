@@ -1,3 +1,4 @@
+import { getInternalSchedulerSecret } from './_lib/drama-scheduler-auth.mjs';
 const json = (statusCode, body) => ({
   statusCode,
   headers: { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' },
@@ -127,7 +128,7 @@ async function queueScheduledScreenplay(project, episode) {
   }
   if (!job?.id) throw new Error('The scheduled screenplay job could not be registered.');
   if (job.status !== 'queued') return { job_id: job.id, status: job.status, dispatched: false };
-  const secret = String(process.env.DRAMA_SCHEDULER_SECRET || '');
+  const secret = getInternalSchedulerSecret();
   const siteUrl = String(process.env.URL || '').replace(/\/+$/, '');
   if (secret.length < 32 || !siteUrl.startsWith('https://')) {
     return { job_id: job.id, status: 'queued', dispatched: false, reason: 'Internal dispatch is not configured.' };
