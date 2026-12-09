@@ -208,6 +208,20 @@ class EpisodePlannerTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "does not match their Japanese spoken language"):
             planner.build_plan(script, EPISODE_ID, WORKFLOW, BIBLE)
 
+    def test_supports_regional_labels_for_nigerian_character_languages(self):
+        script = valid_script()
+        script["production_profile"] = {"country": "Nigeria", "language": "English"}
+        bible = {"characters": {
+            "Stanley": dict(BIBLE["characters"]["Stanley"]),
+            "Amara": {**BIBLE["characters"]["Amara"], "spoken_language": "Yoruba (Lagos)", "voice": "naija:yor:YBUT2M21"},
+        }}
+        script["scenes"][0]["dialogue"] = [
+            {"speaker": "Stanley", "text": "Good morning."},
+            {"speaker": "Amara", "text": "E kaaro."},
+        ]
+        jobs = planner.build_plan(script, EPISODE_ID, WORKFLOW, bible)
+        self.assertEqual(jobs[0]["dialogue"][1]["voice"], "naija:yor:YBUT2M21")
+
     def test_supports_multilingual_cast_with_per_character_voice_languages(self):
         script = valid_script()
         script["production_profile"] = {"country": "Nigeria", "language": "English"}
