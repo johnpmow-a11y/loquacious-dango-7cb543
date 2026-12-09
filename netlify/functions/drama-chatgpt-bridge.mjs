@@ -446,8 +446,13 @@ async function queueProduction(body, { dryRun = false } = {}) {
   const rawBase = String(process.env.URL || '');
   const base = rawBase.endsWith('/') ? rawBase.slice(0, -1) : rawBase;
   if (!base.startsWith('https://')) throw new Error('The Movie Studio public workflow host is not configured.');
-  const framesResult = await callEpisodeLibrary('opening_frame_list', { movie_project_id: projectId, status: 'approved' });
-  const frames = Array.isArray(framesResult.frames) ? framesResult.frames : [];
+  let frames = [];
+  try {
+    const framesResult = await callEpisodeLibrary('opening_frame_list', { movie_project_id: projectId, status: 'approved' });
+    frames = Array.isArray(framesResult.frames) ? framesResult.frames : [];
+  } catch (error) {
+    console.warn('Optional approved opening-frame lookup unavailable; using character-reference or text-to-video fallback:', String(error?.message || '').slice(0, 240));
+  }
   const findFrame = scene => {
     const names = scene.characters.map(name => String(name).trim());
     return frames.find(frame => {
@@ -459,10 +464,6 @@ async function queueProduction(body, { dryRun = false } = {}) {
         manifest.every((item, index) => String(item?.character_name || '').trim().toLowerCase() === names[index].toLowerCase());
     }) || null;
   };
-  const missingFrame = prepared.find(scene => scene.characters.length > 1 && !findFrame(scene));
-  if (missingFrame) {
-    return json(409, { error: 'Scene ' + missingFrame.scene_number + ' has multiple characters but no administrator-approved opening frame for this exact episode, scene and cast order. No scene was queued.' });
-  }
   for (const scene of prepared) {
     const frame = findFrame(scene);
     if (frame && (!UUID.test(String(frame.id || '')) ||

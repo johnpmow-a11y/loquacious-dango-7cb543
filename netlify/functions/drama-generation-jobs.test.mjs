@@ -605,7 +605,7 @@ test('admin cannot enqueue a group opening frame approved for another scene', as
 });
 
 
-test('rejects a multi-character scene unless an exact approved group frame is supplied', async () => {
+test('queues a multi-character scene without an approved frame using the standard text-to-video workflow', async () => {
   const originalFetch = globalThis.fetch;
   process.env.SUPABASE_URL = 'https://example.supabase.co';
   process.env.SUPABASE_SERVICE_ROLE_KEY = 'test-service-role-key';
@@ -615,7 +615,10 @@ test('rejects a multi-character scene unless an exact approved group frame is su
     if (target.includes('/rest/v1/admin_sessions')) return new Response(JSON.stringify([{ token: '11111111-1111-4111-8111-111111111111' }]), { status: 200 });
     if (target.includes('/rest/v1/aam_drama_episodes?')) return new Response(JSON.stringify([{ id: '22222222-2222-4222-8222-222222222222', status: 'draft', movie_project_id: '33333333-3333-4333-8333-333333333333' }]), { status: 200 });
     if (target.includes('/rest/v1/aam_drama_generation_jobs?select=id,episode_id,scene_number,status,attempt_count,last_error')) return new Response('[]', { status: 200 });
-    if (target.includes('/rest/v1/aam_drama_generation_jobs') && options.method === 'POST') { inserted = true; return new Response('[]', { status: 201 }); }
+    if (target.includes('/rest/v1/aam_drama_generation_jobs') && options.method === 'POST') {
+      inserted = true;
+      return new Response(JSON.stringify([{ id:'44444444-4444-4444-8444-444444444444', episode_id:'22222222-2222-4222-8222-222222222222', scene_number:4, status:'queued' }]), { status:201 });
+    }
     throw new Error('Unexpected fetch: ' + target);
   };
   try {
@@ -636,9 +639,9 @@ test('rejects a multi-character scene unless an exact approved group frame is su
         }
       })
     });
-    assert.equal(response.statusCode, 409);
-    assert.match(JSON.parse(response.body).error, /require an administrator-approved opening frame/i);
-    assert.equal(inserted, false);
+    assert.equal(response.statusCode, 200);
+    assert.equal(inserted, true);
+    assert.equal(JSON.parse(response.body).job.status, 'queued');
   } finally {
     globalThis.fetch = originalFetch;
   }

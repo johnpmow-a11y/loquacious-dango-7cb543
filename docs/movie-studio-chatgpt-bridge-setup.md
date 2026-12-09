@@ -33,7 +33,7 @@ ChatGPT must write the complete screenplay itself, using the selected project's 
 
 ### Validate a screenplay
 
-Call `POST /drama-chatgpt-bridge` with `action: "preflight_production"`, the returned `job_id`, `project_id`, and `episode_id`. Preflight checks scene timing, continuity, characters, voices, sound design, approved opening frames and ComfyUI workflows without starting GPU work.
+Call `POST /drama-chatgpt-bridge` with `action: "preflight_production"`, the returned `job_id`, `project_id`, and `episode_id`. Preflight checks scene timing, continuity, characters, voices, sound design and ComfyUI workflows without starting GPU work. Approved opening frames are optional; saved lead-character references or the standard text-to-video workflow are used when no matching frame exists.
 
 ### Queue an episode for GPU production
 

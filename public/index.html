@@ -860,7 +860,7 @@ async function adminDramaPanel(){
    '<p class="muted">Use “Character: spoken words”. Optional voice override: “Stanley [am_michael]: spoken words”. Character defaults include Stanley am_michael, Michael bm_george, Amara af_heart, Emeka am_fenrir, Peter bm_lewis, Mr Adeyemi bm_daniel, Daniel am_puck and Lillian bf_emma.</p>'+
    '<label>Optional sound design layers (JSON)</label><textarea id="dramaGenAudioLayers" rows="5" spellcheck="false" placeholder='+'\''+'[{"asset":"music/tense-underscore.wav","kind":"music","start_seconds":0,"volume":0.12,"loop":true},{"asset":"ambience/village-evening.wav","kind":"ambience","start_seconds":0,"volume":0.2,"loop":true},{"asset":"sfx/door-knock.wav","kind":"sfx","start_seconds":3.5,"volume":0.7,"loop":false}]'+'\''+'></textarea><p class="muted">Optional. Leave blank for dialogue-only sound. Assets must already exist inside the worker’s configured DRAMA_AUDIO_ASSET_ROOT folder. Use relative paths only; maximum 20 layers. Music, ambience and effects are mixed beneath dialogue.</p>'+
    '<button class="btn secondary" onclick="adminDramaSaveSceneDraft()">Save Scene Draft on This Device</button><button class="btn" onclick="adminDramaQueueScene()">Queue Scene for Generation</button><button class="btn secondary" onclick="adminDramaListSceneJobs()">Refresh Scene Jobs</button><div id="dramaSceneStatus" class="muted" aria-live="polite" style="margin:10px 0"></div><div id="dramaSceneJobs" class="muted"></div></section>'+
-   '<section class="profile-card" style="margin-top:18px"><h2>Opening-Frame Visual Review</h2><p class="muted">Review private Qwen scene opening frames here. Once approved, a frame is automatically attached when its project, episode, scene number and ordered character cast exactly match a scene being queued. Approval alone does not start rendering.</p><button class="btn secondary" onclick="adminDramaLoadOpeningFrames()">Refresh Pending Frames</button><div id="dramaOpeningFrameReviews" class="muted" aria-live="polite">Loading pending opening frames…</div></section>'+
+   '<section class="profile-card" style="margin-top:18px"><h2>Opening-Frame Visual Review</h2><p class="muted">Optional visual review for private Qwen scene opening frames. When an approved frame matches its project, episode, scene number and ordered character cast, it is attached automatically. Without one, Studio uses a saved lead-character reference when available, otherwise the standard text-to-video workflow. Approval alone does not start rendering.</p><button class="btn secondary" onclick="adminDramaLoadOpeningFrames()">Refresh Pending Frames</button><div id="dramaOpeningFrameReviews" class="muted" aria-live="polite">Loading pending opening frames…</div></section>'+
    '<section class="profile-card" style="margin-top:18px"><h2>Episode Library</h2>'+
    (episodes.map(e=>'<article class="history-item"><strong>Episode '+String(e.episode_number).padStart(3,'0')+' · '+esc(e.title)+'</strong><p>Library: '+esc(e.status)+' · Production: <strong>'+esc(e.production_status||'queued')+'</strong> · Planned release: '+esc(e.release_at?new Date(e.release_at).toLocaleString():'No release date')+'</p>'+(e.last_error?'<p class="muted">'+esc(e.last_error)+'</p>':'')+(e.playback_url?'<video controls playsinline preload="metadata" data-drama-episode="'+esc(e.id)+'" style="width:100%;max-height:360px;background:#000;border-radius:12px" src="'+esc(e.playback_url)+'"></video><button class="btn secondary" type="button" onclick="adminDramaSaveToGallery(\''+esc(e.id)+'\')">Save Video to Photos / Gallery</button><button class="btn secondary" type="button" onclick="adminDramaContinueFromEpisode(\''+esc(e.id)+'\')">Continue This Movie</button>'+'<p class="muted" id="dramaPlaybackState-'+esc(e.id)+'">Play the complete episode with sound. A quality-check episode must be reviewed and approved before publishing.</p>':'')+(e.status==='ready'&&e.production_status==='quality_check'?'<button class="btn" id="dramaApprove-'+esc(e.id)+'" style="display:none" onclick="adminDramaApprove(\''+esc(e.id)+'\')">Approve After Full Review</button>':'')+(e.status==='ready'&&e.production_status==='approved'?'<button class="btn" id="dramaPublish-'+esc(e.id)+'" style="display:none" onclick="adminDramaPublish(\''+esc(e.id)+'\')">Publish Episode</button>':'')+(e.production_status==='published'?'<p class="muted">Published to the social feed.</p>':'')+'</article>').join('')||'<p class="muted">No episodes have been added yet.</p>')+'</section>');
   window.aamDramaPlaybackVerified=new Set();
@@ -1453,7 +1453,7 @@ async function adminDramaImportScreenplay(mode='queue'){
    approvedOpeningFrames=Array.isArray(approvedResult.frames)?approvedResult.frames:[];
   }catch(error){
    approvedFrameLookupError=error;
-   console.warn('Approved opening-frame lookup unavailable; multi-character scenes will not be queued without verified continuity frames.',error);
+   console.warn('Approved opening-frame lookup unavailable; matching frames are optional and character-reference or text-to-video fallback will be used.',error);
   }
   const findApprovedFrame=scene=>{
    const names=(scene.characters||[]).map(name=>String(name||'').trim());
@@ -1466,9 +1466,6 @@ async function adminDramaImportScreenplay(mode='queue'){
    })||null;
   };
   if(prepared.some(scene=>(scene.characters||[]).length>3))throw new Error('Scene cast exceeds the current limit of three characters. Split the scene or revise its cast before queueing.');
-  if(approvedFrameLookupError&&prepared.some(scene=>(scene.characters||[]).length>1))throw new Error('Could not verify approved multi-character opening frames. No scenes were queued. Restore the opening-frame review service and try again.');
-  const missingApprovedGroupFrame=prepared.find(scene=>(scene.characters||[]).length>1&&!findApprovedFrame(scene));
-  if(missingApprovedGroupFrame)throw new Error('Scene '+missingApprovedGroupFrame.scene_number+' has multiple characters but no administrator-approved opening frame matching this exact episode, scene and character order. Nothing was queued.');
   const hasReferencedScenes=prepared.some(scene=>(scene.characters||[]).some(name=>savedReferences[name]?.storage_path));
   const hasApprovedFrameScenes=prepared.some(scene=>findApprovedFrame(scene));
   let referenceWorkflow=null;
@@ -1573,11 +1570,9 @@ async function adminDramaQueueScene(){
      names.length===sceneCharacters.length&&names.every((name,index)=>name.toLocaleLowerCase('en-US')===sceneCharacters[index].toLocaleLowerCase('en-US'));
    })||null;
   }catch(error){
-   if(sceneCharacters.length>1)throw new Error('Could not verify an approved multi-character opening frame. This scene was not queued.');
    console.warn('Approved opening-frame lookup unavailable; only this single-character scene may use its saved reference fallback.',error);
   }
   if(sceneCharacters.length>3)throw new Error('This scene has more than three speaking characters; the current continuity-frame workflow supports up to three.');
-  if(sceneCharacters.length>1&&!approvedFrame)throw new Error('This multi-character scene has no administrator-approved opening frame matching its exact episode, scene and speaking-character order. It was not queued.');
   const leadReference=dialogue.map(line=>String(line.speaker||'').trim()).map(name=>({character_name:name,reference:savedReferences[name]})).find(item=>item.reference?.storage_path);
   let sceneWorkflow=workflow;
   if(approvedFrame){
