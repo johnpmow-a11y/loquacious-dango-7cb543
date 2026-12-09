@@ -74,7 +74,7 @@ async function episodeStatus(episodeId, { download = false } = {}) {
   if (!UUID.test(episodeId)) return json(400, { error: 'Provide a valid episode_id.' });
   const { url, key } = supabaseConfig();
   const [episodeResponse, jobsResponse] = await Promise.all([
-    fetch(url + '/rest/v1/aam_drama_episodes?select=id,episode_number,title,status,production_status,media_path,approved_at,quality_check_passed_at,visual_reviewed_at&id=eq.' + encodeURIComponent(episodeId) + '&limit=1', {
+    fetch(url + '/rest/v1/aam_drama_episodes?select=id,movie_project_id,episode_number,title,status,production_status,media_path,approved_at,quality_check_passed_at,visual_reviewed_at&id=eq.' + encodeURIComponent(episodeId) + '&limit=1', {
       headers: supabaseHeaders(key), cache: 'no-store', signal: AbortSignal.timeout(12000)
     }),
     fetch(url + '/rest/v1/aam_drama_generation_jobs?select=status&episode_id=eq.' + encodeURIComponent(episodeId), {
@@ -119,6 +119,7 @@ async function episodeStatus(episodeId, { download = false } = {}) {
     ok: true,
     episode: {
       id: episode.id,
+      movie_project_id: episode.movie_project_id,
       episode_number: episode.episode_number,
       title: episode.title,
       status: episode.status,
@@ -133,6 +134,47 @@ async function episodeStatus(episodeId, { download = false } = {}) {
       download_filename: download ? downloadFilename : null,
       video_url_expires_in_seconds: videoUrl ? 3600 : null
     }
+  });
+}
+
+
+async function promoteCanonicalContinuity(episodeId) {
+  if (!UUID.test(episodeId)) return json(400, { error: 'Provide a valid episode_id.' });
+  const statusResponse = await episodeStatus(episodeId);
+  const statusData = JSON.parse(statusResponse.body || '{}');
+  if (statusResponse.statusCode !== 200) return statusResponse;
+  const episode = statusData.episode;
+  if (!episode?.movie_project_id || !episode.approved || !episode.quality_check_passed ||
+      !episode.visual_reviewed || !episode.video_url || episode.scene_counts?.ready !== 111 ||
+      !['approved', 'published'].includes(String(episode.production_status || '').toLowerCase())) {
+    return json(409, { error: 'Continuity can only be promoted after the complete 111-scene video is ready, quality-checked, visually reviewed and administrator-approved.' });
+  }
+  const listed = await callEpisodeLibrary('projects_list');
+  const project = (Array.isArray(listed.projects) ? listed.projects : []).find(item => item.id === episode.movie_project_id);
+  if (!project) return json(404, { error: 'The episode’s Movie Studio project could not be found.' });
+  const projectData = project.project_data && typeof project.project_data === 'object' ? project.project_data : {};
+  const archive = Array.isArray(projectData.story_arc_archive) ? [...projectData.story_arc_archive] : [];
+  const index = archive.findIndex(item => Number(item.episode_number) === Number(episode.episode_number));
+  if (index < 0) return json(409, { error: 'The queued screenplay continuity snapshot is missing. Re-import the approved episode screenplay before continuing the series.' });
+  const snapshot = archive[index];
+  if (snapshot.source_status === 'canonical_import') {
+    return json(200, { ok: true, already_canonical: true, project_id: project.id, episode_id: episode.id, episode_number: episode.episode_number, continuity_status: 'canonical_import' });
+  }
+  if (snapshot.source_status !== 'screenplay_queued' || Number(snapshot.queued_scene_count) !== 111) {
+    return json(409, { error: 'Only a fully queued 111-scene screenplay snapshot can be promoted to canonical continuity.' });
+  }
+  archive[index] = {
+    ...snapshot,
+    source_status: 'canonical_import',
+    production_status: String(episode.production_status || 'approved').toLowerCase(),
+    approved_at: new Date().toISOString()
+  };
+  const updatedProjectData = { ...projectData, story_arc_archive: archive.slice(-50) };
+  await callEpisodeLibrary('project_update', { movie_project_id: project.id, project_data: updatedProjectData });
+  return json(200, {
+    ok: true, project_id: project.id, episode_id: episode.id,
+    episode_number: episode.episode_number, continuity_status: 'canonical_import',
+    message: 'Approved episode continuity is now canonical and available to guide the next episode.'
   });
 }
 
@@ -611,6 +653,9 @@ export async function handler(event) {
       }
       if (body.action === 'preflight_production') return await queueProduction(body, { dryRun: true });
       if (body.action === 'queue_production') return await queueProduction(body);
+      if (body.action === 'promote_canonical_continuity') {
+        return await promoteCanonicalContinuity(String(body.episode_id || ''));
+      }
       if (body.action === 'import_screenplay') {
         const projectId = String(body.project_id || '');
         const episodeId = String(body.episode_id || '');

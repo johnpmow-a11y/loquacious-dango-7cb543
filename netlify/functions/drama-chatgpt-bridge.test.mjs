@@ -616,3 +616,60 @@ test('OpenAPI GET contract documents each read-only Movie Studio response shape'
   ]);
   assert.equal(responseSchema.oneOf[2].properties.episode.properties.video_url.type.includes('null'), true);
 });
+
+test('approved complete episodes can promote their queued screenplay snapshot to canonical continuity', async () => {
+  const originalFetch = globalThis.fetch;
+  const old = {
+    key: process.env.DRAMA_CHATGPT_API_KEY,
+    url: process.env.SUPABASE_URL,
+    service: process.env.SUPABASE_SERVICE_ROLE_KEY,
+    base: process.env.URL,
+    secret: process.env.DRAMA_INTERNAL_SCHEDULER_SECRET
+  };
+  process.env.DRAMA_CHATGPT_API_KEY = apiKey;
+  process.env.SUPABASE_URL = 'https://example.supabase.co';
+  process.env.SUPABASE_SERVICE_ROLE_KEY = 'server-only-service-role-key-for-bridge-test';
+  process.env.URL = 'https://example.netlify.app';
+  process.env.DRAMA_INTERNAL_SCHEDULER_SECRET = 'internal-scheduler-secret-for-test-1234567890';
+  const projectId = '55555555-5555-4555-8555-555555555555';
+  const episodeId = '66666666-6666-4666-8666-666666666666';
+  const projectData = { story_arc_archive: [{
+    episode_number: 1, source_status: 'screenplay_queued', production_status: 'queued',
+    queued_scene_count: 111, ending_state: 'The mystery remains unresolved.'
+  }] };
+  let savedProjectData = null;
+  globalThis.fetch = async (url, options = {}) => {
+    const target = String(url);
+    if (target.includes('/rest/v1/aam_drama_episodes?select=')) {
+      return new Response(JSON.stringify([{
+        id: episodeId, movie_project_id: projectId, episode_number: 1, title: 'Episode One',
+        status: 'ready', production_status: 'approved', media_path: 'admin/episodes/one.mp4',
+        approved_at: new Date().toISOString(), quality_check_passed_at: new Date().toISOString(),
+        visual_reviewed_at: new Date().toISOString()
+      }]), { status: 200 });
+    }
+    if (target.includes('/rest/v1/aam_drama_generation_jobs?select=status&episode_id=')) {
+      return new Response(JSON.stringify(Array.from({length:111},()=>({status:'ready'}))), { status: 200 });
+    }
+    if (target.includes('/.netlify/functions/drama-episodes')) {
+      const payload=JSON.parse(options.body||'{}');
+      if(payload.action==='projects_list')return new Response(JSON.stringify({projects:[{id:projectId,project_data:projectData}]}),{status:200});
+      if(payload.action==='project_update'){savedProjectData=payload.project_data;return new Response(JSON.stringify({ok:true}),{status:200});}
+    }
+    throw new Error('Unexpected fetch: '+target);
+  };
+  try {
+    const response=await handler(event('POST',JSON.stringify({action:'promote_canonical_continuity',episode_id:episodeId})));
+    const data=JSON.parse(response.body);
+    assert.equal(response.statusCode,200);
+    assert.equal(data.continuity_status,'canonical_import');
+    assert.equal(savedProjectData.story_arc_archive[0].source_status,'canonical_import');
+    assert.equal(savedProjectData.story_arc_archive[0].queued_scene_count,111);
+  } finally {
+    globalThis.fetch=originalFetch;
+    for(const [key,value] of Object.entries({DRAMA_CHATGPT_API_KEY:old.key,SUPABASE_URL:old.url,SUPABASE_SERVICE_ROLE_KEY:old.service,URL:old.base,DRAMA_INTERNAL_SCHEDULER_SECRET:old.secret})){
+      if(value===undefined)delete process.env[key];else process.env[key]=value;
+    }
+  }
+});
+

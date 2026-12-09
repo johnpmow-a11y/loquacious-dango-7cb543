@@ -212,6 +212,7 @@ const tools = [
   { name:'get_movie_episode_status', description:'Get render progress and readiness for an existing episode.', inputSchema:{type:'object',properties:{episode_id:{type:'string',format:'uuid'}},required:['episode_id'],additionalProperties:false}, annotations:{readOnlyHint:true} },
   { name:'get_movie_episode_download', description:'Create a short-lived private attachment URL for the in-chat player Save button. This tool is only callable by the embedded player; never display the URL in chat text.', inputSchema:{type:'object',properties:{episode_id:{type:'string',format:'uuid'}},required:['episode_id'],additionalProperties:false}, annotations:{readOnlyHint:true}, _meta:{ui:{visibility:['app']}} },
   { name:'show_movie_episode_player', description:'Render a ready Movie Studio MP4 directly inside this ChatGPT conversation with playback, Save, and review/publish controls. Call this after the episode is ready.', inputSchema:{type:'object',properties:{episode_id:{type:'string',format:'uuid'}},required:['episode_id'],additionalProperties:false}, annotations:{readOnlyHint:true}, outputSchema:{type:'object',additionalProperties:true}, _meta:{ui:{resourceUri:RESOURCE_URI,visibility:['model','app']},'openai/outputTemplate':RESOURCE_URI} },
+  { name:'promote_movie_continuity', description:'Promote a fully rendered, quality-checked, visually reviewed and administrator-approved episode’s saved screenplay snapshot to canonical series continuity. This does not start GPU work or publish anything.', inputSchema:{type:'object',properties:{episode_id:{type:'string',format:'uuid'}},required:['episode_id'],additionalProperties:false}, annotations:{readOnlyHint:false,destructiveHint:false} },
   { name:'approve_movie_episode', description:'Approve an episode only after the embedded player reached the end and the user confirmed quality and visual review.', inputSchema:{type:'object',properties:{episode_id:{type:'string',format:'uuid'},playback_verified:{type:'boolean'},quality_check_passed:{type:'boolean'},visual_reviewed:{type:'boolean'}},required:['episode_id','playback_verified','quality_check_passed','visual_reviewed'],additionalProperties:false}, annotations:{destructiveHint:false}, _meta:{ui:{visibility:['app']}} },
   { name:'publish_movie_episode', description:'Publish an already approved and fully reviewed episode to the Movie Studio Home feed after explicit user confirmation.', inputSchema:{type:'object',properties:{episode_id:{type:'string',format:'uuid'},playback_verified:{type:'boolean'},quality_check_passed:{type:'boolean'},visual_reviewed:{type:'boolean'},confirm_publish:{type:'boolean'}},required:['episode_id','playback_verified','quality_check_passed','visual_reviewed','confirm_publish'],additionalProperties:false}, annotations:{destructiveHint:false}, _meta:{ui:{visibility:['app']}} }
 ];
@@ -245,6 +246,7 @@ async function invokeTool(name, args) {
     }
     return data;
   }
+  if (name === 'promote_movie_continuity') return await callBridge('', 'POST', { action:'promote_canonical_continuity', episode_id:args.episode_id });
   if (name === 'approve_movie_episode') {
     if (args.playback_verified !== true || args.quality_check_passed !== true || args.visual_reviewed !== true) throw new Error('Approval requires completed playback and explicit quality and visual review.');
     return await callEpisodeAction('approve', args);
@@ -307,7 +309,7 @@ export async function handler(event) {
       protocolVersion: params.protocolVersion || '2025-11-25',
       capabilities:{ tools:{listChanged:false}, resources:{subscribe:false,listChanged:false} },
       serverInfo:{name:'movie-studio',version:'1.1.0'},
-      instructions:'Use this app to create and manage videos in the user’s existing Movie Studio. ChatGPT writes the screenplay in the conversation, saves it with import_movie_screenplay, preflights the complete 111-scene/600-second script, and only queues GPU rendering after explicit user confirmation. Render ready episodes using show_movie_episode_player so the video appears in the conversation widget, not as a text URL.'
+      instructions:'Use this app to create and manage videos in the user’s existing Movie Studio. ChatGPT writes the screenplay in the conversation, saves it with import_movie_screenplay, preflights the complete 111-scene/600-second script, and only queues GPU rendering after explicit user confirmation. After an episode is approved, promote its saved screenplay snapshot to canonical continuity before creating the next episode. Render ready episodes using show_movie_episode_player so the video appears in the conversation widget, not as a text URL.'
     }), {'MCP-Protocol-Version':params.protocolVersion || '2025-11-25'});
     if (request.method === 'ping') return send(200,rpcResult(id,{}));
     if (request.method === 'tools/list') return send(200,rpcResult(id,{tools}));

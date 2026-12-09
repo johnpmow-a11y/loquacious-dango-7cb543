@@ -3,7 +3,7 @@
   "info": {
     "title": "All Ads Manager Movie Studio — ChatGPT Bridge",
     "version": "1.0.0",
-    "description": "Secure ChatGPT access to the existing Movie Studio screenplay, project and episode systems. Screenplay generation and confirmed production queueing are separate consequential actions. Production uses the existing private GPU worker and never approves or publishes episodes."
+    "description": "Secure ChatGPT access to the existing Movie Studio project, episode, screenplay-import, canonical-continuity and production-queue systems. ChatGPT writes screenplays in the conversation; production queueing requires explicit confirmation."
   },
   "servers": [
     {
@@ -117,6 +117,24 @@
                       "project_id": {
                         "type": "string",
                         "format": "uuid"
+                      },
+                      "episode_id": {
+                        "type": "string",
+                        "format": "uuid"
+                      }
+                    },
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "required": [
+                      "action",
+                      "episode_id"
+                    ],
+                    "properties": {
+                      "action": {
+                        "type": "string",
+                        "const": "promote_canonical_continuity"
                       },
                       "episode_id": {
                         "type": "string",
