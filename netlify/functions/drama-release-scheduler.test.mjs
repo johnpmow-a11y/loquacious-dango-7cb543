@@ -1,0 +1,87 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { handler, scheduledDueCount, episodeReleaseAt } from './drama-release-scheduler.mjs';
+
+test('release calculations honor the initial batch, daily cadence and final episode', () => {
+  const plan = { first_release_day: '2026-12-09', initial_batch_size: 3, daily_batch_size: 1, final_episode: 5 };
+  assert.equal(scheduledDueCount(plan, '2026-12-08'), 0);
+  assert.equal(scheduledDueCount(plan, '2026-12-09'), 3);
+  assert.equal(scheduledDueCount(plan, '2026-12-10'), 4);
+  assert.equal(scheduledDueCount(plan, '2026-12-20'), 5);
+  assert.equal(episodeReleaseAt(plan, 1), '2026-12-09T00:00:00.000Z');
+  assert.equal(episodeReleaseAt(plan, 4), '2026-12-10T00:00:00.000Z');
+});
+
+test('daily scheduler creates only due episode drafts and never starts GPU work', async () => {
+  const originalFetch = globalThis.fetch;
+  const originalUrl = process.env.SUPABASE_URL;
+  const originalKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
+  process.env.SUPABASE_URL = 'https://example.supabase.co';
+  process.env.SUPABASE_SERVICE_ROLE_KEY = 'test-service-role-key';
+  const today = new Date().toISOString().slice(0, 10);
+  const inserted = [];
+  globalThis.fetch = async (url, options = {}) => {
+    const target = String(url);
+    if (target.includes('/rest/v1/aam_movie_studio_projects?')) {
+      return new Response(JSON.stringify([{
+        id: '22222222-2222-4222-8222-222222222222',
+        title: 'Test Series',
+        logline: 'A family comedy.',
+        project_data: { release_plan: { first_release_day: today, initial_batch_size: 3, daily_batch_size: 1, final_episode: 10 } }
+      }]), { status: 200 });
+    }
+    if (target.includes('/rest/v1/aam_drama_episodes?select=episode_number')) {
+      return new Response(JSON.stringify([]), { status: 200 });
+    }
+    if (target.endsWith('/rest/v1/aam_drama_episodes') && options.method === 'POST') {
+      const row = JSON.parse(options.body)[0];
+      inserted.push(row);
+      return new Response(JSON.stringify([{ id: 'episode-' + row.episode_number, ...row }]), { status: 201 });
+    }
+    throw new Error('Unexpected fetch: ' + target);
+  };
+  try {
+    const response = await handler({});
+    const result = JSON.parse(response.body);
+    assert.equal(response.statusCode, 200);
+    assert.equal(result.drafts_created, 3);
+    assert.deepEqual(inserted.map(row => row.episode_number), [1, 2, 3]);
+    assert.ok(inserted.every(row => row.status === 'draft' && row.production_status === 'queued'));
+    assert.equal(inserted[0].title, 'Test Series');
+    assert.match(inserted[1].title, /Episode 002/);
+  } finally {
+    globalThis.fetch = originalFetch;
+    if (originalUrl === undefined) delete process.env.SUPABASE_URL;
+    else process.env.SUPABASE_URL = originalUrl;
+    if (originalKey === undefined) delete process.env.SUPABASE_SERVICE_ROLE_KEY;
+    else process.env.SUPABASE_SERVICE_ROLE_KEY = originalKey;
+  }
+});
+
+test('daily scheduler ignores projects without a valid saved release plan', async () => {
+  const originalFetch = globalThis.fetch;
+  const originalUrl = process.env.SUPABASE_URL;
+  const originalKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
+  process.env.SUPABASE_URL = 'https://example.supabase.co';
+  process.env.SUPABASE_SERVICE_ROLE_KEY = 'test-service-role-key';
+  globalThis.fetch = async (url) => {
+    const target = String(url);
+    if (target.includes('/rest/v1/aam_movie_studio_projects?')) {
+      return new Response(JSON.stringify([{ id: 'project-no-plan', title: 'No Plan', project_data: {} }]), { status: 200 });
+    }
+    throw new Error('No episode query should run for an invalid plan: ' + target);
+  };
+  try {
+    const response = await handler({});
+    const result = JSON.parse(response.body);
+    assert.equal(response.statusCode, 200);
+    assert.equal(result.drafts_created, 0);
+    assert.match(result.skipped[0].reason, /No valid saved release plan/);
+  } finally {
+    globalThis.fetch = originalFetch;
+    if (originalUrl === undefined) delete process.env.SUPABASE_URL;
+    else process.env.SUPABASE_URL = originalUrl;
+    if (originalKey === undefined) delete process.env.SUPABASE_SERVICE_ROLE_KEY;
+    else process.env.SUPABASE_SERVICE_ROLE_KEY = originalKey;
+  }
+});
