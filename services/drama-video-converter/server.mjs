@@ -483,7 +483,9 @@ const server = createServer(async (req, res) => {
         generation_worker: workerAlive ? 'alive' : 'not_responding',
         worker_heartbeat_age_seconds: workerHeartbeatAgeSeconds,
         worker_heartbeat_source: heartbeatSource,
-        comfyui_engine: comfyuiEngine
+        comfyui_engine: comfyuiEngine,
+        converter_secret_configured: Buffer.byteLength(String(process.env.DRAMA_VIDEO_CONVERTER_SECRET || ''), 'utf8') >= 32,
+        supabase_storage_configured: supabaseBase.startsWith('https://') && supabaseKey.length >= 32
       });
     }
     if (url.pathname === '/internal/drama-video-download') return await downloadEpisode(url, req, res);
