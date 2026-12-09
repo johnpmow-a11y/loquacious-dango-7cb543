@@ -1,0 +1,165 @@
+name: Drama engine static checks
+
+on:
+  push:
+    branches:
+      - add-drama-video-converter
+      - safety/kaggle-worker-opt-in
+  pull_request:
+    branches:
+      - main
+      - add-drama-video-converter
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# Keep ChatGPT screenplay import, continuity promotion and multi-character fallback covered.
+
+jobs:
+  python-checks:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Set up Node.js for Netlify function tests
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Install Netlify function dependencies
+        run: npm install --ignore-scripts --no-audit --no-fund
+      - name: Run drama generation Netlify function tests
+        run: node --test netlify/functions/admin-ai-studio-jobs.test.mjs netlify/functions/admin-ai-studio-provider-secrets.test.mjs netlify/functions/media-edit-orders.test.mjs netlify/functions/drama-generation-jobs.test.mjs netlify/functions/drama-episodes.test.mjs netlify/functions/drama-screenplay-ai.test.mjs netlify/functions/drama-screenplay-ai-start.test.mjs netlify/functions/drama-screenplay-ai-background.test.mjs netlify/functions/drama-screenplay-ai-status.test.mjs netlify/functions/drama-chatgpt-bridge.test.mjs netlify/functions/movie-studio-mcp.test.mjs netlify/functions/drama-continuity-import.test.mjs netlify/functions/social-chat.test.mjs netlify/functions/social-chat-r2.test.mjs netlify/functions/drama-release-scheduler.test.mjs
+      - name: Check chat media UI and Movie Studio bridge syntax
+        run: |
+          node --check public/social.js
+          node --check netlify/functions/social-chat.mjs
+          node --check netlify/functions/drama-chatgpt-bridge.mjs
+          node --check netlify/functions/movie-studio-mcp.mjs
+      - name: Install lightweight worker test dependency
+        run: python -m pip install requests
+      - name: Validate self-hosted GPU installer shell syntax
+        run: bash -n services/drama-video-generator/install-self-hosted.sh
+      - name: Compile drama engine scripts
+        run: |
+          python -m py_compile \
+            services/drama-video-generator/episode-release-scheduler.py \
+            services/drama-video-generator/kaggle-runtime-preflight.py \
+            services/drama-video-generator/kaggle-comfyui-bootstrap.py \
+            services/drama-video-generator/enqueue-drama-scene.py \
+            services/drama-video-generator/enqueue-planned-scenes.py \
+            services/drama-video-generator/plan-drama-episode.py \
+            services/drama-video-generator/validate-musetalk-shot.py \
+            services/drama-video-generator/validate-episode-runtime.py \
+            services/drama-video-generator/assemble-drama-episode.py \
+            services/drama-video-generator/collect-ready-episode-scenes.py \
+            services/drama-video-generator/register-assembled-episode.py \
+            services/drama-video-generator/run-musetalk-lipsync.py \
+            services/drama-video-generator/mix-scene-audio.py \
+            services/drama-video-generator/finalize-dialogue-scene.py \
+            services/drama-video-generator/worker.py \
+            services/drama-video-generator/generate-dialogue-audio.py \
+            services/drama-video-generator/setup-naija-tts.py \
+            services/drama-video-generator/scene_cast_resolver.py \
+            services/drama-video-generator/build_qwen_multiref_workflow.py \
+            services/drama-video-generator/validate_qwen_api_graph.py \
+            services/drama-video-generator/validate-qwen-api-graph-live.py \
+            services/drama-video-generator/qwen_opening_frame_runner.py
+      - name: Verify exact ten-minute episode timing
+        run: python services/drama-video-generator/test-production-timing.py
+      - name: Validate Kaggle and Colab GPU notebooks JSON and Python cells
+        run: |
+          python - <<'PY'
+          import ast, json
+          from pathlib import Path
+          root = Path("services/drama-video-generator")
+          paths = [
+              root / "kaggle-drama-gpu-runner.ipynb",
+              root / "colab-drama-gpu-runner.ipynb",
+          ]
+          for path in paths:
+              notebook = json.loads(path.read_text(encoding="utf-8"))
+              if notebook.get("nbformat") != 4 or not notebook.get("cells"):
+                  raise SystemExit(f"{path} is not a valid non-empty nbformat 4 notebook")
+              count = 0
+              for index, cell in enumerate(notebook["cells"]):
+                  if cell.get("cell_type") == "code":
+                      source = "".join(cell.get("source", []))
+                      if source.strip():
+                          ast.parse(source, filename=f"{path}:cell-{index}")
+                          count += 1
+              print(f"{path}: JSON valid; {count} Python code cells parse successfully.")
+          kaggle_source = "\\n".join(
+              "".join(cell.get("source", [])) for cell in json.loads(
+                  (root / "kaggle-drama-gpu-runner.ipynb").read_text(encoding="utf-8")
+              )["cells"]
+          )
+          required_auth = [
+              "auth_headers = {'apikey': service_role_key}",
+              "if not service_role_key.startswith('sb_secret_'):",
+              "auth_headers['Authorization'] = f'Bearer {service_role_key}'",
+          ]
+          missing_auth = [item for item in required_auth if item not in kaggle_source]
+          if missing_auth:
+              raise SystemExit(f"Kaggle Supabase preflight is missing required authentication handling: {missing_auth}")
+          print("Kaggle Supabase preflight supports both sb_secret_ API keys and legacy service-role JWTs.")
+          required_i2v = [
+              "download-wan22-ti2v-models.py",
+              "wan22-ti2v-5b-i2v-api.json",
+              "wan22-i2v-smoke-test.mp4",
+              "WAN 2.2 IMAGE-TO-VIDEO VERIFIED:",
+          ]
+          missing_i2v = [item for item in required_i2v if item not in kaggle_source]
+          if missing_i2v:
+              raise SystemExit(f"Kaggle runner is missing Wan 2.2 image-to-video setup or smoke-test gates: {missing_i2v}")
+          worker_start = kaggle_source.find("Starting the remote queue worker")
+          i2v_test = kaggle_source.find("WAN 2.2 IMAGE-TO-VIDEO VERIFIED:")
+          if worker_start < 0 or i2v_test < 0 or i2v_test > worker_start:
+              raise SystemExit("Kaggle runner must complete the Wan 2.2 image-to-video smoke test before starting the queue worker.")
+          print("Kaggle runner installs Wan 2.2 TI2V and gates worker startup on a fully decoded image-to-video test.")
+          required_capacity = [
+              "'DRAMA_MAX_JOBS': '0'",
+              "'DRAMA_IDLE_STOP_SECONDS': '600'",
+              "'--max-jobs', '0'",
+              "'--idle-stop-seconds', '600'",
+          ]
+          missing_capacity = [item for item in required_capacity if item not in kaggle_source]
+          if missing_capacity:
+              raise SystemExit(f"Kaggle worker must process multiple queued jobs and stop after ten idle minutes: {missing_capacity}")
+          if "at most ONE already-approved scene job" in kaggle_source:
+              raise SystemExit("The Kaggle runner still has the old one-scene-per-session limit.")
+          print("Kaggle worker is configured for multiple queued scenes, a ten-hour session cap and ten-minute idle shutdown.")
+          PY
+      - name: Check Colab notebook runtime paths and final MP4 handoff
+        run: |
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          path = Path("services/drama-video-generator/colab-drama-gpu-runner.ipynb")
+          notebook = json.loads(path.read_text(encoding="utf-8"))
+          source = "\n".join("".join(cell.get("source", [])) for cell in notebook["cells"])
+          required = [
+              "out=pathlib.Path('/content/wan-smoke-test.mp4')",
+              "muxed = mux_dir / 'wan-colab-audiovisual-smoke-final.mp4'",
+              "files.download(str(muxed))",
+          ]
+          missing = [item for item in required if item not in source]
+          if missing:
+              raise SystemExit(f"Colab runner is missing required runtime/output paths: {missing}")
+          if "/colab/working" in source:
+              raise SystemExit("Invalid /colab/working path found; Google Colab uses /content.")
+          print("Colab video path, final audiovisual MP4 path, and download handoff are consistent.")
+          PY
+      - name: Run MuseTalk shot safety tests
+        run: |
+          python -m unittest discover -s services/drama-video-generator -p 'test_validate_musetalk_shot.py' -v
+      - name: Run worker and queue payload tests
+        run: |
+          python -m unittest discover -s services/drama-video-generator -p 'test_*.py' -v
+      - name: Run scheduler and audio manifest tests
+        run: |
+          python -m unittest discover -s services/drama-video-generator/tests -p 'test_*.py' -v

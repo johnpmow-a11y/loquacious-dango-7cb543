@@ -1,0 +1,77 @@
+name: Drama generator validation
+
+on:
+  push:
+    branches:
+      - add-drama-video-converter
+      - safety/kaggle-worker-opt-in
+  pull_request:
+    branches:
+      - main
+      - add-drama-video-converter
+
+permissions:
+  contents: read
+
+jobs:
+  syntax:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Install server-side Node dependencies
+        run: npm install --ignore-scripts --no-audit --no-fund
+      - name: Install worker test dependency
+        run: python -m pip install -r services/drama-video-generator/requirements.txt
+      - name: Compile generator and local media tools
+        run: python -m py_compile services/drama-video-generator/worker.py services/drama-video-generator/download-wan21-models.py services/drama-video-generator/generate-dialogue-audio.py services/drama-video-generator/prepare-kokoro-assets.py services/drama-video-generator/mux-scene-dialogue.py
+      - name: Check self-hosted installer syntax
+        run: bash -n services/drama-video-generator/install-self-hosted.sh services/drama-video-generator/install-local-tts.sh
+      - name: Test workflow validation and prompt injection
+        run: python -m unittest discover -s services/drama-video-generator -p "test_*.py" -v
+      - name: Check generation API syntax
+        run: |
+          node --check netlify/functions/drama-generation-jobs.mjs
+          node --check netlify/functions/media-edit-orders.mjs
+          node --check netlify/functions/admin-ai-studio-provider-secrets.mjs
+          node --check netlify/functions/admin-ai-studio-jobs.mjs
+      - name: Test generation API provider restrictions
+        run: node --test netlify/functions/drama-generation-jobs.test.mjs
+      - name: Check deployed admin page inline JavaScript syntax
+        run: |
+          python - <<'PY'
+          import re
+          from pathlib import Path
+          html_paths = [Path("public/index.html"), Path("public/ai-studio.html")]
+          index = 0
+          for html_path in html_paths:
+              html = html_path.read_text(encoding="utf-8")
+              blocks = re.findall(r'<script\b([^>]*)>([\s\S]*?)</script>', html, re.I)
+              for attributes, source in blocks:
+                  if not source.strip() or "src=" in attributes or "type=" in attributes:
+                      continue
+                  Path(f"/tmp/aam-inline-{index}.js").write_text(source, encoding="utf-8")
+                  index += 1
+          if not index:
+              raise SystemExit("No executable inline scripts found in the All Ads Manager pages")
+          print(f"Extracted {index} inline JavaScript blocks from the Admin Dashboard and AI Studio pages.")
+          PY
+          for file in /tmp/aam-inline-*.js; do node --check "$file"; done
+      - name: Check episode and social feed R2 playback syntax
+        run: |
+          node --check netlify/functions/drama-episodes.mjs
+          node --check netlify/functions/social-feed.mjs
+          node --check netlify/functions/_lib/r2-storage.mjs
+          node --test netlify/functions/_lib/r2-storage.test.mjs
+      - name: Check background conversion syntax
+        run: node --check netlify/functions/drama-episodes-background.mjs
+      - name: Test sequential episode numbering and lifecycle initialization
+        run: node --test netlify/functions/drama-episodes.test.mjs

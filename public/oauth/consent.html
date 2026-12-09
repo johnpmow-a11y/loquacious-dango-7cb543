@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Authorize Movie Studio</title>
+<style>
+:root{font:16px system-ui;color-scheme:light dark}body{margin:0;padding:24px;background:#101318;color:#f5f7fa;min-height:100vh;display:grid;place-items:center}
+main{width:min(100%,520px);background:#1b2028;border:1px solid #394352;border-radius:18px;padding:24px;box-sizing:border-box}
+h1{font-size:23px;margin:0 0 8px}p{line-height:1.5;color:#c4ccd7}.muted{font-size:13px;color:#a9b4c2}
+label{display:block;margin:14px 0 6px;font-size:14px}input{width:100%;box-sizing:border-box;padding:13px;border-radius:10px;border:1px solid #536174;background:#111720;color:#fff;font:inherit}
+button{border:0;border-radius:10px;padding:13px 17px;font:inherit;font-weight:600;cursor:pointer;margin:12px 8px 0 0;background:#3b82f6;color:white}
+button.secondary{background:#384454}button:disabled{opacity:.5;cursor:wait}#error{color:#ff9b9b;white-space:pre-wrap}#details{padding:12px;background:#111720;border-radius:10px;overflow-wrap:anywhere}
+</style>
+</head>
+<body><main>
+<h1>Connect Movie Studio</h1>
+<p>Sign in with your existing Supabase account, then confirm your All Ads Manager administrator password. Both checks are required before the connected AI assistant receives access.</p>
+<div id="details" class="muted">Loading the requested connection…</div>
+<form id="login">
+<label for="email">Supabase account email</label><input id="email" type="email" autocomplete="username" required>
+<label for="supabasePassword">Supabase account password</label><input id="supabasePassword" type="password" autocomplete="current-password" required>
+<button type="submit">Sign in</button>
+</form>
+<form id="admin" hidden>
+<label for="adminPassword">All Ads Manager administrator password</label><input id="adminPassword" type="password" autocomplete="current-password" required>
+<p class="muted">This confirms the existing administrator session. It is not sent to the connected AI assistant.</p>
+<button type="submit">Approve Movie Studio access</button>
+</form>
+<button id="deny" class="secondary" type="button">Deny access</button>
+<p id="error" role="alert"></p>
+</main>
+<script type="module">
+import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
+const SUPABASE_URL='https://ftwhcqrtmfxdzokmudvu.supabase.co';
+const SUPABASE_KEY='sb_publishable_JmHGmEITDPfVyWrmQbuZsQ_Q82_CsEl';
+const supabase=createClient(SUPABASE_URL,SUPABASE_KEY,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true}});
+const params=new URLSearchParams(location.search);
+const authorizationId=params.get('authorization_id');
+const details=document.getElementById('details'),login=document.getElementById('login'),admin=document.getElementById('admin'),error=document.getElementById('error');
+let authorization=null;
+function fail(message){error.textContent=String(message||'Authorization could not be completed.');}
+async function load(){
+ if(!authorizationId){fail('The authorization request is missing its ID. Return to the AI assistant and try connecting again.');login.hidden=true;return;}
+ const {data:{session}}=await supabase.auth.getSession();
+ if(!session){details.textContent='Sign in to your Supabase account first.';admin.hidden=true;return;}
+ const result=await supabase.auth.oauth.getAuthorizationDetails(authorizationId);
+ if(result.error)throw result.error;
+ authorization=result.data;
+ details.innerHTML='';
+ const title=document.createElement('strong');title.textContent=authorization.client?.name||'Connected AI assistant';details.append(title);
+ const desc=document.createElement('p');desc.textContent='Requests permission to use your Movie Studio tools.';details.append(desc);
+ const scope=document.createElement('p');scope.textContent='Requested permissions: '+(authorization.scope||'openid email profile');details.append(scope);
+ const redirect=document.createElement('p');redirect.textContent='Approved connection will return to the AI assistant.';details.append(redirect);
+ login.hidden=true;admin.hidden=false;
+}
+login.addEventListener('submit',async event=>{
+ event.preventDefault();error.textContent='';
+ const button=login.querySelector('button');button.disabled=true;
+ try{
+  const {error:signInError}=await supabase.auth.signInWithPassword({email:document.getElementById('email').value.trim(),password:document.getElementById('supabasePassword').value});
+  if(signInError)throw signInError;
+  document.getElementById('supabasePassword').value='';
+  await load();
+ }catch(e){fail(e.message);}finally{button.disabled=false;}
+});
+admin.addEventListener('submit',async event=>{
+ event.preventDefault();error.textContent='';
+ const button=admin.querySelector('button');button.disabled=true;
+ try{
+  const {data:loginData,error:loginError}=await supabase.rpc('admin_login',{p_password:document.getElementById('adminPassword').value});
+  document.getElementById('adminPassword').value='';
+  if(loginError)throw loginError;
+  const token=loginData?.token;
+  if(!token)throw new Error('Administrator password was not accepted.');
+  const {data:bound,error:bindError}=await supabase.rpc('admin_session_bind_auth_user',{p_token:token});
+  if(bindError)throw bindError;
+  if(bound!==true)throw new Error('The administrator session could not be linked to this signed-in account. Sign in again and retry.');
+  const {data,error:approveError}=await supabase.auth.oauth.approveAuthorization(authorizationId);
+  if(approveError)throw approveError;
+  if(!data?.redirect_url)throw new Error('Supabase did not return the connected AI assistant authorization redirect.');
+  location.assign(data.redirect_url);
+ }catch(e){fail(e.message);}finally{button.disabled=false;}
+});
+document.getElementById('deny').addEventListener('click',async()=>{
+ try{
+  if(!authorizationId)throw new Error('Authorization request ID is missing.');
+  const {data,error:denyError}=await supabase.auth.oauth.denyAuthorization(authorizationId);
+  if(denyError)throw denyError;
+  if(data?.redirect_url)location.assign(data.redirect_url);else details.textContent='Access denied. You can close this page.';
+ }catch(e){fail(e.message);}
+});
+load().catch(e=>fail(e.message));
+</script></body></html>

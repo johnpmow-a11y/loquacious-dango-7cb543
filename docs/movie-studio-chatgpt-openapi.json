@@ -1,0 +1,688 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "All Ads Manager Movie Studio — ChatGPT Bridge",
+    "version": "1.0.0",
+    "description": "Secure ChatGPT access to the existing Movie Studio project, episode, screenplay-import, canonical-continuity and production-queue systems. ChatGPT writes screenplays in the conversation; production queueing requires explicit confirmation."
+  },
+  "servers": [
+    {
+      "url": "https://YOUR-NETLIFY-SITE.netlify.app/.netlify/functions"
+    }
+  ],
+  "security": [
+    {
+      "bearerAuth": []
+    }
+  ],
+  "paths": {
+    "/drama-chatgpt-bridge": {
+      "post": {
+        "operationId": "movieStudioRequest",
+        "summary": "Import a ChatGPT-written screenplay, preflight an episode, or queue approved production",
+        "description": "ChatGPT writes the complete screenplay in the current conversation and imports it into the user's Movie Studio. Preflight is read-only and never starts GPU work. Production queueing requires confirm_gpu_generation=true and explicit user confirmation.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "oneOf": [
+                  {
+                    "type": "object",
+                    "required": [
+                      "action",
+                      "project_id",
+                      "episode_id",
+                      "story_idea",
+                      "screenplay"
+                    ],
+                    "properties": {
+                      "action": {
+                        "type": "string",
+                        "const": "import_screenplay"
+                      },
+                      "project_id": {
+                        "type": "string",
+                        "format": "uuid"
+                      },
+                      "episode_id": {
+                        "type": "string",
+                        "format": "uuid"
+                      },
+                      "story_idea": {
+                        "type": "string",
+                        "minLength": 5,
+                        "maxLength": 12000,
+                        "description": "The brief ChatGPT used to write the screenplay in this conversation."
+                      },
+                      "screenplay": {
+                        "type": "object",
+                        "additionalProperties": true,
+                        "description": "The complete 111-scene, 600-second screenplay authored by ChatGPT, including character_bible and production_bible."
+                      }
+                    },
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "required": [
+                      "action",
+                      "job_id",
+                      "project_id",
+                      "episode_id",
+                      "confirm_gpu_generation"
+                    ],
+                    "properties": {
+                      "action": {
+                        "type": "string",
+                        "const": "queue_production"
+                      },
+                      "job_id": {
+                        "type": "string",
+                        "format": "uuid"
+                      },
+                      "project_id": {
+                        "type": "string",
+                        "format": "uuid"
+                      },
+                      "episode_id": {
+                        "type": "string",
+                        "format": "uuid"
+                      },
+                      "confirm_gpu_generation": {
+                        "type": "boolean",
+                        "const": true,
+                        "description": "Must be true only after the user explicitly confirms starting GPU rendering for this episode."
+                      }
+                    },
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "required": [
+                      "action",
+                      "job_id",
+                      "project_id",
+                      "episode_id"
+                    ],
+                    "properties": {
+                      "action": {
+                        "type": "string",
+                        "const": "preflight_production"
+                      },
+                      "job_id": {
+                        "type": "string",
+                        "format": "uuid"
+                      },
+                      "project_id": {
+                        "type": "string",
+                        "format": "uuid"
+                      },
+                      "episode_id": {
+                        "type": "string",
+                        "format": "uuid"
+                      }
+                    },
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "required": [
+                      "action",
+                      "episode_id"
+                    ],
+                    "properties": {
+                      "action": {
+                        "type": "string",
+                        "const": "promote_canonical_continuity"
+                      },
+                      "episode_id": {
+                        "type": "string",
+                        "format": "uuid"
+                      }
+                    },
+                    "additionalProperties": false
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Read-only production preflight passed. No GPU work was started.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "ok",
+                    "ready_to_queue",
+                    "gpu_started",
+                    "scene_count",
+                    "target_runtime_seconds"
+                  ],
+                  "properties": {
+                    "ok": {
+                      "type": "boolean"
+                    },
+                    "ready_to_queue": {
+                      "type": "boolean"
+                    },
+                    "gpu_started": {
+                      "type": "boolean",
+                      "const": false
+                    },
+                    "job_id": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "project_id": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "episode_id": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "scene_count": {
+                      "type": "integer",
+                      "const": 111
+                    },
+                    "target_runtime_seconds": {
+                      "type": "integer",
+                      "const": 600
+                    },
+                    "multi_character_scene_count": {
+                      "type": "integer"
+                    },
+                    "character_reference_scene_count": {
+                      "type": "integer"
+                    },
+                    "approved_opening_frame_scene_count": {
+                      "type": "integer"
+                    },
+                    "message": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "The screenplay written by ChatGPT in this conversation was saved to the existing Movie Studio registry. No separate OpenAI API generation call or GPU work was started.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "ok",
+                    "job_id",
+                    "status",
+                    "source",
+                    "scene_count",
+                    "target_runtime_seconds"
+                  ],
+                  "properties": {
+                    "ok": {
+                      "type": "boolean"
+                    },
+                    "job_id": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "status": {
+                      "type": "string",
+                      "const": "completed"
+                    },
+                    "source": {
+                      "type": "string",
+                      "const": "chatgpt_conversation"
+                    },
+                    "scene_count": {
+                      "type": "integer",
+                      "const": 111
+                    },
+                    "target_runtime_seconds": {
+                      "type": "integer",
+                      "const": 600
+                    },
+                    "message": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "202": {
+            "description": "All 111 validated scenes submitted to the existing GPU scene queue after explicit confirmation.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "type": "object",
+                      "required": [
+                        "ok",
+                        "job_id",
+                        "project_id",
+                        "episode_id",
+                        "status",
+                        "queued_scene_count",
+                        "total_scene_count",
+                        "target_runtime_seconds"
+                      ],
+                      "properties": {
+                        "ok": {
+                          "type": "boolean"
+                        },
+                        "job_id": {
+                          "type": "string",
+                          "format": "uuid"
+                        },
+                        "project_id": {
+                          "type": "string",
+                          "format": "uuid"
+                        },
+                        "episode_id": {
+                          "type": "string",
+                          "format": "uuid"
+                        },
+                        "status": {
+                          "type": "string",
+                          "const": "queued"
+                        },
+                        "queued_scene_count": {
+                          "type": "integer",
+                          "const": 111
+                        },
+                        "total_scene_count": {
+                          "type": "integer",
+                          "const": 111
+                        },
+                        "target_runtime_seconds": {
+                          "type": "integer",
+                          "const": 600
+                        },
+                        "continuity_saved": {
+                          "type": "boolean"
+                        },
+                        "message": {
+                          "type": "string"
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid movie brief."
+          },
+          "401": {
+            "description": "Missing or invalid bridge API key."
+          },
+          "409": {
+            "description": "Screenplay not ready, preflight failed, or explicit GPU confirmation is missing."
+          },
+          "502": {
+            "description": "Production queue stopped after a scene rejection; response reports how many scenes were already accepted."
+          },
+          "503": {
+            "description": "Job saved but private background dispatch was not confirmed; inspect the returned job_id before retrying."
+          }
+        },
+        "x-openai-isConsequential": true
+      },
+      "get": {
+        "operationId": "getMovieStudioResources",
+        "summary": "Discover Movie Studio projects, inspect episodes, or check screenplay and render status",
+        "parameters": [
+          {
+            "name": "projects",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "1"
+              ]
+            },
+            "description": "Set to 1 to list available Movie Studio projects (read-only)."
+          },
+          {
+            "name": "project_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "List episodes belonging to this Movie Studio project (read-only)."
+          },
+          {
+            "name": "job_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "episode_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Optional episode ID. When supplied, returns scene progress and a short-lived signed playback URL once the episode status is ready."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Current screenplay job, completed screenplay, or episode progress and signed private playback URL.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "type": "object",
+                      "required": [
+                        "ok",
+                        "projects"
+                      ],
+                      "properties": {
+                        "ok": {
+                          "type": "boolean"
+                        },
+                        "projects": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "required": [
+                              "id"
+                            ],
+                            "properties": {
+                              "id": {
+                                "type": "string",
+                                "format": "uuid"
+                              },
+                              "title": {
+                                "type": "string"
+                              },
+                              "genre": {
+                                "type": "string"
+                              },
+                              "logline": {
+                                "type": "string"
+                              },
+                              "created_at": {
+                                "type": "string"
+                              },
+                              "updated_at": {
+                                "type": "string"
+                              }
+                            }
+                          }
+                        }
+                      }
+                    },
+                    {
+                      "type": "object",
+                      "required": [
+                        "ok",
+                        "project",
+                        "episodes"
+                      ],
+                      "properties": {
+                        "ok": {
+                          "type": "boolean"
+                        },
+                        "project": {
+                          "type": "object",
+                          "required": [
+                            "id"
+                          ],
+                          "properties": {
+                            "id": {
+                              "type": "string",
+                              "format": "uuid"
+                            },
+                            "title": {
+                              "type": "string"
+                            },
+                            "genre": {
+                              "type": "string"
+                            },
+                            "logline": {
+                              "type": "string"
+                            },
+                            "project_data": {
+                              "type": "object",
+                              "additionalProperties": true
+                            }
+                          }
+                        },
+                        "episodes": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "required": [
+                              "id",
+                              "movie_project_id",
+                              "episode_number",
+                              "status"
+                            ],
+                            "properties": {
+                              "id": {
+                                "type": "string",
+                                "format": "uuid"
+                              },
+                              "movie_project_id": {
+                                "type": "string",
+                                "format": "uuid"
+                              },
+                              "episode_number": {
+                                "type": "integer"
+                              },
+                              "title": {
+                                "type": "string"
+                              },
+                              "synopsis": {
+                                "type": "string"
+                              },
+                              "status": {
+                                "type": "string"
+                              },
+                              "production_status": {
+                                "type": "string"
+                              },
+                              "created_at": {
+                                "type": "string"
+                              },
+                              "updated_at": {
+                                "type": "string"
+                              }
+                            }
+                          }
+                        }
+                      }
+                    },
+                    {
+                      "type": "object",
+                      "required": [
+                        "ok",
+                        "episode"
+                      ],
+                      "properties": {
+                        "ok": {
+                          "type": "boolean"
+                        },
+                        "episode": {
+                          "type": "object",
+                          "required": [
+                            "id",
+                            "status",
+                            "scene_counts",
+                            "scene_job_count",
+                            "video_url"
+                          ],
+                          "properties": {
+                            "id": {
+                              "type": "string",
+                              "format": "uuid"
+                            },
+                            "episode_number": {
+                              "type": "integer"
+                            },
+                            "title": {
+                              "type": "string"
+                            },
+                            "status": {
+                              "type": "string"
+                            },
+                            "production_status": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "approved": {
+                              "type": "boolean"
+                            },
+                            "quality_check_passed": {
+                              "type": "boolean"
+                            },
+                            "visual_reviewed": {
+                              "type": "boolean"
+                            },
+                            "scene_counts": {
+                              "type": "object",
+                              "properties": {
+                                "queued": {
+                                  "type": "integer"
+                                },
+                                "running": {
+                                  "type": "integer"
+                                },
+                                "ready": {
+                                  "type": "integer"
+                                },
+                                "failed": {
+                                  "type": "integer"
+                                },
+                                "cancelled": {
+                                  "type": "integer"
+                                }
+                              },
+                              "required": [
+                                "queued",
+                                "running",
+                                "ready",
+                                "failed",
+                                "cancelled"
+                              ]
+                            },
+                            "scene_job_count": {
+                              "type": "integer"
+                            },
+                            "video_url": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "video_url_expires_in_seconds": {
+                              "type": [
+                                "integer",
+                                "null"
+                              ]
+                            }
+                          }
+                        }
+                      }
+                    },
+                    {
+                      "type": "object",
+                      "required": [
+                        "ok",
+                        "job_id",
+                        "status"
+                      ],
+                      "properties": {
+                        "ok": {
+                          "type": "boolean"
+                        },
+                        "job_id": {
+                          "type": "string",
+                          "format": "uuid"
+                        },
+                        "status": {
+                          "type": "string",
+                          "enum": [
+                            "queued",
+                            "processing",
+                            "completed",
+                            "failed"
+                          ]
+                        },
+                        "updated_at": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "model": {
+                          "type": "string"
+                        },
+                        "screenplay": {
+                          "type": [
+                            "object",
+                            "null"
+                          ],
+                          "additionalProperties": true
+                        },
+                        "validation": {
+                          "type": [
+                            "object",
+                            "null"
+                          ],
+                          "additionalProperties": true
+                        },
+                        "error": {
+                          "type": "string"
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid bridge API key."
+          },
+          "404": {
+            "description": "Screenplay job not found."
+          }
+        },
+        "description": "Read-only lookup. Use exactly one selector: projects=1 to list projects; project_id to read one project's creative context and its episodes; episode_id to read render progress and receive a signed private playback URL only when the episode is ready; or job_id to read screenplay status and retrieve the screenplay when complete."
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "bearerAuth": {
+        "type": "http",
+        "scheme": "bearer",
+        "bearerFormat": "API key",
+        "description": "Use the DRAMA_CHATGPT_API_KEY value configured as a server-side Netlify environment variable."
+      }
+    }
+  }
+}

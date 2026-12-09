@@ -5,6 +5,8 @@
   "description": "ALL ADS MANAGER site with Netlify support email function",
   "dependencies": {
     "nodemailer": "^6.9.16",
-    "web-push": "^3.6.7"
+    "web-push": "^3.6.7",
+    "@aws-sdk/client-s3": "^3.850.0",
+    "@aws-sdk/s3-request-presigner": "^3.850.0"
   }
 }

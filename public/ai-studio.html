@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#101827"><title>AI Photo Editor · All Ads Manager</title>
+<style>
+*{box-sizing:border-box}html,body{margin:0;min-height:100%;background:#0b1220;color:#f8fafc;font-family:Inter,system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}body{padding-bottom:env(safe-area-inset-bottom)}button,input,textarea,select{font:inherit}button{cursor:pointer}.top{height:62px;padding:0 16px;display:flex;align-items:center;gap:12px;background:#111c2d;border-bottom:1px solid #26354a;position:sticky;top:0;z-index:5}.back{width:40px;height:40px;border:0;border-radius:13px;background:#25344a;color:white;font-size:22px}.brand{font-weight:850;letter-spacing:.2px}.brand small{display:block;color:#91a4bd;font-size:10px;letter-spacing:2px}.wrap{width:min(100%,760px);margin:auto;padding:22px 16px 54px}.intro{padding:18px 2px 22px}.eyebrow{color:#59d5bb;font-size:11px;font-weight:850;letter-spacing:2px}.intro h1{font-size:clamp(28px,6vw,42px);line-height:1.05;margin:8px 0}.intro p{color:#a8b6c9;line-height:1.55;margin:0;max-width:650px}.card{background:#121e30;border:1px solid #2a3b52;border-radius:20px;padding:18px;margin:12px 0}.card h2{font-size:18px;margin:0 0 7px}.muted{color:#9aabc0;font-size:13px;line-height:1.5}.field{display:block;margin:16px 0 7px;color:#dce6f2;font-size:13px;font-weight:750}.control{width:100%;border:1px solid #34465e;border-radius:13px;background:#0b1525;color:white;padding:14px;outline:none}.control:focus{border-color:#31c6a6;box-shadow:0 0 0 3px #31c6a622}.prompt{min-height:170px;resize:vertical;line-height:1.55}.drop{display:block;border:1.5px dashed #49617d;border-radius:16px;padding:18px;text-align:center;background:#0c1728;color:#c6d4e5}.drop strong{display:block;margin-bottom:5px}.drop input{display:none}.preview{display:none;width:100%;max-height:360px;object-fit:contain;border-radius:14px;margin-top:12px;background:#050a12}.actions{display:flex;gap:10px;flex-wrap:wrap;margin-top:18px}.primary,.secondary{border:0;border-radius:13px;padding:14px 18px;font-weight:850}.primary{background:#0b9a7e;color:white;flex:1}.secondary{background:#26364c;color:#e7eff9}.primary:disabled{opacity:.55;cursor:not-allowed}.notice{border:1px solid #6c5728;background:#2a2418;color:#f4d89a;border-radius:14px;padding:13px 14px;font-size:13px;line-height:1.5;margin-top:14px}.status{min-height:22px;color:#71dfc2;font-size:13px;margin-top:10px}.foot{color:#8293a9;font-size:11px;text-align:center;padding:20px 0}@media(max-width:520px){.card{padding:15px}.wrap{padding-left:13px;padding-right:13px}}
+</style>
+</head>
+<body>
+<header class="top"><button class="back" id="back" aria-label="Back to All Ads Manager">‹</button><div class="brand">ALL ADS MANAGER <small>CREATIVE STUDIO</small></div></header>
+<main class="wrap">
+<section class="intro"><span class="eyebrow">CREATIVE STUDIO</span><h1>AI Photo Editor</h1><p>Upload a photo and describe the changes in your own words. English, Nigerian Pidgin, Igbo, Yoruba, Hausa and other languages are welcome. Tell us clearly what must remain unchanged.</p></section>
+<section class="card" id="photoPanel">
+<h2>Edit a photo</h2><p class="muted">Your original photo is kept private. The administrator starts AI editing only after your payment is confirmed.</p>
+<label class="drop" for="photoFile"><strong>＋ Choose a photo</strong><span class="muted">Photos from your phone · up to 15 MB</span><input id="photoFile" type="file" accept="image/*"></label><img class="preview" id="photoPreview" alt="Selected photo preview">
+<label class="field" for="photoPrompt">What should be changed?</label><textarea class="control prompt" id="photoPrompt" maxlength="12000" placeholder="Example: Change the background to a modern office and improve the lighting. Keep my face, identity, skin tone, hairstyle and body proportions unchanged."></textarea>
+<label class="field" for="preserve">What must stay unchanged?</label><input class="control" id="preserve" value="My identity, face, skin tone and body proportions">
+<div class="notice">Your photo is compressed and securely passed to the existing All Ads Manager payment flow. The current Photo Editor price is shown before payment. If the editing service is unavailable, you will not be charged.</div>
+<div class="actions"><button class="secondary" id="clearPhoto">Remove photo</button><button class="primary" id="submitPhoto">Continue to Payment</button></div><div class="status" id="photoStatus" aria-live="polite"></div>
+</section>
+<div class="foot">All Ads Manager · AI Photo Editor</div>
+</main>
+<script>
+const $=id=>document.getElementById(id);
+const customer=sessionStorage.getItem('btCustomer'),token=sessionStorage.getItem('btToken');
+if(!customer||!token){location.replace('/');}
+$('back').onclick=()=>location.href='/';
+let photoData='';
+$('photoFile').onchange=e=>{
+ const f=e.target.files?.[0];if(!f)return;
+ if(f.size>15*1024*1024){e.target.value='';return $('photoStatus').textContent='Choose an image smaller than 15 MB.';}
+ if(!String(f.type||'').startsWith('image/')&&!/\.(heic|heif|jpe?g|png|webp)$/i.test(f.name||'')){e.target.value='';return $('photoStatus').textContent='Choose an image file.';}
+ const r=new FileReader();r.onload=()=>{photoData=String(r.result);$('photoPreview').src=photoData;$('photoPreview').style.display='block';$('photoStatus').textContent='Photo ready in this browser.';};r.readAsDataURL(f);
+};
+$('clearPhoto').onclick=()=>{photoData='';$('photoFile').value='';$('photoPreview').removeAttribute('src');$('photoPreview').style.display='none';$('photoStatus').textContent='Photo removed.';};
+async function compressPhotoDataUrl(dataUrl){
+ const image=new Image();
+ await new Promise((resolve,reject)=>{image.onload=resolve;image.onerror=()=>reject(new Error('Could not read the selected photo.'));image.src=dataUrl;});
+ const maxSide=1600,scale=Math.min(1,maxSide/Math.max(image.naturalWidth,image.naturalHeight));
+ const canvas=document.createElement('canvas');canvas.width=Math.max(1,Math.round(image.naturalWidth*scale));canvas.height=Math.max(1,Math.round(image.naturalHeight*scale));
+ const ctx=canvas.getContext('2d');if(!ctx)throw new Error('Photo compression is unavailable in this browser.');
+ ctx.drawImage(image,0,0,canvas.width,canvas.height);
+ let quality=.82,blob=await new Promise(resolve=>canvas.toBlob(resolve,'image/jpeg',quality));
+ while(blob&&blob.size>2800000&&quality>.58){quality-=.07;blob=await new Promise(resolve=>canvas.toBlob(resolve,'image/jpeg',quality));}
+ if(!blob||blob.size>3200000)throw new Error('This photo is too large to prepare safely. Choose a smaller image.');
+ return await new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(String(reader.result));reader.onerror=()=>reject(new Error('Could not prepare the photo for upload.'));reader.readAsDataURL(blob);});
+}
+$('submitPhoto').onclick=async()=>{
+ const prompt=$('photoPrompt').value.trim(),preserve=$('preserve').value.trim();
+ if(!photoData)return $('photoStatus').textContent='Choose a photo first.';
+ if(!prompt)return $('photoStatus').textContent='Describe the photo edit first.';
+ const button=$('submitPhoto');button.disabled=true;button.textContent='Preparing secure photo…';
+ try{
+  const compressed=await compressPhotoDataUrl(photoData);
+  sessionStorage.setItem('aamPendingAIPhotoEdit',JSON.stringify({photo_data:compressed,prompt,preserve,created_at:new Date().toISOString()}));
+  $('photoStatus').textContent='Photo prepared. Opening the All Ads Manager payment flow…';
+  location.href='/';
+ }catch(error){$('photoStatus').textContent=error.message||'Could not prepare this photo.';button.disabled=false;button.textContent='Continue to Payment';}
+};
+</script>
+<p style="text-align:center;margin:24px 0 10px;font-size:12px"><a href="/third-party-notices.html" style="color:#64748b">Open-source attributions</a></p>
+</body></html>
