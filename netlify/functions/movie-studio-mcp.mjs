@@ -47,28 +47,83 @@ button:disabled{opacity:.45;cursor:not-allowed}#status{margin-top:10px;font-size
 </section><div id="status" role="status" aria-live="polite"></div></main></div>
 <script>
 (() => {
- const api=window.openai; const state={episode:null,ended:false,approved:false};
+ const state={episode:null,ended:false,approved:false};
  const el=id=>document.getElementById(id);
- function call(name,args){if(!api?.callTool)throw new Error('This ChatGPT client does not expose the app tool bridge.');return api.callTool({name,arguments:args});}
+ let nextId=1;
+ const pending=new Map();
+ window.addEventListener('message',event=>{
+  if(event.source!==window.parent)return;
+  const message=event.data;
+  if(!message||message.jsonrpc!=='2.0')return;
+  if(message.id!==undefined&&pending.has(message.id)){
+   const waiter=pending.get(message.id);pending.delete(message.id);
+   if(message.error)waiter.reject(new Error(message.error.message||'Movie Studio action failed.'));
+   else waiter.resolve(message.result);
+   return;
+  }
+  if(message.method==='ui/notifications/tool-result')show(message.params||{});
+ });
+ function request(method,params={}){
+  const id=nextId++;
+  return new Promise((resolve,reject)=>{
+   pending.set(id,{resolve,reject});
+   window.parent.postMessage({jsonrpc:'2.0',id,method,params},'*');
+   setTimeout(()=>{if(pending.has(id)){pending.delete(id);reject(new Error('The Movie Studio connection timed out.'));}},25000);
+  });
+ }
+ function notify(method,params={}){window.parent.postMessage({jsonrpc:'2.0',method,params},'*');}
+ async function call(name,args){return request('tools/call',{name,arguments:args});}
  function show(data){
-  const e=data?.episode||data?.structuredContent?.episode||api?.toolOutput?.structuredContent?.episode||api?.toolOutput?.episode;
+  const e=data?.structuredContent?.episode||data?.episode||data?.result?.structuredContent?.episode||window.openai?.toolOutput?.episode||window.openai?.toolOutput?.structuredContent?.episode;
   if(!e)return;
-  state.episode=e; el('title').textContent='Episode '+String(e.episode_number||'')+': '+(e.title||'Untitled');
+  state.episode=e;
+  el('title').textContent='Episode '+String(e.episode_number||'')+': '+(e.title||'Untitled');
   el('meta').textContent=(e.status||'')+' · '+(e.production_status||'')+' · '+(e.runtime_seconds?e.runtime_seconds+' seconds':'');
   if(e.video_url){el('player').src=e.video_url;el('save').href=e.video_url;el('save').download='episode-'+String(e.episode_number||'video')+'.mp4';}
-  else {el('meta').textContent='The finished video is not ready yet. Refresh episode status after rendering completes.';el('save').hidden=true;}
+  else{el('meta').textContent='The finished video is not ready yet. Refresh episode status after rendering completes.';el('save').hidden=true;}
   el('publishPanel').hidden=!e.video_url;
   state.approved=Boolean(e.approved);
   el('approve').textContent=state.approved?'Approved':'Approve episode';
   updateButtons();
  }
- function updateButtons(){const checks=el('quality').checked&&el('visual').checked&&state.ended&&!state.approved;el('approve').disabled=!checks;el('publish').disabled=!state.approved||!el('quality').checked||!el('visual').checked;}
- el('save').addEventListener('click',async event=>{const url=el('save').href;if(!url)return;event.preventDefault();try{const response=await fetch(url,{mode:'cors',credentials:'omit'});if(!response.ok)throw new Error('Download request failed');const blob=await response.blob();const objectUrl=URL.createObjectURL(blob);const a=document.createElement('a');a.href=objectUrl;a.download=el('save').download||'movie-studio-episode.mp4';document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(objectUrl),60000);}catch(error){el('status').textContent='Direct save is blocked by media CORS. Use the video player menu to save the episode.';window.open(url,'_blank','noopener');}});\n el('player').addEventListener('ended',()=>{state.ended=true;updateButtons();el('status').textContent='Playback reached the end. Complete the review confirmations to approve.';});
+ function updateButtons(){
+  const checks=el('quality').checked&&el('visual').checked&&state.ended&&!state.approved;
+  el('approve').disabled=!checks;
+  el('publish').disabled=!state.approved||!el('quality').checked||!el('visual').checked;
+ }
+ el('save').addEventListener('click',async event=>{
+  const url=el('save').href;if(!url)return;event.preventDefault();
+  try{
+   const response=await fetch(url,{mode:'cors',credentials:'omit'});
+   if(!response.ok)throw new Error('Download request failed');
+   const blob=await response.blob();const objectUrl=URL.createObjectURL(blob);
+   const a=document.createElement('a');a.href=objectUrl;a.download=el('save').download||'movie-studio-episode.mp4';
+   document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(objectUrl),60000);
+  }catch(error){
+   el('status').textContent='Your browser blocked direct saving. Use the video player’s Share or Download control.';
+   window.open(url,'_blank','noopener');
+  }
+ });
+ el('player').addEventListener('ended',()=>{state.ended=true;updateButtons();el('status').textContent='Playback reached the end. Complete the review confirmations to approve.';});
  el('quality').addEventListener('change',updateButtons);el('visual').addEventListener('change',updateButtons);
- el('approve').addEventListener('click',async()=>{try{el('status').textContent='Recording approval…';await call('approve_movie_episode',{episode_id:state.episode.id,playback_verified:state.ended,quality_check_passed:el('quality').checked,visual_reviewed:el('visual').checked});state.approved=true;updateButtons();el('approve').textContent='Approved';el('status').textContent='Episode approved. You can now publish it to Home.';}catch(e){el('status').textContent=e.message||'Approval failed.';}});
- el('publish').addEventListener('click',async()=>{if(!confirm('Publish this approved episode to the Studio Home feed?'))return;try{el('status').textContent='Publishing…';await call('publish_movie_episode',{episode_id:state.episode.id,playback_verified:state.ended,quality_check_passed:el('quality').checked,visual_reviewed:el('visual').checked,confirm_publish:true});el('status').textContent='Published to the Home feed.';el('publish').disabled=true;}catch(e){el('status').textContent=e.message||'Publication failed.';}});
- if(api?.toolOutput)show(api.toolOutput);
- window.addEventListener('message',event=>{if(event.data?.type==='ui/notifications/tool-result')show(event.data.params?.result);});
+ el('approve').addEventListener('click',async()=>{
+  try{
+   el('status').textContent='Recording approval…';
+   await call('approve_movie_episode',{episode_id:state.episode.id,playback_verified:state.ended,quality_check_passed:el('quality').checked,visual_reviewed:el('visual').checked});
+   state.approved=true;updateButtons();el('approve').textContent='Approved';el('status').textContent='Episode approved. You can now publish it to Home.';
+  }catch(error){el('status').textContent=error.message||'Approval failed.';}
+ });
+ el('publish').addEventListener('click',async()=>{
+  if(!confirm('Publish this approved episode to the Studio Home feed?'))return;
+  try{
+   el('status').textContent='Publishing…';
+   await call('publish_movie_episode',{episode_id:state.episode.id,playback_verified:state.ended,quality_check_passed:el('quality').checked,visual_reviewed:el('visual').checked,confirm_publish:true});
+   el('status').textContent='Published to the Home feed.';el('publish').disabled=true;
+  }catch(error){el('status').textContent=error.message||'Publication failed.';}
+ });
+ request('ui/initialize',{appInfo:{name:'Movie Studio Player',version:'1.0.0'},appCapabilities:{},protocolVersion:'2026-01-26'})
+  .then(()=>notify('ui/notifications/initialized',{}))
+  .catch(error=>{el('status').textContent=error.message||'Could not initialize the Movie Studio player.';});
 })();
 </script></body></html>`;
 }
@@ -106,11 +161,13 @@ const tools = [
   { name:'preflight_movie_production', description:'Validate a complete 111-scene, exactly 600-second screenplay against the selected project and episode without starting GPU jobs.', inputSchema:{type:'object',properties:{job_id:{type:'string',format:'uuid'},project_id:{type:'string',format:'uuid'},episode_id:{type:'string',format:'uuid'}},required:['job_id','project_id','episode_id'],additionalProperties:false}, annotations:{readOnlyHint:true} },
   { name:'queue_movie_production', description:'Submit all validated episode scenes to the existing Movie Studio GPU queue. Only call after the user explicitly approves starting GPU generation; set confirm_gpu_generation to true.', inputSchema:{type:'object',properties:{job_id:{type:'string',format:'uuid'},project_id:{type:'string',format:'uuid'},episode_id:{type:'string',format:'uuid'},confirm_gpu_generation:{type:'boolean'}},required:['job_id','project_id','episode_id','confirm_gpu_generation'],additionalProperties:false}, annotations:{readOnlyHint:false,destructiveHint:false} },
   { name:'list_movie_projects', description:'List existing Movie Studio projects.', inputSchema:{type:'object',properties:{},additionalProperties:false}, annotations:{readOnlyHint:true} },
-  { name:'get_movie_project', description:'Read an existing Movie Studio project, its creative continuity context, and its episode list.', inputSchema:{type:'object',properties:{project_id:{type:'string',format:'uuid'}},required:['project_id'],additionalProperties:false}, annotations:{readOnlyHint:true} },\n  { name:'get_movie_episode_status', description:'Get render progress and readiness for an existing episode.', inputSchema:{type:'object',properties:{episode_id:{type:'string',format:'uuid'}},required:['episode_id'],additionalProperties:false}, annotations:{readOnlyHint:true} },
-  { name:'show_movie_episode_player', description:'Render a ready Movie Studio MP4 directly inside this ChatGPT conversation with playback, Save, and review/publish controls. Call this after the episode is ready.', inputSchema:{type:'object',properties:{episode_id:{type:'string',format:'uuid'}},required:['episode_id'],additionalProperties:false}, annotations:{readOnlyHint:true}, _meta:{ui:{resourceUri:RESOURCE_URI},'openai/outputTemplate':RESOURCE_URI} },
+  { name:'get_movie_project', description:'Read an existing Movie Studio project, its creative continuity context, and its episode list.', inputSchema:{type:'object',properties:{project_id:{type:'string',format:'uuid'}},required:['project_id'],additionalProperties:false}, annotations:{readOnlyHint:true} },
+  { name:'get_movie_episode_status', description:'Get render progress and readiness for an existing episode.', inputSchema:{type:'object',properties:{episode_id:{type:'string',format:'uuid'}},required:['episode_id'],additionalProperties:false}, annotations:{readOnlyHint:true} },
+  { name:'show_movie_episode_player', description:'Render a ready Movie Studio MP4 directly inside this ChatGPT conversation with playback, Save, and review/publish controls. Call this after the episode is ready.', inputSchema:{type:'object',properties:{episode_id:{type:'string',format:'uuid'}},required:['episode_id'],additionalProperties:false}, annotations:{readOnlyHint:true}, outputSchema:{type:'object',additionalProperties:true}, _meta:{ui:{resourceUri:RESOURCE_URI,visibility:['model','app']},'openai/outputTemplate':RESOURCE_URI} },
   { name:'approve_movie_episode', description:'Approve an episode only after the embedded player reached the end and the user confirmed quality and visual review.', inputSchema:{type:'object',properties:{episode_id:{type:'string',format:'uuid'},playback_verified:{type:'boolean'},quality_check_passed:{type:'boolean'},visual_reviewed:{type:'boolean'}},required:['episode_id','playback_verified','quality_check_passed','visual_reviewed'],additionalProperties:false}, annotations:{destructiveHint:false} },
   { name:'publish_movie_episode', description:'Publish an already approved and fully reviewed episode to the Movie Studio Home feed after explicit user confirmation.', inputSchema:{type:'object',properties:{episode_id:{type:'string',format:'uuid'},playback_verified:{type:'boolean'},quality_check_passed:{type:'boolean'},visual_reviewed:{type:'boolean'},confirm_publish:{type:'boolean'}},required:['episode_id','playback_verified','quality_check_passed','visual_reviewed','confirm_publish'],additionalProperties:false}, annotations:{destructiveHint:false} }
 ];
+for (const tool of tools) if (!tool.outputSchema) tool.outputSchema = { type:'object', additionalProperties:true };
 
 async function invokeTool(name, args) {
   if (name === 'create_movie_screenplay') return await callBridge('', 'POST', args);
@@ -121,7 +178,8 @@ async function invokeTool(name, args) {
     return await callBridge('', 'POST', { action:'queue_production', ...args });
   }
   if (name === 'list_movie_projects') return await callBridge('?projects=1');
-  if (name === 'get_movie_project') return await callBridge('?project_id=' + encodeURIComponent(String(args.project_id || '')));\n  if (name === 'get_movie_episode_status' || name === 'show_movie_episode_player') {
+  if (name === 'get_movie_project') return await callBridge('?project_id=' + encodeURIComponent(String(args.project_id || '')));
+  if (name === 'get_movie_episode_status' || name === 'show_movie_episode_player') {
     const data = await callBridge('?episode_id=' + encodeURIComponent(String(args.episode_id || '')));
     if (name === 'show_movie_episode_player' && !data.episode?.video_url) throw new Error('This episode is not ready for playback. The finished MP4 has not been registered yet.');
     return data;
@@ -153,11 +211,11 @@ export async function handler(event) {
     const params = request.params || {};
     if (request.method === 'notifications/initialized' || request.method === 'notifications/cancelled') return reply(202, '');
     if (request.method === 'initialize') return reply(200, rpcResult(id,{
-      protocolVersion: params.protocolVersion || '2025-06-18',
+      protocolVersion: params.protocolVersion || '2025-11-25',
       capabilities:{ tools:{listChanged:false}, resources:{subscribe:false,listChanged:false} },
       serverInfo:{name:'movie-studio-chatgpt',version:'1.0.0'},
       instructions:'Use this app to create and manage videos in the user’s existing Movie Studio. Render ready episodes using show_movie_episode_player so the video appears in the conversation widget, not as a text URL.'
-    }), {'MCP-Protocol-Version':'2025-06-18'});
+    }), {'MCP-Protocol-Version':params.protocolVersion || '2025-11-25'});
     if (request.method === 'ping') return reply(200,rpcResult(id,{}));
     if (request.method === 'tools/list') return reply(200,rpcResult(id,{tools}));
     if (request.method === 'resources/list') return reply(200,rpcResult(id,{resources:[{uri:RESOURCE_URI,name:'Movie Studio episode player',mimeType:'text/html;profile=mcp-app'}]}));
