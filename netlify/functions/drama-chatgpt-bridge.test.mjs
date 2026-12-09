@@ -298,12 +298,12 @@ test('ChatGPT bridge refuses GPU production queueing without explicit confirmati
   let fetchCount = 0;
   globalThis.fetch = async () => { fetchCount++; throw new Error('No backend call should happen before explicit GPU confirmation.'); };
   try {
-    const response = await handler(event('POST', {
+    const response = await handler(event('POST', JSON.stringify({
       action: 'queue_production',
       job_id: '55555555-5555-4555-8555-555555555555',
       project_id: '66666666-6666-4666-8666-666666666666',
       episode_id: '77777777-7777-4777-8777-777777777777'
-    }));
+    })));
     const data = JSON.parse(response.body);
     assert.equal(response.statusCode, 409);
     assert.equal(data.requires_confirmation, true);
@@ -341,7 +341,7 @@ test('ChatGPT bridge does not enqueue scenes when the screenplay job is missing'
       project_id: '66666666-6666-4666-8666-666666666666',
       episode_id: '77777777-7777-4777-8777-777777777777',
       confirm_gpu_generation: true
-    }));
+    })));
     const data = JSON.parse(response.body);
     assert.equal(response.statusCode, 409);
     assert.match(data.error, /completed/i);
