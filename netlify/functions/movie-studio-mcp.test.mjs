@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { handler } from './movie-studio-mcp.mjs';
+import { handler as resourceHandler } from './movie-studio-oauth-protected-resource.mjs';
 
 process.env.NODE_ENV='test';
 const secret='movie-studio-mcp-test-secret-at-least-thirty-two-characters';
@@ -123,4 +124,21 @@ test('Movie Studio MCP rejects missing credentials with the OAuth discovery chal
     assert.equal(r.statusCode,401);
     assert.match(r.headers['WWW-Authenticate'],/resource_metadata="https:\/\/studio\.example\/\.well-known\/oauth-protected-resource"/);
   }finally{if(old===undefined)delete process.env.URL;else process.env.URL=old;}
+});
+
+test('Movie Studio OAuth resource metadata points ChatGPT to the existing Supabase Auth issuer',async()=>{
+  const old={url:process.env.URL,supabase:process.env.SUPABASE_URL};
+  process.env.URL='https://studio.example';
+  process.env.SUPABASE_URL='https://project.supabase.co';
+  try{
+    const r=await resourceHandler({httpMethod:'GET',headers:{}});
+    assert.equal(r.statusCode,200);
+    const data=JSON.parse(r.body);
+    assert.equal(data.resource,'https://studio.example/mcp');
+    assert.deepEqual(data.authorization_servers,['https://project.supabase.co/auth/v1']);
+    assert.deepEqual(data.bearer_methods_supported,['header']);
+  }finally{
+    if(old.url===undefined)delete process.env.URL;else process.env.URL=old.url;
+    if(old.supabase===undefined)delete process.env.SUPABASE_URL;else process.env.SUPABASE_URL=old.supabase;
+  }
 });
