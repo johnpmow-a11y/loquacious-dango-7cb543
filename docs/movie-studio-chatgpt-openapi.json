@@ -1,0 +1,193 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "All Ads Manager Movie Studio — ChatGPT Bridge",
+    "version": "1.0.0",
+    "description": "Secure ChatGPT access to the existing Movie Studio screenplay job system. Starting a screenplay job does not authorize or start GPU scene rendering. Production queueing and final video retrieval are separate capabilities and are not exposed by this initial bridge."
+  },
+  "servers": [
+    {
+      "url": "https://YOUR-NETLIFY-SITE.netlify.app/.netlify/functions"
+    }
+  ],
+  "security": [
+    {
+      "bearerAuth": []
+    }
+  ],
+  "paths": {
+    "/drama-chatgpt-bridge": {
+      "post": {
+        "operationId": "startMovieStudioScreenplay",
+        "summary": "Start a screenplay job in the existing Movie Studio",
+        "description": "Submit a natural-language film brief. The existing Movie Studio creates a screenplay job for an exactly 600-second, 111-scene episode and dispatches it to the existing private screenplay background worker. This does not start GPU rendering.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "story_idea"
+                ],
+                "properties": {
+                  "story_idea": {
+                    "type": "string",
+                    "minLength": 5,
+                    "maxLength": 12000,
+                    "description": "Natural-language movie or episode brief. Include country, genre, language, characters and creative direction as needed."
+                  },
+                  "production_profile": {
+                    "type": "object",
+                    "additionalProperties": true,
+                    "description": "Optional country, region, language, accent, subtitle language and visual preferences."
+                  },
+                  "continuity_context": {
+                    "type": "object",
+                    "additionalProperties": true,
+                    "description": "Optional existing project bible, character continuity and previous-episode context."
+                  }
+                },
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "Screenplay job accepted by the background worker.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean"
+                    },
+                    "job_id": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "status": {
+                      "type": "string",
+                      "enum": [
+                        "queued"
+                      ]
+                    },
+                    "target_runtime_seconds": {
+                      "type": "integer",
+                      "const": 600
+                    },
+                    "target_scene_count": {
+                      "type": "integer",
+                      "const": 111
+                    },
+                    "message": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "job_id",
+                    "status",
+                    "target_runtime_seconds",
+                    "target_scene_count"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid movie brief."
+          },
+          "401": {
+            "description": "Missing or invalid bridge API key."
+          },
+          "503": {
+            "description": "Job saved but private background dispatch was not confirmed; inspect the returned job_id before retrying."
+          }
+        }
+      },
+      "get": {
+        "operationId": "getMovieStudioScreenplayStatus",
+        "summary": "Check a screenplay job and retrieve its screenplay when complete",
+        "parameters": [
+          {
+            "name": "job_id",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Current job status or completed screenplay.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean"
+                    },
+                    "job_id": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "status": {
+                      "type": "string",
+                      "enum": [
+                        "queued",
+                        "processing",
+                        "completed",
+                        "failed"
+                      ]
+                    },
+                    "model": {
+                      "type": "string"
+                    },
+                    "screenplay": {
+                      "type": "object",
+                      "additionalProperties": true
+                    },
+                    "validation": {
+                      "type": "object",
+                      "additionalProperties": true
+                    },
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "job_id",
+                    "status"
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid bridge API key."
+          },
+          "404": {
+            "description": "Screenplay job not found."
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "bearerAuth": {
+        "type": "http",
+        "scheme": "bearer",
+        "bearerFormat": "API key",
+        "description": "Use the DRAMA_CHATGPT_API_KEY value configured as a server-side Netlify environment variable."
+      }
+    }
+  }
+}
