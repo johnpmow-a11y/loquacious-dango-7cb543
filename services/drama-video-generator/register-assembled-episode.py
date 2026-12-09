@@ -37,10 +37,10 @@ def run(args: list[str], timeout: int = 900) -> subprocess.CompletedProcess:
 
 
 def inspect_video(path: Path, expected_number: int, expected_title: str, expected_date: str,
-                  target_seconds: float = 600.0, tolerance: float = 1.0) -> float:
+                  target_seconds: float = 600.0, tolerance: float = 1.0, enforce_upload_limit: bool = True) -> float:
     if not path.is_file() or path.stat().st_size < 1024:
         raise RuntimeError("Finished episode MP4 is missing or empty.")
-    if path.stat().st_size > MAX_BYTES:
+    if enforce_upload_limit and path.stat().st_size > MAX_BYTES:
         raise RuntimeError(
             f"Episode MP4 is {path.stat().st_size} bytes, above the active {MAX_BYTES}-byte "
             "single-object limit. Supabase Free cannot store this episode as one MP4; "
@@ -91,7 +91,7 @@ def request_json(url: str, key: str, path: str) -> list[dict]:
     return response.json()
 
 
-def register(episode_id: str, video: Path, manifest_path: Path) -> dict:
+def register(episode_id: str, video: Path, manifest_path: Path, hls_dir: Path | None = None) -> dict:
     if not UUID_RE.fullmatch(episode_id):
         raise RuntimeError("episode_id must be a valid UUID.")
     url = os.environ.get("SUPABASE_URL", "").rstrip("/")
@@ -161,19 +161,58 @@ def register(episode_id: str, video: Path, manifest_path: Path) -> dict:
 
     if abs(planned_total - 600.0) > 1.0:
         raise RuntimeError(f"Manifest scene runtime {planned_total:.2f}s is not a complete ten-minute episode.")
-    duration = inspect_video(video, number, title, release_date)
-    object_path = f"admin/episodes/{episode_id}.mp4"
-    if r2_enabled():
-        stored_media_path = upload_r2_file(video, object_path, "video/mp4")
+    duration = inspect_video(video, number, title, release_date, enforce_upload_limit=hls_dir is None)
+    if hls_dir is not None:
+        hls_dir = hls_dir.resolve()
+        playlist = hls_dir / "index.m3u8"
+        if not playlist.is_file():
+            raise RuntimeError("HLS playlist is missing; refusing to register an incomplete segmented episode.")
+        lines = playlist.read_text(encoding="utf-8").splitlines()
+        segment_names = [line.strip() for line in lines if line.strip() and not line.lstrip().startswith("#")]
+        if not segment_names:
+            raise RuntimeError("HLS playlist contains no media segments.")
+        object_prefix = f"admin/episodes/{episode_id}"
+        for name in segment_names:
+            relative = Path(name)
+            if relative.is_absolute() or len(relative.parts) != 1 or relative.name != name or name in (".", ".."):
+                raise RuntimeError("HLS playlist contains an unsafe segment path.")
+            segment = (hls_dir / name).resolve()
+            try:
+                segment.relative_to(hls_dir)
+            except ValueError as exc:
+                raise RuntimeError("HLS segment escapes its output directory.") from exc
+            if not segment.is_file() or segment.stat().st_size < 188 or segment.stat().st_size > MAX_BYTES:
+                raise RuntimeError(f"HLS segment {name} is missing, empty or exceeds the active per-object upload limit.")
+            segment_path = f"{object_prefix}/{name}"
+            if r2_enabled():
+                upload_r2_file(segment, segment_path, "video/mp2t")
+            else:
+                with segment.open("rb") as source:
+                    response = requests.post(f"{url}/storage/v1/object/{BUCKET}/{quote(segment_path, safe='/')}",
+                        headers={**api_headers(key), "Content-Type": "video/mp2t", "x-upsert": "true"}, data=source, timeout=(30, 300))
+                response.raise_for_status()
+        playlist_path = f"{object_prefix}/index.m3u8"
+        if r2_enabled():
+            stored_media_path = upload_r2_file(playlist, playlist_path, "application/vnd.apple.mpegurl")
+        else:
+            with playlist.open("rb") as source:
+                response = requests.post(f"{url}/storage/v1/object/{BUCKET}/{quote(playlist_path, safe='/')}",
+                    headers={**api_headers(key), "Content-Type": "application/vnd.apple.mpegurl", "x-upsert": "true"}, data=source, timeout=(30, 60))
+            response.raise_for_status()
+            stored_media_path = playlist_path
     else:
-        with video.open("rb") as source:
-            response = requests.post(
-                f"{url}/storage/v1/object/{BUCKET}/{quote(object_path, safe='/')}",
-                headers={**api_headers(key), "Content-Type": "video/mp4", "x-upsert": "true"},
-                data=source, timeout=(30, 1200),
-            )
-        response.raise_for_status()
-        stored_media_path = object_path
+        object_path = f"admin/episodes/{episode_id}.mp4"
+        if r2_enabled():
+            stored_media_path = upload_r2_file(video, object_path, "video/mp4")
+        else:
+            with video.open("rb") as source:
+                response = requests.post(
+                    f"{url}/storage/v1/object/{BUCKET}/{quote(object_path, safe='/')}",
+                    headers={**api_headers(key), "Content-Type": "video/mp4", "x-upsert": "true"},
+                    data=source, timeout=(30, 1200),
+                )
+            response.raise_for_status()
+            stored_media_path = object_path
 
     now = datetime.now(timezone.utc).isoformat()
     patch = requests.patch(
@@ -201,8 +240,9 @@ def main() -> None:
     parser.add_argument("--episode-id", required=True)
     parser.add_argument("--video", required=True, type=Path)
     parser.add_argument("--manifest", required=True, type=Path)
+    parser.add_argument("--hls-dir", type=Path, default=None, help="Upload validated HLS segments and playlist instead of a single MP4 object.")
     args = parser.parse_args()
-    register(args.episode_id, args.video, args.manifest)
+    register(args.episode_id, args.video, args.manifest, args.hls_dir)
 
 
 if __name__ == "__main__":
