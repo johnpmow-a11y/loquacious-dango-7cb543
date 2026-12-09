@@ -86,7 +86,7 @@ function scheduledScreenplayRequest(project, episode) {
     'Series premise: ' + String(project.logline || episode.synopsis || '').slice(0, 2500),
     'Continue from the supplied project continuity and preserve established character identities, relationships, locations and unresolved story threads.',
     'Deliver a complete ten-minute episode with exactly 111 scenes and a total runtime of 600 seconds.'
-  ].join('\\n');
+  ].join('\n');
   return {
     story_idea: idea,
     episode_number: Number(episode.episode_number),
