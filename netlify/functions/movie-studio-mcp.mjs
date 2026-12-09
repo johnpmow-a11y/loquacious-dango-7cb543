@@ -101,6 +101,10 @@ async function callEpisodeAction(action, args) {
 }
 
 const tools = [
+  { name:'create_movie_screenplay', description:'Create a screenplay job through the existing Movie Studio GPT screenplay pipeline for a 10-minute episode. This does not start GPU rendering.', inputSchema:{type:'object',properties:{story_idea:{type:'string',minLength:5,maxLength:12000},production_profile:{type:'object'},continuity_context:{type:'object'}},required:['story_idea'],additionalProperties:false}, annotations:{readOnlyHint:false,destructiveHint:false} },
+  { name:'get_movie_screenplay_job', description:'Read screenplay generation status and retrieve the screenplay when complete.', inputSchema:{type:'object',properties:{job_id:{type:'string',format:'uuid'}},required:['job_id'],additionalProperties:false}, annotations:{readOnlyHint:true} },
+  { name:'preflight_movie_production', description:'Validate a complete 111-scene, exactly 600-second screenplay against the selected project and episode without starting GPU jobs.', inputSchema:{type:'object',properties:{job_id:{type:'string',format:'uuid'},project_id:{type:'string',format:'uuid'},episode_id:{type:'string',format:'uuid'}},required:['job_id','project_id','episode_id'],additionalProperties:false}, annotations:{readOnlyHint:true} },
+  { name:'queue_movie_production', description:'Submit all validated episode scenes to the existing Movie Studio GPU queue. Only call after the user explicitly approves starting GPU generation; set confirm_gpu_generation to true.', inputSchema:{type:'object',properties:{job_id:{type:'string',format:'uuid'},project_id:{type:'string',format:'uuid'},episode_id:{type:'string',format:'uuid'},confirm_gpu_generation:{type:'boolean'}},required:['job_id','project_id','episode_id','confirm_gpu_generation'],additionalProperties:false}, annotations:{readOnlyHint:false,destructiveHint:false} },
   { name:'list_movie_projects', description:'List existing Movie Studio projects.', inputSchema:{type:'object',properties:{},additionalProperties:false}, annotations:{readOnlyHint:true} },
   { name:'get_movie_episode_status', description:'Get render progress and readiness for an existing episode.', inputSchema:{type:'object',properties:{episode_id:{type:'string',format:'uuid'}},required:['episode_id'],additionalProperties:false}, annotations:{readOnlyHint:true} },
   { name:'show_movie_episode_player', description:'Render a ready Movie Studio MP4 directly inside this ChatGPT conversation with playback, Save, and review/publish controls. Call this after the episode is ready.', inputSchema:{type:'object',properties:{episode_id:{type:'string',format:'uuid'}},required:['episode_id'],additionalProperties:false}, annotations:{readOnlyHint:true}, _meta:{ui:{resourceUri:RESOURCE_URI},'openai/outputTemplate':RESOURCE_URI} },
@@ -109,6 +113,13 @@ const tools = [
 ];
 
 async function invokeTool(name, args) {
+  if (name === 'create_movie_screenplay') return await callBridge('', 'POST', args);
+  if (name === 'get_movie_screenplay_job') return await callBridge('?job_id=' + encodeURIComponent(String(args.job_id || '')));
+  if (name === 'preflight_movie_production') return await callBridge('', 'POST', { action:'preflight_production', ...args });
+  if (name === 'queue_movie_production') {
+    if (args.confirm_gpu_generation !== true) throw new Error('GPU rendering requires the user to explicitly confirm before the queue can start.');
+    return await callBridge('', 'POST', { action:'queue_production', ...args });
+  }
   if (name === 'list_movie_projects') return await callBridge('?projects=1');
   if (name === 'get_movie_episode_status' || name === 'show_movie_episode_player') {
     const data = await callBridge('?episode_id=' + encodeURIComponent(String(args.episode_id || '')));
