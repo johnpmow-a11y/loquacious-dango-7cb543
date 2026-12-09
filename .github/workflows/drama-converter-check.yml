@@ -18,10 +18,6 @@ jobs:
           node-version: 22
       - name: Install server-side Node dependencies
         run: npm install --ignore-scripts --no-audit --no-fund
-      - name: Install FFmpeg for media integration test
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y ffmpeg
       - name: Check episode functions and converter syntax
         run: |
           node --check netlify/functions/drama-episodes.mjs
@@ -41,5 +37,9 @@ jobs:
           done
           docker logs aam-drama-converter-test
           exit 1
-      - name: Generate, inspect and fully decode a test MP4 with sound
-        run: node services/drama-video-converter/test-media-pipeline.mjs
+      - name: Generate, inspect and fully decode a test MP4 with sound inside the converter image
+        run: |
+          docker run --rm \
+            -v "$PWD/services/drama-video-converter/test-media-pipeline.mjs:/tmp/test-media-pipeline.mjs:ro" \
+            aam-drama-converter:test \
+            node /tmp/test-media-pipeline.mjs
