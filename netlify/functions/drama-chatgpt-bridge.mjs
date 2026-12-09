@@ -95,7 +95,7 @@ async function episodeStatus(episodeId, { download = false } = {}) {
   let videoUrl = null;
   let downloadUrl = null;
   const downloadFilename = 'episode-' + String(episode.episode_number || 'video') + '-' + String(episode.title || 'movie').replace(/[^A-Za-z0-9._-]+/g, '-').slice(0, 70) + '.mp4';
-  if (episode.status === 'ready' && episode.media_path) {
+  if (['ready', 'published'].includes(episode.status) && episode.media_path) {
     if (isR2Path(episode.media_path)) {
       videoUrl = await signR2Get(episode.media_path, 3600);
       if (download) downloadUrl = await signR2Get(episode.media_path, 3600, downloadFilename);
