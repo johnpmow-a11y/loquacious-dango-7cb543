@@ -415,26 +415,60 @@ const server = createServer(async (req, res) => {
     if (url.pathname === '/_healthz') {
       let workerAlive = false;
       let workerHeartbeatAgeSeconds = null;
-      try {
-        const heartbeat = await fs.stat(process.env.DRAMA_WORKER_HEARTBEAT || '/tmp/aam-drama-worker-heartbeat');
-        workerHeartbeatAgeSeconds = Math.max(0, (Date.now() - heartbeat.mtimeMs) / 1000);
-        workerAlive = workerHeartbeatAgeSeconds <= 35;
-      } catch {}
-      // Check the actual ComfyUI API as well as the worker process heartbeat.
-      // A live worker process alone does not prove that the model host is reachable.
       let comfyuiEngine = 'not_configured';
-      const comfyuiBase = String(process.env.COMFYUI_URL || '').replace(/\/$/, '');
-      if (comfyuiBase) {
+      let heartbeatSource = 'none';
+
+      // The GPU worker runs on a separate machine and publishes its heartbeat
+      // to Supabase. The converter's local filesystem cannot see that remote
+      // heartbeat, so read the shared database record first.
+      const supabaseBase = String(process.env.SUPABASE_URL || '').replace(/\/$/, '');
+      const supabaseKey = String(process.env.SUPABASE_SERVICE_ROLE_KEY || '');
+      if (supabaseBase.startsWith('https://') && supabaseKey) {
         try {
-          const comfy = await fetch(new URL('/system_stats', comfyuiBase), {
-            cache: 'no-store',
-            signal: AbortSignal.timeout(2500)
-          });
-          comfyuiEngine = comfy.ok ? 'reachable' : 'unavailable';
+          const heartbeatResponse = await fetch(
+            supabaseBase + '/rest/v1/aam_drama_worker_heartbeats?select=status,last_seen_at,comfyui_reachable&order=last_seen_at.desc&limit=1',
+            {
+              headers: {
+                apikey: supabaseKey,
+                ...(supabaseKey.startsWith('sb_secret_') ? {} : { Authorization: 'Bearer ' + supabaseKey })
+              },
+              cache: 'no-store',
+              signal: AbortSignal.timeout(2500)
+            }
+          );
+          if (heartbeatResponse.ok) {
+            heartbeatSource = 'supabase';
+            const rows = await heartbeatResponse.json();
+            const latest = Array.isArray(rows) ? rows[0] : null;
+            const seenAt = latest ? Date.parse(latest.last_seen_at) : NaN;
+            if (Number.isFinite(seenAt)) {
+              workerHeartbeatAgeSeconds = Math.max(0, (Date.now() - seenAt) / 1000);
+              workerAlive = latest.status === 'active' && workerHeartbeatAgeSeconds <= 35;
+              comfyuiEngine = workerHeartbeatAgeSeconds <= 35
+                ? (latest.comfyui_reachable === true ? 'reachable' : 'unavailable')
+                : 'stale_heartbeat';
+            } else {
+              comfyuiEngine = 'no_worker_heartbeat';
+            }
+          } else {
+            heartbeatSource = 'supabase_unavailable';
+          }
         } catch {
-          comfyuiEngine = 'unreachable';
+          heartbeatSource = 'supabase_unavailable';
         }
       }
+
+      // Local-file fallback supports a worker intentionally co-located with
+      // this service; remote Kaggle/Lightning workers use the Supabase record.
+      if (!workerAlive && heartbeatSource !== 'supabase') {
+        try {
+          const heartbeat = await fs.stat(process.env.DRAMA_WORKER_HEARTBEAT || '/tmp/aam-drama-worker-heartbeat');
+          workerHeartbeatAgeSeconds = Math.max(0, (Date.now() - heartbeat.mtimeMs) / 1000);
+          workerAlive = workerHeartbeatAgeSeconds <= 35;
+          if (workerAlive) heartbeatSource = 'local_file';
+        } catch {}
+      }
+
       // Keep Render's service health green for conversion, but expose generation
       // readiness separately so HTTP uptime cannot be mistaken for footage generation.
       return json(res, 200, {
@@ -442,6 +476,7 @@ const server = createServer(async (req, res) => {
         service: 'aam-drama-video-converter',
         generation_worker: workerAlive ? 'alive' : 'not_responding',
         worker_heartbeat_age_seconds: workerHeartbeatAgeSeconds,
+        worker_heartbeat_source: heartbeatSource,
         comfyui_engine: comfyuiEngine
       });
     }
