@@ -104,7 +104,22 @@ button:disabled{opacity:.45;cursor:not-allowed}#status{margin-top:10px;font-size
    window.open(url,'_blank','noopener');
   }
  });
- el('player').addEventListener('ended',()=>{state.ended=true;updateButtons();el('status').textContent='Playback reached the end. Complete the review confirmations to approve.';});
+ function videoFullyWatched(){
+  const video=el('player'),duration=video.duration;
+  if(!Number.isFinite(duration)||duration<=0)return false;
+  const ranges=video.played;let covered=0,startsAtBeginning=false,reachesEnd=false;
+  for(let i=0;i<ranges.length;i++){
+   const start=ranges.start(i),end=ranges.end(i);
+   covered+=Math.max(0,end-start);
+   if(start<=0.5)startsAtBeginning=true;
+   if(end>=duration-0.75)reachesEnd=true;
+  }
+  return startsAtBeginning&&reachesEnd&&covered>=duration*0.98;
+ }
+ el('player').addEventListener('ended',()=>{
+  state.ended=videoFullyWatched();updateButtons();
+  el('status').textContent=state.ended?'Playback reached the end. Complete the review confirmations to approve.':'Some sections were skipped. Play the missing parts before approval.';
+ });
  el('quality').addEventListener('change',updateButtons);el('visual').addEventListener('change',updateButtons);
  el('approve').addEventListener('click',async()=>{
   try{
@@ -164,8 +179,8 @@ const tools = [
   { name:'get_movie_project', description:'Read an existing Movie Studio project, its creative continuity context, and its episode list.', inputSchema:{type:'object',properties:{project_id:{type:'string',format:'uuid'}},required:['project_id'],additionalProperties:false}, annotations:{readOnlyHint:true} },
   { name:'get_movie_episode_status', description:'Get render progress and readiness for an existing episode.', inputSchema:{type:'object',properties:{episode_id:{type:'string',format:'uuid'}},required:['episode_id'],additionalProperties:false}, annotations:{readOnlyHint:true} },
   { name:'show_movie_episode_player', description:'Render a ready Movie Studio MP4 directly inside this ChatGPT conversation with playback, Save, and review/publish controls. Call this after the episode is ready.', inputSchema:{type:'object',properties:{episode_id:{type:'string',format:'uuid'}},required:['episode_id'],additionalProperties:false}, annotations:{readOnlyHint:true}, outputSchema:{type:'object',additionalProperties:true}, _meta:{ui:{resourceUri:RESOURCE_URI,visibility:['model','app']},'openai/outputTemplate':RESOURCE_URI} },
-  { name:'approve_movie_episode', description:'Approve an episode only after the embedded player reached the end and the user confirmed quality and visual review.', inputSchema:{type:'object',properties:{episode_id:{type:'string',format:'uuid'},playback_verified:{type:'boolean'},quality_check_passed:{type:'boolean'},visual_reviewed:{type:'boolean'}},required:['episode_id','playback_verified','quality_check_passed','visual_reviewed'],additionalProperties:false}, annotations:{destructiveHint:false} },
-  { name:'publish_movie_episode', description:'Publish an already approved and fully reviewed episode to the Movie Studio Home feed after explicit user confirmation.', inputSchema:{type:'object',properties:{episode_id:{type:'string',format:'uuid'},playback_verified:{type:'boolean'},quality_check_passed:{type:'boolean'},visual_reviewed:{type:'boolean'},confirm_publish:{type:'boolean'}},required:['episode_id','playback_verified','quality_check_passed','visual_reviewed','confirm_publish'],additionalProperties:false}, annotations:{destructiveHint:false} }
+  { name:'approve_movie_episode', description:'Approve an episode only after the embedded player reached the end and the user confirmed quality and visual review.', inputSchema:{type:'object',properties:{episode_id:{type:'string',format:'uuid'},playback_verified:{type:'boolean'},quality_check_passed:{type:'boolean'},visual_reviewed:{type:'boolean'}},required:['episode_id','playback_verified','quality_check_passed','visual_reviewed'],additionalProperties:false}, annotations:{destructiveHint:false}, _meta:{ui:{visibility:['app']}} },
+  { name:'publish_movie_episode', description:'Publish an already approved and fully reviewed episode to the Movie Studio Home feed after explicit user confirmation.', inputSchema:{type:'object',properties:{episode_id:{type:'string',format:'uuid'},playback_verified:{type:'boolean'},quality_check_passed:{type:'boolean'},visual_reviewed:{type:'boolean'},confirm_publish:{type:'boolean'}},required:['episode_id','playback_verified','quality_check_passed','visual_reviewed','confirm_publish'],additionalProperties:false}, annotations:{destructiveHint:false}, _meta:{ui:{visibility:['app']}} }
 ];
 for (const tool of tools) if (!tool.outputSchema) tool.outputSchema = { type:'object', additionalProperties:true };
 
