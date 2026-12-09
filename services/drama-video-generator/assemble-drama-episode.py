@@ -58,6 +58,21 @@ def require_subtitle_preservation(source: Path, output: Path) -> None:
         raise RuntimeError(f"{output}: subtitle track was lost during video assembly.")
 
 
+def validate_subtitle_topology(inputs: list[Path]) -> int:
+    """Require identical subtitle stream counts before concat demuxing scene MP4s.
+
+    The concat demuxer maps streams by position. Mixing scenes with different
+    subtitle stream counts can silently omit later captions or fail mid-assembly.
+    """
+    counts = [subtitle_stream_count(path) for path in inputs]
+    if len(set(counts)) > 1:
+        raise RuntimeError(
+            "Scene subtitle stream counts do not match; refusing to concatenate "
+            "a mixed-caption episode. Normalize subtitle tracks on every scene first."
+        )
+    return counts[0] if counts else 0
+
+
 def full_decode(path: Path) -> None:
     result = subprocess.run([
         "ffmpeg", "-nostdin", "-v", "error", "-i", str(path),
@@ -136,6 +151,7 @@ def assemble(manifest_path: Path, output: Path, target_seconds: float = 600.0, t
     inputs, planned_duration = validate_scene_manifest(
         scenes, base, target_seconds=target_seconds, tolerance=tolerance
     )
+    validate_subtitle_topology(inputs)
 
     output = output.resolve()
     output.parent.mkdir(parents=True, exist_ok=True)
@@ -208,10 +224,10 @@ def assemble(manifest_path: Path, output: Path, target_seconds: float = 600.0, t
     if int(video.get("width", 0)) != 1080 or int(video.get("height", 0)) != 1920:
         raise RuntimeError("Final episode is not 1080x1920 portrait.")
     full_decode(output)
-    if abs(duration - target_seconds) > 0.05:
+    if abs(duration - target_seconds) > 0.001:
         raise RuntimeError(
             f"Final encoded episode is {duration:.3f}s; it must be exactly "
-            f"{target_seconds:.3f}s (±0.05s encoding tolerance)."
+            f"{target_seconds:.3f}s (±0.001s container-duration tolerance)."
         )
     print(f"EPISODE_READY series={series_title!r} episode={episode_number:03d} title={episode_title!r} release_date={release_date} file={output} scenes={len(inputs)} duration_seconds={duration:.3f}")
     return output
