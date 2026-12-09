@@ -18,6 +18,7 @@ import requests
 
 # Kokoro preset families: American/British English, Spanish, French, Hindi, Italian, Japanese, Brazilian Portuguese, Mandarin Chinese.
 VOICE_RE = re.compile(r"^[abefhijpz][fm]_[a-z]+$")
+NAIJA_VOICE_RE = re.compile(r"^naija:(hau|ig|yor|pcm):[A-Za-z0-9_-]+$", re.I)
 VIDEO_SAVERS = {"SaveVideo", "VHS_VideoCombine", "LTXVSaveVideo"}
 DEFAULT_NEGATIVE_PROMPT = (
     "cartoon, anime, illustration, 2D animation, 3D animation, CGI, plastic skin, "
@@ -71,7 +72,7 @@ def build_payload(
         voice = str(line.get("voice") or "").strip()
         if not speaker or not text:
             raise ValueError(f"dialogue line {index} needs speaker and text.")
-        if voice and not VOICE_RE.fullmatch(voice):
+        if voice and not (VOICE_RE.fullmatch(voice) or NAIJA_VOICE_RE.fullmatch(voice)):
             raise ValueError(f"dialogue line {index} has an invalid Kokoro voice ID.")
         item = {"speaker": speaker, "text": text}
         if "subtitle_text" in line:
