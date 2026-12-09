@@ -350,28 +350,19 @@ export async function handler(event) {
         }
       }
 
-      // A scene is a durable logical unit: retries of a screenplay import must
-      // return the existing scene job instead of creating duplicate GPU work.
-      const idempotencyKey = `movie-scene:${episodeId}:${sceneNumber}`;
+      // The existing unique constraint on (episode_id, scene_number) is the
+      // durable idempotency boundary. This avoids requiring a new database column.
       const existingJobs = await db(
-        `aam_drama_generation_jobs?select=id,episode_id,scene_number,status,attempt_count,last_error&idempotency_key=eq.${encodeURIComponent(idempotencyKey)}&limit=1`
+        `aam_drama_generation_jobs?select=id,episode_id,scene_number,status,attempt_count,last_error&episode_id=eq.${encodeURIComponent(episodeId)}&scene_number=eq.${sceneNumber}&order=created_at.asc&limit=1`
       );
       let sceneJob = existingJobs?.[0] || null;
-      if (!sceneJob) {
-        // Adopt a job created before idempotency keys were introduced.
-        const priorJobs = await db(
-          `aam_drama_generation_jobs?select=id,episode_id,scene_number,status,attempt_count,last_error&episode_id=eq.${encodeURIComponent(episodeId)}&scene_number=eq.${sceneNumber}&order=created_at.asc&limit=1`
-        );
-        sceneJob = priorJobs?.[0] || null;
-      }
       const alreadyQueued = Boolean(sceneJob);
       if (!sceneJob) {
-        const rows = await db('aam_drama_generation_jobs?on_conflict=idempotency_key', {
+        const rows = await db('aam_drama_generation_jobs?on_conflict=episode_id,scene_number', {
           method: 'POST',
           headers: { Prefer: 'resolution=ignore-duplicates,return=representation' },
           body: JSON.stringify([{
             id: randomUUID(),
-            idempotency_key: idempotencyKey,
             episode_id: episodeId,
             scene_number: sceneNumber,
             prompt,
@@ -384,10 +375,10 @@ export async function handler(event) {
           }])
         });
         sceneJob = rows?.[0] || (await db(
-          `aam_drama_generation_jobs?select=id,episode_id,scene_number,status,attempt_count,last_error&idempotency_key=eq.${encodeURIComponent(idempotencyKey)}&limit=1`
+          `aam_drama_generation_jobs?select=id,episode_id,scene_number,status,attempt_count,last_error&episode_id=eq.${encodeURIComponent(episodeId)}&scene_number=eq.${sceneNumber}&limit=1`
         ))[0] || null;
       }
-      if (!sceneJob?.id) throw new Error('The scene job could not be registered or recovered after an idempotent queue request.');
+      if (!sceneJob?.id) throw new Error('The scene job could not be registered or recovered after a duplicate-safe queue request.');
       const wake = sceneJob.status === 'queued' ? await wakeConverterService() : { requested: false, confirmed: false };
       return json(200, { ok: true, job: sceneJob, already_queued: alreadyQueued, converter_wake_requested: wake.requested, converter_wake_confirmed: wake.confirmed });
     }

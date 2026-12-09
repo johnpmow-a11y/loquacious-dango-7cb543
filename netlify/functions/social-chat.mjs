@@ -30,7 +30,7 @@ export async function handler(event){
     const senderNames=new Map(profiles.map(p=>[p.customer_id,p]));
     const pm=new Map(profiles.map(p=>[p.customer_id,p]));
     await rpc('aam_chat_mark_read',{p_token:token,p_conversation:conv});
-    const deliveries=messages.length?await db(`aam_drama_episode_deliveries?select=id,message_id,episode_id,decision,decision_note,decided_at,playback_completed_at&customer_id=eq.${s.customer_id}&message_id=in.(${messages.map(m=>m.id).join(',')})`):[];const deliveryByMessage=new Map(deliveries.map(x=>[x.message_id,x]));return json(200,{conversation:conversationRows[0]||{id:conv,conversation_type:'direct',title:'Conversation'},other_customer_id:otherParticipants[0]?.customer_id||null,group_role:groupMember[0]?.group_role||null,messages:await Promise.all(messages.map(async m=>{const {media_path,...publicMessage}=m;return {...publicMessage,media_url:media_path?await signedRead(media_path):null,creator:pm.get(m.sender_id)||{display_name:m.sender_label||(m.sender_role==='platform_manager'?'All Ads Manager':'Creator')},episode_delivery:deliveryByMessage.get(m.id)||null,read_by:reads.filter(r=>r.message_id===m.id)}}))});
+    return json(200,{conversation:conversationRows[0]||{id:conv,conversation_type:'direct',title:'Conversation'},other_customer_id:otherParticipants[0]?.customer_id||null,group_role:groupMember[0]?.group_role||null,messages:await Promise.all(messages.map(async m=>{const {media_path,...publicMessage}=m;return {...publicMessage,media_url:media_path?await signedRead(media_path):null,creator:pm.get(m.sender_id)||{display_name:m.sender_label||(m.sender_role==='platform_manager'?'All Ads Manager':'Creator')},read_by:reads.filter(r=>r.message_id===m.id)}}))});
    }
    const parts=await db(`aam_chat_participants?select=conversation_id,last_seen_at&customer_id=eq.${s.customer_id}`);
    if(!parts.length)return json(200,{conversations:[]});
@@ -64,13 +64,6 @@ export async function handler(event){
    const d=await r.json().catch(()=>({}));if(!r.ok)return json(502,{error:d.message||'Could not prepare the voice note.'});
    return json(200,{path,token:d.token});
   }
-  if(b.action==='episode_delivery_playback'){
-   const deliveryId=String(b.delivery_id||''),position=b.position_seconds;
-   if(!uuid.test(deliveryId)||typeof position!=='number'||!Number.isFinite(position)||position<0||position>600.5)return json(400,{error:'Choose a valid episode playback position.'});
-   const result=await rpc('aam_customer_record_drama_episode_playback',{p_token:token,p_delivery_id:deliveryId,p_position_seconds:position});
-   return json(200,result);
-  }
-  if(b.action==='episode_delivery_decision'){const deliveryId=String(b.delivery_id||''),decision=String(b.decision||''),note=String(b.note||'');if(!uuid.test(deliveryId)||!['approved','changes_requested'].includes(decision)||note.length>2000)return json(400,{error:'Choose a valid episode review response.'});const result=await rpc('aam_customer_decide_drama_episode_delivery',{p_token:token,p_delivery_id:deliveryId,p_decision:decision,p_note:note});let notification={status:'not_attempted'};try{notification=await sendPush({role:'admin',title:decision==='approved'?'Movie Studio episode approved':'Movie Studio changes requested',body:decision==='approved'?'A customer approved a delivered Movie Studio episode.':'A customer requested changes to a delivered Movie Studio episode.',url:'/'});}catch(error){console.warn('Movie Studio customer review notification failed:',error.message);notification={status:'failed'};}return json(200,{...result,notification});}
   if(b.action==='touch'){if(!uuid.test(String(b.conversation_id||'')))return json(400,{error:'Invalid conversation.'});return json(200,await rpc('aam_chat_touch',{p_token:token,p_conversation:b.conversation_id}));}
   if(b.action==='start'){if(!uuid.test(String(b.target_customer_id||'')))return json(400,{error:'Choose a valid profile.'});return json(200,await rpc('aam_chat_start',{p_token:token,p_target:b.target_customer_id}));}
   if(b.action==='send'){

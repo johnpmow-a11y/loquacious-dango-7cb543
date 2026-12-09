@@ -232,60 +232,6 @@ export async function handler(event) {
       await deleteR2Object(mediaPath);
       return json(200, { ok: true, deleted: true, media_path: mediaPath });
     }
-    if (action === 'deliver_chat') {
-      const episodeId = String(body.episode_id || '');
-      const customerId = String(body.customer_id || '');
-      if (!UUID.test(episodeId) || !UUID.test(customerId)) {
-        return json(400, { error: 'Choose a valid episode and customer.' });
-      }
-      const result = await db('rpc/aam_platform_deliver_drama_episode', {
-        method: 'POST',
-        body: JSON.stringify({ p_episode_id: episodeId, p_customer_id: customerId })
-      });
-      const delivery = Array.isArray(result) ? result[0] : result;
-      let notification = { status: 'not_attempted' };
-      if (delivery?.conversation_id && !delivery?.already_delivered) {
-        try {
-          notification = await sendPush({
-            role: 'customer',
-            customerId,
-            title: 'Your Movie Studio video is ready',
-            body: 'Open All Ads Manager chat to watch, save and review your episode.',
-            eventType: 'message',
-            url: '/'
-          });
-        } catch (error) {
-          console.warn('Movie Studio delivery notification failed:', error.message);
-          notification = { status: 'failed' };
-        }
-      }
-      return json(200, { ok: true, delivery, notification });
-    }
-
-    if (action === 'delivery_reviews_list') {
-      const reviews = await db('aam_drama_episode_deliveries?select=id,episode_id,customer_id,decision,decision_note,created_at,decided_at&order=created_at.desc&limit=200');
-      const episodeIds = [...new Set(reviews.map(row => row.episode_id).filter(Boolean))];
-      const customerIds = [...new Set(reviews.map(row => row.customer_id).filter(Boolean))];
-      const [episodes, customers] = await Promise.all([
-        episodeIds.length
-          ? db(`aam_drama_episodes?select=id,episode_number,title&id=in.(${episodeIds.join(',')})`)
-          : Promise.resolve([]),
-        customerIds.length
-          ? db(`customers?select=id,name&id=in.(${customerIds.join(',')})`)
-          : Promise.resolve([])
-      ]);
-      const episodeById = new Map(episodes.map(row => [row.id, row]));
-      const customerById = new Map(customers.map(row => [row.id, row]));
-      return json(200, {
-        ok: true,
-        reviews: reviews.map(row => ({
-          ...row,
-          episode: episodeById.get(row.episode_id) || null,
-          customer: customerById.get(row.customer_id) || null
-        }))
-      });
-    }
-
     if (action === 'projects_list') {
       const projects = await db('aam_movie_studio_projects?select=id,title,genre,logline,project_data,created_at,updated_at&order=created_at.desc');
       return json(200, { ok: true, projects });

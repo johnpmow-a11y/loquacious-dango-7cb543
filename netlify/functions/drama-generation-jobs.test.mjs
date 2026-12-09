@@ -902,7 +902,7 @@ test('re-importing a scene returns its existing idempotent job without creating 
     const target = String(url);
     if (target.includes('/rest/v1/admin_sessions')) return new Response(JSON.stringify([{ token: '11111111-1111-4111-8111-111111111111' }]), { status: 200 });
     if (target.includes('/rest/v1/aam_drama_episodes?')) return new Response(JSON.stringify([{ id: episodeId, status: 'draft', movie_project_id: null }]), { status: 200 });
-    if (target.includes('/rest/v1/aam_drama_generation_jobs?select=id,episode_id,scene_number,status,attempt_count,last_error&idempotency_key=')) return new Response(JSON.stringify([existingJob]), { status: 200 });
+    if (target.includes('/rest/v1/aam_drama_generation_jobs?select=id,episode_id,scene_number,status,attempt_count,last_error&episode_id=eq.')) return new Response(JSON.stringify([existingJob]), { status: 200 });
     if (target.includes('/rest/v1/aam_drama_generation_jobs') && options.method === 'POST') {
       inserts++;
       return new Response('[]', { status: 201 });

@@ -12,7 +12,7 @@ This audit joins the existing Movie Studio production engine with the earlier Al
 ## What is now present together on this branch
 
 - Existing International Movie Studio inside the All Ads Manager Admin Dashboard.
-- Existing project/episode library, screenplay generation and revision, character bibles, scene queue, opening-frame approval, audio mix, episode assembly, quality review, customer chat delivery, and playback attestation.
+- Existing project/episode library, screenplay generation and revision, character bibles, scene queue, opening-frame approval, audio mix, episode assembly, quality review, and the embedded ChatGPT episode player.
 - Existing remote GPU worker heartbeat and ComfyUI status monitoring.
 - Exact all-time scene-job counts via a service-role-only database function.
 - An admin queue distribution chart based on those exact counts, plus the existing measured-capacity panel.
@@ -43,7 +43,7 @@ These migrations are source-controlled. A later direct verification pass applied
 ## Live Supabase observations from the inspection
 
 - The Movie Studio tables and prior migrations existed in the connected Supabase project.
-- No movie projects, episodes, scene jobs, worker heartbeat records, or customer episode deliveries were present at inspection time.
+- No movie projects, episodes, scene jobs, or worker heartbeat records were present at inspection time.
 - The engine pause control was not paused.
 - The private `aam-social-media` bucket existed and contained 8 objects (approximately 15.25 MB).
 - The generic AI Studio job registry and provider-secret tables are now present in the live database with RLS enabled. Both currently contain zero rows.
