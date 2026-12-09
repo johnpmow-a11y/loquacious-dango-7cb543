@@ -5,6 +5,7 @@ This integration is a separate ChatGPT MCP App, not a Custom GPT OpenAPI Action.
 ## What the app provides
 
 - `list_movie_projects`: discover existing Movie Studio projects.
+- `create_movie_project` and `create_movie_episode`: create a new Studio project and its next sequential draft episode through the existing Episode Library.
 - `create_movie_screenplay` and `get_movie_screenplay_job`: create and track a 10-minute screenplay through the existing GPT screenplay pipeline.
 - `preflight_movie_production`: validate the complete 111-scene / 600-second plan without GPU work.
 - `queue_movie_production`: submit scenes to the existing GPU queue only after explicit user confirmation.
