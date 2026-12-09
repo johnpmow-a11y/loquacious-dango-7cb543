@@ -7,6 +7,7 @@ Admin Studio's quality-check gate; an administrator must still play and approve 
 from __future__ import annotations
 
 import argparse
+import json
 import os
 import subprocess
 import sys
@@ -130,7 +131,7 @@ def finalize_one(url: str, key: str, episode: dict, work_root: Path) -> bool:
                  "-show_entries", "stream=index", "-of", "json", str(video)],
                 check=True, capture_output=True, text=True, timeout=60,
             )
-            subtitle_streams = __import__("json").loads(subtitle_probe.stdout).get("streams", [])
+            subtitle_streams = json.loads(subtitle_probe.stdout).get("streams", [])
             if subtitle_streams:
                 subprocess.run(
                     ["ffmpeg", "-nostdin", "-y", "-i", str(video), "-map", "0:s:0",
