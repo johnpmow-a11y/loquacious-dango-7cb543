@@ -1,4 +1,4 @@
-import { createDecipheriv } from "node:crypto";
+import { createDecipheriv, timingSafeEqual } from "node:crypto";
 const json = (statusCode, body) => ({
   statusCode,
   headers: { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" },
@@ -16,7 +16,11 @@ function dbConfig() {
   if (!url || !key) throw new Error("Movie Studio server configuration is missing.");
   return { url, key };
 }
-async function requireAdmin(token) {
+async function requireAdmin(token, internalSecret = "") {
+  const expectedSecret = String(process.env.DRAMA_SCHEDULER_SECRET || "");
+  const suppliedSecret = String(internalSecret || "");
+  if (expectedSecret.length >= 32 && suppliedSecret.length === expectedSecret.length &&
+      timingSafeEqual(Buffer.from(suppliedSecret), Buffer.from(expectedSecret))) return true;
   if (!UUID.test(token)) return false;
   const { url, key } = dbConfig();
   const response = await fetch(`${url}/rest/v1/admin_sessions?select=token&token=eq.${encodeURIComponent(token)}&expires_at=gt.${encodeURIComponent(new Date().toISOString())}&limit=1`, {
@@ -123,7 +127,7 @@ export async function handler(event) {
   if (event.httpMethod !== "POST") return json(405, { error: "Method not allowed." });
   try {
     const body = JSON.parse(event.body || "{}");
-    if (!await requireAdmin(String(body.token || ""))) return json(401, { error: "Administrator login required." });
+    if (!await requireAdmin(String(body.token || ""), String(body.internal_scheduler_secret || ""))) return json(401, { error: "Administrator login required." });
     const idea = String(body.story_idea || "").trim();
     if (idea.length < 5 || idea.length > 12000) return json(400, { error: "Enter at least five characters describing the video you want (maximum 12,000)." });
     const apiKey = await configuredOpenAIKey();
