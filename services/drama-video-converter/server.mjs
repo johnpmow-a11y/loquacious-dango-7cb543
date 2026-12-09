@@ -11,6 +11,7 @@ import { S3Client, PutObjectCommand, GetObjectCommand } from '@aws-sdk/client-s3
 const PORT = Number(process.env.PORT || 8080);
 const MAX_BYTES = 50 * 1024 * 1024;
 let busy = false;
+let downloadBusy = false;
 const r2Account = process.env.R2_ACCOUNT_ID || process.env.CLOUDFLARE_ACCOUNT_ID || '';
 const r2Bucket = process.env.R2_BUCKET_NAME || '';
 const r2Endpoint = process.env.R2_ENDPOINT || (r2Account ? `https://${r2Account}.r2.cloudflarestorage.com` : '');
@@ -259,6 +260,148 @@ async function convert(req, res) {
   }
 }
 
+
+async function downloadEpisode(url, req, res) {
+  if (req.method !== 'GET') return reply(res, 405, 'Method not allowed.', { Allow: 'GET' });
+  const secret = process.env.DRAMA_VIDEO_CONVERTER_SECRET || '';
+  if (Buffer.byteLength(secret, 'utf8') < 32)
+    return json(res, 503, { error: 'Video converter secret is not configured securely.' });
+  if (downloadBusy) return json(res, 429, { error: 'An episode download is already being prepared. Please retry shortly.' }, { 'Retry-After': '20' });
+
+  const ticket = String(url.searchParams.get('ticket') || '');
+  const parts = ticket.split('.');
+  if (parts.length !== 2 || !parts[0] || !parts[1])
+    return json(res, 401, { error: 'Invalid or expired episode download ticket.' });
+  const [payload, signature] = parts;
+  const expected = createHmac('sha256', secret).update(payload).digest();
+  let supplied;
+  try { supplied = Buffer.from(signature, 'base64url'); } catch { supplied = Buffer.alloc(0); }
+  if (supplied.length !== expected.length || !timingSafeEqual(supplied, expected))
+    return json(res, 401, { error: 'Invalid or expired episode download ticket.' });
+
+  let ticketData;
+  try { ticketData = JSON.parse(Buffer.from(payload, 'base64url').toString('utf8')); }
+  catch { return json(res, 401, { error: 'Invalid episode download ticket.' }); }
+  const now = Math.floor(Date.now() / 1000);
+  const source = String(ticketData.source_path || '');
+  const sourceIsR2 = Boolean(r2Bucket && source.startsWith('r2://' + r2Bucket + '/'));
+  const sourceKey = sourceIsR2 ? source.slice(('r2://' + r2Bucket + '/').length) : source;
+  const episodePlaylist = /^admin\/episodes\/[0-9a-f-]{36}\/index[.]m3u8$/i.test(sourceKey);
+  const filename = String(ticketData.filename || 'movie-episode.mp4').replace(/[^A-Za-z0-9._-]/g, '-').slice(0, 100);
+  if (ticketData.purpose !== 'download' || !Number.isInteger(ticketData.exp) ||
+      ticketData.exp < now || ticketData.exp > now + 360 ||
+      !episodePlaylist || !filename.toLowerCase().endsWith('.mp4') ||
+      (sourceIsR2 && !r2Ready))
+    return json(res, 401, { error: 'Invalid or expired episode download ticket.' });
+
+  const base = String(process.env.SUPABASE_URL || '').replace(/\/$/, '');
+  const key = process.env.SUPABASE_SERVICE_ROLE_KEY || '';
+  let baseUrl;
+  try { baseUrl = new URL(base); } catch {}
+  if (!sourceIsR2 && (!baseUrl || baseUrl.protocol !== 'https:' || !key))
+    return json(res, 503, { error: 'Episode download storage is not configured securely.' });
+
+  downloadBusy = true;
+  const work = path.join(tmpdir(), 'aam-drama-download-' + randomUUID());
+  try {
+    await fs.mkdir(work, { recursive: true });
+    const playlistKey = sourceKey;
+    const objectPrefix = playlistKey.split('/').slice(0, -1).join('/');
+    let playlist;
+    if (sourceIsR2) {
+      const object = await r2Client.send(new GetObjectCommand({ Bucket: r2Bucket, Key: playlistKey }));
+      playlist = await object.Body.transformToString();
+    } else {
+      const playlistUrl = base + '/storage/v1/object/aam-social-media/' + playlistKey.split('/').map(encodeURIComponent).join('/');
+      const response = await fetch(playlistUrl, {
+        headers: { apikey: key, ...(key.startsWith('sb_secret_') ? {} : { Authorization: 'Bearer ' + key }) },
+        cache: 'no-store', signal: AbortSignal.timeout(30000)
+      });
+      if (!response.ok) throw new Error('The private episode playlist could not be retrieved.');
+      playlist = await response.text();
+    }
+    if (playlist.length > 100000 || !playlist.startsWith('#EXTM3U') || !playlist.includes('#EXT-X-ENDLIST'))
+      throw new Error('The stored episode playlist is invalid or incomplete.');
+
+    const segments = [];
+    const durations = [];
+    for (const line of playlist.split(/\r?\n/)) {
+      const value = line.trim();
+      if (value.startsWith('#EXTINF:')) {
+        const seconds = Number(value.slice(8).split(',')[0]);
+        if (!Number.isFinite(seconds) || seconds <= 0) throw new Error('The episode playlist contains an invalid segment duration.');
+        durations.push(seconds);
+      } else if (value && !value.startsWith('#')) {
+        if (!/^[A-Za-z0-9][A-Za-z0-9._-]{0,180}[.]ts$/.test(value))
+          throw new Error('The episode playlist contains an unsafe segment path.');
+        segments.push(value);
+      }
+    }
+    if (!segments.length || segments.length !== durations.length ||
+        Math.abs(durations.reduce((sum, value) => sum + value, 0) - 600) > 0.1)
+      throw new Error('The stored HLS segments do not represent a complete 600-second episode.');
+
+    const fsApi = await import('node:fs');
+    for (const name of segments) {
+      const target = path.join(work, name);
+      if (sourceIsR2) {
+        const object = await r2Client.send(new GetObjectCommand({ Bucket: r2Bucket, Key: objectPrefix + '/' + name }));
+        await pipeline(object.Body, createWriteStream(target, { flags: 'wx' }));
+      } else {
+        const segmentUrl = base + '/storage/v1/object/aam-social-media/' +
+          (objectPrefix + '/' + name).split('/').map(encodeURIComponent).join('/');
+        const response = await fetch(segmentUrl, {
+          headers: { apikey: key, ...(key.startsWith('sb_secret_') ? {} : { Authorization: 'Bearer ' + key }) },
+          cache: 'no-store', signal: AbortSignal.timeout(60000)
+        });
+        if (!response.ok || !response.body) throw new Error('A private episode segment could not be retrieved.');
+        await pipeline(Readable.fromWeb(response.body), createWriteStream(target, { flags: 'wx' }));
+      }
+      const info = await fs.stat(target);
+      if (!info.isFile() || info.size < 188 || info.size > MAX_BYTES)
+        throw new Error('A downloaded episode segment is missing or exceeds the 50 MiB object limit.');
+    }
+
+    const localPlaylist = path.join(work, 'index.m3u8');
+    const output = path.join(work, 'episode.mp4');
+    await fs.writeFile(localPlaylist, playlist, { encoding: 'utf8', flag: 'wx' });
+    await run(process.env.FFMPEG_PATH || 'ffmpeg',
+      ['-nostdin', '-y', '-i', localPlaylist, '-map', '0:v:0', '-map', '0:a:0',
+       '-c', 'copy', '-movflags', '+faststart', output], 600000);
+
+    const probe = await run(process.env.FFPROBE_PATH || 'ffprobe',
+      ['-v', 'error', '-show_entries', 'format=duration:stream=codec_type,codec_name', '-of', 'json', output], 20000, true);
+    const streams = probe.streams || [];
+    const video = streams.find(item => item.codec_type === 'video');
+    const audio = streams.find(item => item.codec_type === 'audio');
+    const duration = Number(probe.format?.duration);
+    if (!video || video.codec_name !== 'h264' || !audio || audio.codec_name !== 'aac' ||
+        !Number.isFinite(duration) || Math.abs(duration - 600) > 0.05)
+      throw new Error('The prepared MP4 failed its H.264/AAC or exact 600-second validation.');
+    await run(process.env.FFMPEG_PATH || 'ffmpeg',
+      ['-nostdin', '-v', 'error', '-i', output, '-map', '0:v:0', '-map', '0:a:0', '-f', 'null', '-'], 600000);
+    const stat = await fs.stat(output);
+    if (!stat.size || stat.size > 500 * 1024 * 1024)
+      throw new Error('The prepared MP4 is empty or exceeds the safe temporary download limit.');
+
+    res.writeHead(200, {
+      'Content-Type': 'video/mp4',
+      'Content-Length': String(stat.size),
+      'Content-Disposition': 'attachment; filename="' + filename + '"',
+      'Cache-Control': 'no-store',
+      'X-Content-Type-Options': 'nosniff'
+    });
+    await pipeline(fsApi.createReadStream(output), res);
+  } catch (error) {
+    console.error('Episode download preparation failed:', error?.message || 'unknown error');
+    if (!res.headersSent) json(res, 422, { error: error.message || 'Episode download preparation failed.' });
+    else res.destroy();
+  } finally {
+    await fs.rm(work, { recursive: true, force: true }).catch(() => {});
+    downloadBusy = false;
+  }
+}
+
 const server = createServer(async (req, res) => {
   try {
     const url = new URL(req.url || '/', 'http://' + (req.headers.host || 'localhost'));
@@ -295,6 +438,7 @@ const server = createServer(async (req, res) => {
         comfyui_engine: comfyuiEngine
       });
     }
+    if (url.pathname === '/internal/drama-video-download') return await downloadEpisode(url, req, res);
     if (url.pathname === '/internal/drama-video-convert') return await convert(req, res);
     return reply(res, 404, 'Not found.');
   } catch (error) {
