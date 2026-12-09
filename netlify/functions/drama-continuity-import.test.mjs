@@ -43,3 +43,14 @@ test('every queued scene prompt receives cultural grounding and strict character
   assert.ok(importer.includes("String(c.identity_anchor).trim()"), 'character identity anchor is repeated in scene prompts');
   assert.ok(importer.includes("production_bible:productionBible"), 'production bible is preserved in project continuity data');
 });
+
+
+test('one-prompt generation restores its button when continuity preflight exits early', () => {
+  const start = html.indexOf('async function adminDramaGenerateFromIdea()');
+  const end = html.indexOf('\\nasync function adminDramaReviseScreenplay()', start);
+  const generator = html.slice(start, end);
+  assert.notEqual(start, -1, 'one-prompt generator exists');
+  assert.match(generator, /episode history was stopped:[\\s\\S]*?button\\.disabled=false;button\\.textContent='Create Video from My Text';return;/);
+  assert.match(generator, /selected episode is not in this movie project[\\s\\S]*?button\\.disabled=false;button\\.textContent='Create Video from My Text';return;/);
+  assert.match(generator, /canonical continuity record[\\s\\S]*?button\\.disabled=false;button\\.textContent='Create Video from My Text';return;/);
+});
