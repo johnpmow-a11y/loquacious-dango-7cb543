@@ -68,10 +68,9 @@ export function episodeReleaseAt(plan, episodeNumber) {
 }
 
 export async function handler(event = {}) {
-  // Netlify invokes this function on its configured schedule. POST is also
-  // supported for controlled internal testing; it is not exposed as a public
-  // admin action and never starts GPU work.
-  if (event.httpMethod && event.httpMethod !== 'POST') return json(405, { error: 'Method not allowed.' });
+  // Netlify invokes this function from its scheduler. Reject HTTP requests so
+  // the public function URL cannot be used to create drafts on demand.
+  if (event.httpMethod) return json(405, { error: 'Method not allowed.' });
   try {
     const today = new Date().toISOString().slice(0, 10);
     const projects = await db('aam_movie_studio_projects?select=id,title,logline,project_data&order=created_at.asc');
