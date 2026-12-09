@@ -38,6 +38,11 @@ class AssembledEpisodeRegistrationTests(unittest.TestCase):
         duration = register.inspect_video(self.video, 6, "A New Beginning", "2026-12-07")
         self.assertEqual(duration, 600)
 
+    def test_rejects_file_above_active_single_object_limit_before_upload(self):
+        with patch.object(register, "MAX_BYTES", 1024):
+            with self.assertRaisesRegex(RuntimeError, "single-object limit"):
+                register.inspect_video(self.video, 6, "A New Beginning", "2026-12-07")
+
     @patch.object(register, "run")
     def test_rejects_wrong_episode_metadata(self, mocked_run):
         mocked_run.return_value = self.probe_result({"title": "Wrong", "episode_number": "6", "date": "2026-12-07"})
