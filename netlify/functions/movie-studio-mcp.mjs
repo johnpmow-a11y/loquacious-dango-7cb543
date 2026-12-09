@@ -75,15 +75,17 @@ button:disabled{opacity:.45;cursor:not-allowed}#status{margin-top:10px;font-size
  async function call(name,args){return request('tools/call',{name,arguments:args});}
  function show(data){
   const e=data?.structuredContent?.episode||data?.episode||data?.result?.structuredContent?.episode||window.openai?.toolOutput?.episode||window.openai?.toolOutput?.structuredContent?.episode;
+  const privateMeta=data?._meta?.privateContent||data?.result?._meta?.privateContent||window.openai?.toolResponseMetadata?.mcp_tool_result?._meta?.privateContent||{};
   if(!e)return;
-  state.episode=e;
-  el('title').textContent='Episode '+String(e.episode_number||'')+': '+(e.title||'Untitled');
-  el('meta').textContent=(e.status||'')+' · '+(e.production_status||'')+' · '+(e.runtime_seconds?e.runtime_seconds+' seconds':'');
-  if(e.video_url){el('player').src=e.video_url;el('save').download='episode-'+String(e.episode_number||'video')+'.mp4';}
+  const episode={...e,video_url:privateMeta.episode?.video_url||null};
+  state.episode=episode;
+  el('title').textContent='Episode '+String(episode.episode_number||'')+': '+(episode.title||'Untitled');
+  el('meta').textContent=(episode.status||'')+' · '+(episode.production_status||'')+' · '+(episode.runtime_seconds?episode.runtime_seconds+' seconds':'');
+  if(episode.video_url){el('player').src=episode.video_url;el('save').download='episode-'+String(episode.episode_number||'video')+'.mp4';}
   else{el('meta').textContent='The finished video is not ready yet. Refresh episode status after rendering completes.';el('save').hidden=true;}
-  el('publishPanel').hidden=!e.video_url;
-  state.approved=Boolean(e.approved);
-  state.published=e.status==='published'||e.production_status==='published';
+  el('publishPanel').hidden=!episode.video_url;
+  state.approved=Boolean(episode.approved);
+  state.published=episode.status==='published'||episode.production_status==='published';
   el('approve').textContent=state.approved?'Approved':'Approve episode';
   updateButtons();
  }
@@ -97,9 +99,9 @@ button:disabled{opacity:.45;cursor:not-allowed}#status{margin-top:10px;font-size
   try{
    el('status').textContent='Preparing your private video download…';
    const result=await call('get_movie_episode_download',{episode_id:state.episode.id});
-   const url=result?.structuredContent?.download_url;
+   const url=result?._meta?.privateContent?.download_url||window.openai?.toolResponseMetadata?.mcp_tool_result?._meta?.privateContent?.download_url;
    if(!url)throw new Error('The secure download could not be prepared. Refresh the episode and try again.');
-   const a=document.createElement('a');a.href=url;a.download=result.structuredContent.filename||el('save').download||'movie-studio-episode.mp4';a.rel='noopener';
+   const a=document.createElement('a');a.href=url;a.download=result?.structuredContent?.filename||'movie-studio-episode.mp4';a.rel='noopener';
    document.body.appendChild(a);a.click();a.remove();
    el('status').textContent='Your video download has started.';
   }catch(error){el('status').textContent=error.message||'Download failed.';}
@@ -256,8 +258,11 @@ export async function handler(event) {
     if (request.method === 'tools/call') {
       const name=String(params.name||''); const args=params.arguments||{};
       const result=await invokeTool(name,args);
-      if(name==='show_movie_episode_player') return send(200,rpcResult(id,textResult('The completed episode is ready in the embedded Movie Studio player.',{episode:result.episode},{'openai/outputTemplate':RESOURCE_URI,'ui/resourceUri':RESOURCE_URI})));
-      if(name==='get_movie_episode_download') return send(200,rpcResult(id,textResult('A secure temporary download is ready for the player.',{download_url:result.episode?.download_url,filename:result.episode?.download_filename})));
+      if(name==='show_movie_episode_player') {
+        const { video_url: privateVideoUrl, ...publicEpisode } = result.episode || {};
+        return send(200,rpcResult(id,textResult('The completed episode is ready in the embedded Movie Studio player.',{episode:publicEpisode},{'openai/outputTemplate':RESOURCE_URI,'ui/resourceUri':RESOURCE_URI,privateContent:{episode:{video_url:privateVideoUrl}}})));
+      }
+      if(name==='get_movie_episode_download') return send(200,rpcResult(id,textResult('A secure temporary download is ready for the player.',{filename:result.episode?.download_filename},{privateContent:{download_url:result.episode?.download_url}})));
       return send(200,rpcResult(id,textResult(JSON.stringify(result, (key, value) => typeof value === 'string' ? value.replace(/https?:\/\/[^\s"\\]+/g, '[private media URL]') : value),result)));
     }
     return send(200,rpcError(id,-32601,'Method not found.'));
