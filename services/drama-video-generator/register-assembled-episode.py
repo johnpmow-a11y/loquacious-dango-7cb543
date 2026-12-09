@@ -91,6 +91,40 @@ def request_json(url: str, key: str, path: str) -> list[dict]:
     return response.json()
 
 
+def validate_hls_playlist(playlist: Path, hls_dir: Path, max_bytes: int = MAX_BYTES) -> list[Path]:
+    if not playlist.is_file():
+        raise RuntimeError("HLS playlist is missing; refusing to register an incomplete segmented episode.")
+    lines = playlist.read_text(encoding="utf-8").splitlines()
+    if not lines or lines[0].strip() != "#EXTM3U" or "#EXT-X-ENDLIST" not in lines:
+        raise RuntimeError("HLS playlist is incomplete or is not a finished VOD playlist.")
+    segments: list[Path] = []
+    durations: list[float] = []
+    for line in lines:
+        value = line.strip()
+        if value.startswith("#EXTINF:"):
+            try:
+                durations.append(float(value.split(":", 1)[1].split(",", 1)[0]))
+            except ValueError as exc:
+                raise RuntimeError("HLS playlist contains an invalid segment duration.") from exc
+        elif value and not value.startswith("#"):
+            relative = Path(value)
+            if relative.is_absolute() or len(relative.parts) != 1 or relative.name != value or value in (".", ".."):
+                raise RuntimeError("HLS playlist contains an unsafe segment path.")
+            segment = (hls_dir / value).resolve()
+            try:
+                segment.relative_to(hls_dir.resolve())
+            except ValueError as exc:
+                raise RuntimeError("HLS segment escapes its output directory.") from exc
+            if not segment.is_file() or segment.stat().st_size < 188 or segment.stat().st_size > max_bytes:
+                raise RuntimeError(f"HLS segment {value} is missing, empty or exceeds the active per-object upload limit.")
+            segments.append(segment)
+    if not segments or len(segments) != len(durations):
+        raise RuntimeError("HLS playlist segment references and EXTINF durations do not match.")
+    if abs(sum(durations) - 600.0) > 0.1:
+        raise RuntimeError(f"HLS segment runtime {sum(durations):.3f}s is not the complete 600-second episode.")
+    return segments
+
+
 def register(episode_id: str, video: Path, manifest_path: Path, hls_dir: Path | None = None) -> dict:
     if not UUID_RE.fullmatch(episode_id):
         raise RuntimeError("episode_id must be a valid UUID.")
@@ -165,24 +199,10 @@ def register(episode_id: str, video: Path, manifest_path: Path, hls_dir: Path | 
     if hls_dir is not None:
         hls_dir = hls_dir.resolve()
         playlist = hls_dir / "index.m3u8"
-        if not playlist.is_file():
-            raise RuntimeError("HLS playlist is missing; refusing to register an incomplete segmented episode.")
-        lines = playlist.read_text(encoding="utf-8").splitlines()
-        segment_names = [line.strip() for line in lines if line.strip() and not line.lstrip().startswith("#")]
-        if not segment_names:
-            raise RuntimeError("HLS playlist contains no media segments.")
+        segments = validate_hls_playlist(playlist, hls_dir)
         object_prefix = f"admin/episodes/{episode_id}"
-        for name in segment_names:
-            relative = Path(name)
-            if relative.is_absolute() or len(relative.parts) != 1 or relative.name != name or name in (".", ".."):
-                raise RuntimeError("HLS playlist contains an unsafe segment path.")
-            segment = (hls_dir / name).resolve()
-            try:
-                segment.relative_to(hls_dir)
-            except ValueError as exc:
-                raise RuntimeError("HLS segment escapes its output directory.") from exc
-            if not segment.is_file() or segment.stat().st_size < 188 or segment.stat().st_size > MAX_BYTES:
-                raise RuntimeError(f"HLS segment {name} is missing, empty or exceeds the active per-object upload limit.")
+        for segment in segments:
+            name = segment.name
             segment_path = f"{object_prefix}/{name}"
             if r2_enabled():
                 upload_r2_file(segment, segment_path, "video/mp2t")
