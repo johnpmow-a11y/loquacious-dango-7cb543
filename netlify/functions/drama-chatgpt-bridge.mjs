@@ -293,6 +293,18 @@ async function queueProduction(body) {
     return json(409, { error: 'The screenplay episode number does not match the selected episode. No scene was queued.' });
   }
   const projectData = project.project_data && typeof project.project_data === 'object' ? project.project_data : {};
+  const storyArchive = Array.isArray(projectData.story_arc_archive) ? projectData.story_arc_archive : [];
+  if (Number(episode.episode_number) > 1) {
+    const prior = storyArchive.find(item =>
+      Number(item.episode_number) === Number(episode.episode_number) - 1 &&
+      item.source_status === 'canonical_import'
+    );
+    if (!prior) {
+      return json(409, {
+        error: 'Continuity safeguard: the canonical approved continuity record for the previous episode is missing. Recover or import it before producing this episode.'
+      });
+    }
+  }
   const savedCharacters = projectData.characters && typeof projectData.characters === 'object' ? projectData.characters : {};
   const savedReferences = projectData.character_references && typeof projectData.character_references === 'object'
     ? projectData.character_references : {};
@@ -317,8 +329,27 @@ async function queueProduction(body) {
         !String(scene.time_of_day || '').trim() || !String(scene.continuity_notes || '').trim() ||
         !cast.length || cast.length > 3 || cast.some(name => !name) ||
         new Set(cast.map(name => name.toLowerCase())).size !== cast.length ||
-        !Array.isArray(scene.dialogue) || !scene.dialogue.length || scene.dialogue.length > 80) {
-      return json(409, { error: 'Scene ' + sceneNumber + ' is incomplete or exceeds the three-character limit. Nothing was queued.' });
+        !Array.isArray(scene.dialogue) || !scene.dialogue.length || scene.dialogue.length > 80 ||
+        String(scene.negative_prompt || '').length > 4000 ||
+        (scene.audio_layers != null && (!Array.isArray(scene.audio_layers) || scene.audio_layers.length > 20))) {
+      return json(409, { error: 'Scene ' + sceneNumber + ' is incomplete or exceeds the supported cast, dialogue, prompt or sound-design limits. Nothing was queued.' });
+    }
+    for (const [layerIndex, layer] of (scene.audio_layers || []).entries()) {
+      const asset = String(layer?.asset || '').trim();
+      const kind = String(layer?.kind || '').trim().toLowerCase();
+      const start = layer?.start_seconds == null ? 0 : Number(layer.start_seconds);
+      const volume = layer?.volume == null ? 0.15 : Number(layer.volume);
+      const loop = layer?.loop == null ? ['ambience', 'music'].includes(kind) : layer.loop;
+      const volumeLimit = kind === 'ambience' ? 0.5 : kind === 'music' ? 0.35 : kind === 'sfx' ? 1.5 : -1;
+      const safeAsset = asset.length <= 240 && /^[a-z0-9._/-]+$/i.test(asset) &&
+        !asset.startsWith('/') && !asset.includes('\\') &&
+        asset.split('/').every(part => part && part !== '.' && part !== '..');
+      if (!layer || typeof layer !== 'object' || Array.isArray(layer) || !safeAsset ||
+          !['ambience', 'music', 'sfx'].includes(kind) || !Number.isFinite(start) ||
+          start < 0 || start >= Number(scene.duration_seconds) || !Number.isFinite(volume) ||
+          volume <= 0 || volume > volumeLimit || typeof loop !== 'boolean' || (kind === 'sfx' && loop)) {
+        return json(409, { error: 'Scene ' + sceneNumber + ' has invalid sound-design layer ' + (layerIndex + 1) + '. Nothing was queued.' });
+      }
     }
     for (const name of cast) {
       const character = mergedCharacters[name];
@@ -373,7 +404,8 @@ async function queueProduction(body) {
     const names = scene.characters.map(name => String(name).trim());
     return frames.find(frame => {
       const manifest = Array.isArray(frame.reference_manifest) ? frame.reference_manifest : [];
-      return String(frame.episode_id || '') === episodeId &&
+      return frame.status === 'approved' && String(frame.movie_project_id || '') === projectId &&
+        String(frame.episode_id || '') === episodeId &&
         Number(frame.scene_number) === Number(scene.scene_number) &&
         manifest.length === names.length &&
         manifest.every((item, index) => String(item?.character_name || '').trim().toLowerCase() === names[index].toLowerCase());
