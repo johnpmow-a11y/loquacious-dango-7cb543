@@ -5,7 +5,7 @@ export async function handler(event) {
   const supabase = String(process.env.SUPABASE_URL || '').replace(/\/$/,'');
   if (!origin.startsWith('https://') || !supabase.startsWith('https://')) return { statusCode:503, headers:{'Content-Type':'application/json','Cache-Control':'no-store'}, body:JSON.stringify({error:'Movie Studio OAuth discovery is not configured.'}) };
   return { statusCode:200, headers:{'Content-Type':'application/json; charset=utf-8','Cache-Control':'public, max-age=300','Access-Control-Allow-Origin':'*'}, body:JSON.stringify({
-    resource: origin + '/.netlify/functions/movie-studio-mcp',
+    resource: origin + '/mcp',
     authorization_servers: [supabase + '/auth/v1'],
     bearer_methods_supported: ['header']
   }) };
