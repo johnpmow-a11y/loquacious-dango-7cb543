@@ -357,3 +357,38 @@ test('ChatGPT bridge does not enqueue scenes when the screenplay job is missing'
     }
   }
 });
+
+test('ChatGPT bridge preflight is read-only and does not enqueue GPU scenes', async () => {
+  const originalFetch = globalThis.fetch;
+  const old = {
+    key: process.env.DRAMA_CHATGPT_API_KEY, supabase: process.env.SUPABASE_URL,
+    service: process.env.SUPABASE_SERVICE_ROLE_KEY
+  };
+  process.env.DRAMA_CHATGPT_API_KEY = apiKey;
+  process.env.SUPABASE_URL = 'https://example.supabase.co';
+  process.env.SUPABASE_SERVICE_ROLE_KEY = 'server-only-service-role-key-for-bridge-test';
+  let generationCalls = 0;
+  globalThis.fetch = async (url) => {
+    if (String(url).includes('/rest/v1/aam_ai_studio_jobs')) return new Response('[]', { status: 200 });
+    if (String(url).includes('/drama-generation-jobs')) generationCalls++;
+    throw new Error('Unexpected backend call: ' + url);
+  };
+  try {
+    const response = await handler(event('POST', JSON.stringify({
+      action: 'preflight_production',
+      job_id: '55555555-5555-4555-8555-555555555555',
+      project_id: '66666666-6666-4666-8666-666666666666',
+      episode_id: '77777777-7777-4777-8777-777777777777'
+    })));
+    assert.equal(response.statusCode, 409);
+    assert.equal(generationCalls, 0);
+  } finally {
+    globalThis.fetch = originalFetch;
+    for (const [key, value] of Object.entries({
+      DRAMA_CHATGPT_API_KEY: old.key, SUPABASE_URL: old.supabase,
+      SUPABASE_SERVICE_ROLE_KEY: old.service
+    })) {
+      if (value === undefined) delete process.env[key]; else process.env[key] = value;
+    }
+  }
+});
