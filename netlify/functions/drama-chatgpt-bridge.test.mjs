@@ -287,3 +287,34 @@ test('ChatGPT bridge lists existing projects and project episodes through scoped
     }
   }
 });
+
+test('ChatGPT bridge refuses GPU production queueing without explicit confirmation', async () => {
+  const originalFetch = globalThis.fetch;
+  const old = {
+    key: process.env.DRAMA_CHATGPT_API_KEY, url: process.env.URL,
+    supabase: process.env.SUPABASE_URL, service: process.env.SUPABASE_SERVICE_ROLE_KEY
+  };
+  process.env.DRAMA_CHATGPT_API_KEY = apiKey;
+  let fetchCount = 0;
+  globalThis.fetch = async () => { fetchCount++; throw new Error('No backend call should happen before explicit GPU confirmation.'); };
+  try {
+    const response = await handler(event('POST', {
+      action: 'queue_production',
+      job_id: '55555555-5555-4555-8555-555555555555',
+      project_id: '66666666-6666-4666-8666-666666666666',
+      episode_id: '77777777-7777-4777-8777-777777777777'
+    }));
+    const data = JSON.parse(response.body);
+    assert.equal(response.statusCode, 409);
+    assert.equal(data.requires_confirmation, true);
+    assert.equal(fetchCount, 0);
+  } finally {
+    globalThis.fetch = originalFetch;
+    for (const [key, value] of Object.entries({
+      DRAMA_CHATGPT_API_KEY: old.key, URL: old.url,
+      SUPABASE_URL: old.supabase, SUPABASE_SERVICE_ROLE_KEY: old.service
+    })) {
+      if (value === undefined) delete process.env[key]; else process.env[key] = value;
+    }
+  }
+});
