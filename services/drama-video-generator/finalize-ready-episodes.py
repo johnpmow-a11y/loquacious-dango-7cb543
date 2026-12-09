@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
 import os
 import subprocess
 import sys
@@ -72,11 +73,14 @@ def ready_scene_batch(jobs: list[dict]) -> bool:
         path = job.get("output_media_path")
         if not isinstance(path, str) or not (path.startswith("admin/drama-generated/") or path.startswith("r2://")):
             return False
+        raw_duration = job.get("output_duration_seconds")
+        if isinstance(raw_duration, bool):
+            return False
         try:
-            duration = float(job.get("output_duration_seconds"))
+            duration = float(raw_duration)
         except (TypeError, ValueError):
             return False
-        if not 0 < duration <= 30:
+        if not math.isfinite(duration) or not 0 < duration <= 30:
             return False
     total = sum(float(row["output_duration_seconds"]) for row in ordered)
     return abs(total - 600.0) <= 1.0
