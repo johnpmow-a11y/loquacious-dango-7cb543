@@ -295,8 +295,8 @@
         "x-openai-isConsequential": true
       },
       "get": {
-        "operationId": "getMovieStudioScreenplayStatus",
-        "summary": "Check a screenplay job and retrieve its screenplay when complete",
+        "operationId": "getMovieStudioResources",
+        "summary": "Discover Movie Studio projects, inspect episodes, or check screenplay and render status",
         "parameters": [
           {
             "name": "projects",
@@ -346,48 +346,276 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "properties": {
-                    "ok": {
-                      "type": "boolean"
-                    },
-                    "job_id": {
-                      "type": "string",
-                      "format": "uuid"
-                    },
-                    "status": {
-                      "type": "string",
-                      "enum": [
-                        "queued",
-                        "processing",
-                        "completed",
-                        "failed"
-                      ]
-                    },
-                    "model": {
-                      "type": "string"
-                    },
-                    "screenplay": {
+                  "oneOf": [
+                    {
                       "type": "object",
-                      "additionalProperties": true
+                      "required": [
+                        "ok",
+                        "projects"
+                      ],
+                      "properties": {
+                        "ok": {
+                          "type": "boolean"
+                        },
+                        "projects": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "required": [
+                              "id"
+                            ],
+                            "properties": {
+                              "id": {
+                                "type": "string",
+                                "format": "uuid"
+                              },
+                              "title": {
+                                "type": "string"
+                              },
+                              "genre": {
+                                "type": "string"
+                              },
+                              "logline": {
+                                "type": "string"
+                              },
+                              "created_at": {
+                                "type": "string"
+                              },
+                              "updated_at": {
+                                "type": "string"
+                              }
+                            }
+                          }
+                        }
+                      }
                     },
-                    "validation": {
+                    {
                       "type": "object",
-                      "additionalProperties": true
+                      "required": [
+                        "ok",
+                        "project",
+                        "episodes"
+                      ],
+                      "properties": {
+                        "ok": {
+                          "type": "boolean"
+                        },
+                        "project": {
+                          "type": "object",
+                          "required": [
+                            "id"
+                          ],
+                          "properties": {
+                            "id": {
+                              "type": "string",
+                              "format": "uuid"
+                            },
+                            "title": {
+                              "type": "string"
+                            },
+                            "genre": {
+                              "type": "string"
+                            },
+                            "logline": {
+                              "type": "string"
+                            },
+                            "project_data": {
+                              "type": "object",
+                              "additionalProperties": true
+                            }
+                          }
+                        },
+                        "episodes": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "required": [
+                              "id",
+                              "movie_project_id",
+                              "episode_number",
+                              "status"
+                            ],
+                            "properties": {
+                              "id": {
+                                "type": "string",
+                                "format": "uuid"
+                              },
+                              "movie_project_id": {
+                                "type": "string",
+                                "format": "uuid"
+                              },
+                              "episode_number": {
+                                "type": "integer"
+                              },
+                              "title": {
+                                "type": "string"
+                              },
+                              "synopsis": {
+                                "type": "string"
+                              },
+                              "status": {
+                                "type": "string"
+                              },
+                              "production_status": {
+                                "type": "string"
+                              },
+                              "created_at": {
+                                "type": "string"
+                              },
+                              "updated_at": {
+                                "type": "string"
+                              }
+                            }
+                          }
+                        }
+                      }
                     },
-                    "error": {
-                      "type": "string"
-                    },
-                    "episode": {
+                    {
                       "type": "object",
-                      "additionalProperties": true,
-                      "description": "Present when episode_id is supplied. Includes scene counts and a short-lived video_url only after the episode is ready."
+                      "required": [
+                        "ok",
+                        "episode"
+                      ],
+                      "properties": {
+                        "ok": {
+                          "type": "boolean"
+                        },
+                        "episode": {
+                          "type": "object",
+                          "required": [
+                            "id",
+                            "status",
+                            "scene_counts",
+                            "scene_job_count",
+                            "video_url"
+                          ],
+                          "properties": {
+                            "id": {
+                              "type": "string",
+                              "format": "uuid"
+                            },
+                            "episode_number": {
+                              "type": "integer"
+                            },
+                            "title": {
+                              "type": "string"
+                            },
+                            "status": {
+                              "type": "string"
+                            },
+                            "production_status": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "approved": {
+                              "type": "boolean"
+                            },
+                            "quality_check_passed": {
+                              "type": "boolean"
+                            },
+                            "visual_reviewed": {
+                              "type": "boolean"
+                            },
+                            "scene_counts": {
+                              "type": "object",
+                              "properties": {
+                                "queued": {
+                                  "type": "integer"
+                                },
+                                "running": {
+                                  "type": "integer"
+                                },
+                                "ready": {
+                                  "type": "integer"
+                                },
+                                "failed": {
+                                  "type": "integer"
+                                },
+                                "cancelled": {
+                                  "type": "integer"
+                                }
+                              },
+                              "required": [
+                                "queued",
+                                "running",
+                                "ready",
+                                "failed",
+                                "cancelled"
+                              ]
+                            },
+                            "scene_job_count": {
+                              "type": "integer"
+                            },
+                            "video_url": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "video_url_expires_in_seconds": {
+                              "type": [
+                                "integer",
+                                "null"
+                              ]
+                            }
+                          }
+                        }
+                      }
+                    },
+                    {
+                      "type": "object",
+                      "required": [
+                        "ok",
+                        "job_id",
+                        "status"
+                      ],
+                      "properties": {
+                        "ok": {
+                          "type": "boolean"
+                        },
+                        "job_id": {
+                          "type": "string",
+                          "format": "uuid"
+                        },
+                        "status": {
+                          "type": "string",
+                          "enum": [
+                            "queued",
+                            "processing",
+                            "completed",
+                            "failed"
+                          ]
+                        },
+                        "updated_at": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "model": {
+                          "type": "string"
+                        },
+                        "screenplay": {
+                          "type": [
+                            "object",
+                            "null"
+                          ],
+                          "additionalProperties": true
+                        },
+                        "validation": {
+                          "type": [
+                            "object",
+                            "null"
+                          ],
+                          "additionalProperties": true
+                        },
+                        "error": {
+                          "type": "string"
+                        }
+                      }
                     }
-                  },
-                  "required": [
-                    "ok",
-                    "job_id",
-                    "status"
                   ]
                 }
               }
@@ -400,7 +628,7 @@
             "description": "Screenplay job not found."
           }
         },
-        "description": "Read-only discovery and status. Use projects=1 to list existing projects; project_id to retrieve one project's continuity and episode list; episode_id to retrieve episode progress and a signed video URL only after the episode is ready; or job_id to retrieve screenplay job status and the completed screenplay."
+        "description": "Read-only lookup. Use exactly one selector: projects=1 to list projects; project_id to read one project's creative context and its episodes; episode_id to read render progress and receive a signed private playback URL only when the episode is ready; or job_id to read screenplay status and retrieve the screenplay when complete."
       }
     }
   },
