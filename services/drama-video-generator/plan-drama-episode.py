@@ -214,6 +214,17 @@ def build_plan(script: dict, episode_id: str, workflow: dict, character_bible: d
         "yoruba": "yor", "yor": "yor",
         "nigerian pidgin": "pcm", "pidgin": "pcm", "pcm": "pcm",
     }
+
+    def resolve_naija_language_prefix(value: str) -> str | None:
+        normalized = " ".join(value.lower().replace("_", " ").split())
+        # Accept regional/accent labels such as "Yoruba (Lagos)" and
+        # "Igbo - Onitsha" without treating unrelated languages as aliases.
+        for language_name, prefix in sorted(naija_language_prefixes.items(), key=lambda item: -len(item[0])):
+            if normalized == language_name or normalized.startswith(language_name + " ") or normalized.startswith(language_name + " (") or normalized.startswith(language_name + " -"):
+                return prefix
+        if normalized.startswith("pidgin english") or normalized.startswith("nigerian pidgin"):
+            return "pcm"
+        return None
     seen = set()
     jobs = []
     total_duration = 0.0
@@ -272,7 +283,7 @@ def build_plan(script: dict, episode_id: str, workflow: dict, character_bible: d
                 (prefixes for name, prefixes in voice_families.items() if name in speaker_language_key),
                 None,
             )
-            speaker_naija_prefix = naija_language_prefixes.get(speaker_language_key)
+            speaker_naija_prefix = resolve_naija_language_prefix(speaker_language_key)
             if speaker_language_family is None and speaker_naija_prefix is None:
                 raise ValueError(
                     f"No installed local voice family for character {speaker!r}'s spoken language "
