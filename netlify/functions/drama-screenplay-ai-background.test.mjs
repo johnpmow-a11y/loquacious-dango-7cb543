@@ -53,3 +53,21 @@ test('background screenplay worker rejects public requests without admin or priv
   else process.env.DRAMA_SCHEDULER_SECRET=originalSecret;
  }
 });
+
+
+test('internal scheduler authentication derives a private token from the existing server-only Supabase key', async () => {
+ const {getInternalSchedulerSecret,isInternalSchedulerSecret}=await import('./_lib/drama-scheduler-auth.mjs');
+ const oldKey=process.env.SUPABASE_SERVICE_ROLE_KEY;
+ const oldSecret=process.env.DRAMA_SCHEDULER_SECRET;
+ process.env.SUPABASE_SERVICE_ROLE_KEY='existing-server-only-service-role-key-for-test';
+ delete process.env.DRAMA_SCHEDULER_SECRET;
+ try{
+  const derived=getInternalSchedulerSecret();
+  assert.equal(derived.length,64);
+  assert.equal(isInternalSchedulerSecret(derived),true);
+  assert.equal(isInternalSchedulerSecret(derived+'x'),false);
+ }finally{
+  if(oldKey===undefined)delete process.env.SUPABASE_SERVICE_ROLE_KEY;else process.env.SUPABASE_SERVICE_ROLE_KEY=oldKey;
+  if(oldSecret===undefined)delete process.env.DRAMA_SCHEDULER_SECRET;else process.env.DRAMA_SCHEDULER_SECRET=oldSecret;
+ }
+});
