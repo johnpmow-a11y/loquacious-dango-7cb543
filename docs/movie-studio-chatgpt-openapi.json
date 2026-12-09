@@ -19,8 +19,8 @@
     "/drama-chatgpt-bridge": {
       "post": {
         "operationId": "movieStudioRequest",
-        "summary": "Create a screenplay or queue an approved 10-minute episode for production",
-        "description": "Send a natural-language movie brief to create a screenplay, or submit a completed screenplay to the existing GPU scene queue. Production queueing requires an explicit confirm_gpu_generation=true and ChatGPT must request user confirmation first. Queueing does not approve or publish the episode. Queueing is consequential and can start GPU work, so ChatGPT must ask the user for confirmation before calling this action.",
+        "summary": "Create a screenplay, preflight an episode, or queue approved production",
+        "description": "Send a natural-language movie brief to create a screenplay; run a read-only preflight for a completed screenplay; or submit a completed screenplay to the existing GPU scene queue. Preflight never starts GPU work. Production queueing requires confirm_gpu_generation=true and ChatGPT must request user confirmation first. Queueing does not approve or publish the episode.",
         "requestBody": {
           "required": true,
           "content": {
@@ -83,6 +83,34 @@
                       }
                     },
                     "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "required": [
+                      "action",
+                      "job_id",
+                      "project_id",
+                      "episode_id"
+                    ],
+                    "properties": {
+                      "action": {
+                        "type": "string",
+                        "const": "preflight_production"
+                      },
+                      "job_id": {
+                        "type": "string",
+                        "format": "uuid"
+                      },
+                      "project_id": {
+                        "type": "string",
+                        "format": "uuid"
+                      },
+                      "episode_id": {
+                        "type": "string",
+                        "format": "uuid"
+                      }
+                    },
+                    "additionalProperties": false
                   }
                 ]
               }
@@ -90,6 +118,67 @@
           }
         },
         "responses": {
+          "200": {
+            "description": "Read-only production preflight passed. No GPU work was started.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "ok",
+                    "ready_to_queue",
+                    "gpu_started",
+                    "scene_count",
+                    "target_runtime_seconds"
+                  ],
+                  "properties": {
+                    "ok": {
+                      "type": "boolean"
+                    },
+                    "ready_to_queue": {
+                      "type": "boolean"
+                    },
+                    "gpu_started": {
+                      "type": "boolean",
+                      "const": false
+                    },
+                    "job_id": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "project_id": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "episode_id": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "scene_count": {
+                      "type": "integer",
+                      "const": 111
+                    },
+                    "target_runtime_seconds": {
+                      "type": "integer",
+                      "const": 600
+                    },
+                    "multi_character_scene_count": {
+                      "type": "integer"
+                    },
+                    "character_reference_scene_count": {
+                      "type": "integer"
+                    },
+                    "approved_opening_frame_scene_count": {
+                      "type": "integer"
+                    },
+                    "message": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
           "202": {
             "description": "Screenplay job accepted, or all 111 validated scenes submitted to the existing GPU scene queue after explicit confirmation.",
             "content": {
