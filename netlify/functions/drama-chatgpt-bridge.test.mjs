@@ -392,3 +392,206 @@ test('ChatGPT bridge preflight is read-only and does not enqueue GPU scenes', as
     }
   }
 });
+
+function validProductionFixture() {
+  const projectId = '66666666-6666-4666-8666-666666666666';
+  const episodeId = '77777777-7777-4777-8777-777777777777';
+  const character = {
+    appearance: 'A warm, expressive adult woman with consistent facial features.',
+    identity_anchor: 'Amara has a consistent face, age, hair and proportions.',
+    age: '29', hair_style: 'natural shoulder-length curls', hair_length: 'shoulder',
+    hair_texture: 'curly', hair_colour: 'black', skin_tone: 'deep brown',
+    build: 'average', distinctive_features: 'small beauty mark near left cheek',
+    wardrobe_palette: 'earth tones', wardrobe_items: 'plain blouse and skirt',
+    footwear: 'flat shoes', accessories: 'small earrings',
+    spoken_language: 'English', voice: 'af_heart'
+  };
+  const scenes = Array.from({ length: 111 }, (_, index) => ({
+    scene_number: index + 1,
+    duration_seconds: 600 / 111,
+    location: 'A lived-in family home in Lagos.',
+    action: 'Amara enters the room, looks toward the window and speaks with quiet determination.',
+    characters: ['Amara'],
+    time_of_day: 'Afternoon',
+    continuity_notes: 'Keep Amara’s face, hair, wardrobe and location consistent.',
+    dialogue: [{ speaker: 'Amara', text: 'We will find a way forward.', voice: 'af_heart', speed: 1 }]
+  }));
+  const screenplay = {
+    episode_number: 1,
+    title: 'A New Beginning',
+    synopsis: 'A family begins to rebuild.',
+    continuity_notes: 'Amara decides to take the next step.',
+    ending_state: 'Amara has made her decision.',
+    production_profile: { country: 'Nigeria', language: 'English', subtitle_language: 'English' },
+    production_bible: {
+      setting_country: 'Nigeria', setting_region_or_city: 'Lagos',
+      time_period: '2026', cultural_grounding: 'Contemporary Lagos life.',
+      language_and_register: 'Natural Nigerian English.',
+      visual_rules: 'Locally grounded homes and streets.',
+      avoid_stereotypes_notes: 'Avoid generic or stereotyped depictions.'
+    },
+    character_bible: { characters: { Amara: character } },
+    scenes
+  };
+  const workflow = {
+    '1': { class_type: 'CLIPTextEncode', inputs: { text: '{{DRAMA_PROMPT}}' } },
+    '2': { class_type: 'SaveVideo', inputs: { filename_prefix: 'test' } }
+  };
+  return { projectId, episodeId, screenplay, workflow, character };
+}
+
+function configureBridgeTestEnvironment() {
+  const keys = [
+    'DRAMA_CHATGPT_API_KEY', 'URL', 'SUPABASE_URL',
+    'SUPABASE_SERVICE_ROLE_KEY', 'DRAMA_SCHEDULER_SECRET',
+    'DRAMA_VIDEO_CONVERTER_URL'
+  ];
+  const previous = Object.fromEntries(keys.map(key => [key, process.env[key]]));
+  process.env.DRAMA_CHATGPT_API_KEY = apiKey;
+  process.env.URL = 'https://studio.example';
+  process.env.SUPABASE_URL = 'https://example.supabase.co';
+  process.env.SUPABASE_SERVICE_ROLE_KEY = 'server-only-service-role-key-for-bridge-test';
+  process.env.DRAMA_SCHEDULER_SECRET = 'private-scheduler-secret-for-bridge-test-32';
+  delete process.env.DRAMA_VIDEO_CONVERTER_URL;
+  return () => {
+    for (const [key, value] of Object.entries(previous)) {
+      if (value === undefined) delete process.env[key];
+      else process.env[key] = value;
+    }
+  };
+}
+
+test('preflight validates a complete 111-scene production plan without queueing GPU work', async () => {
+  const originalFetch = globalThis.fetch;
+  const restore = configureBridgeTestEnvironment();
+  const fixture = validProductionFixture();
+  const jobId = '88888888-8888-4888-8888-888888888888';
+  let generationCalls = 0;
+  globalThis.fetch = async (url, options = {}) => {
+    const target = String(url);
+    if (target.includes('/rest/v1/aam_ai_studio_jobs')) {
+      return new Response(JSON.stringify([{
+        id: jobId, studio_type: 'movie', status: 'completed', model: 'test-model',
+        metadata: { kind: 'screenplay', result: { screenplay: fixture.screenplay } }
+      }]), { status: 200 });
+    }
+    if (target.endsWith('/.netlify/functions/drama-episodes')) {
+      const body = JSON.parse(options.body || '{}');
+      if (body.action === 'projects_list') {
+        return new Response(JSON.stringify({ ok: true, projects: [{
+          id: fixture.projectId, project_data: { characters: { Amara: fixture.character } }
+        }] }), { status: 200 });
+      }
+      if (body.action === 'list') {
+        return new Response(JSON.stringify({ ok: true, episodes: [{
+          id: fixture.episodeId, movie_project_id: fixture.projectId,
+          episode_number: 1, title: 'A New Beginning', status: 'draft', production_status: 'queued'
+        }] }), { status: 200 });
+      }
+      if (body.action === 'opening_frame_list') {
+        return new Response(JSON.stringify({ ok: true, frames: [] }), { status: 200 });
+      }
+      throw new Error('Unexpected Episode Library action: ' + body.action);
+    }
+    if (target.endsWith('/wan21-t2v-1.3b-api.json')) {
+      return new Response(JSON.stringify(fixture.workflow), { status: 200 });
+    }
+    if (target.endsWith('/.netlify/functions/drama-generation-jobs')) {
+      generationCalls++;
+      throw new Error('Read-only preflight must never enqueue scenes.');
+    }
+    throw new Error('Unexpected fetch: ' + target);
+  };
+  try {
+    const response = await handler(event('POST', JSON.stringify({
+      action: 'preflight_production', job_id: jobId,
+      project_id: fixture.projectId, episode_id: fixture.episodeId
+    })));
+    const data = JSON.parse(response.body);
+    assert.equal(response.statusCode, 200);
+    assert.equal(data.ready_to_queue, true);
+    assert.equal(data.gpu_started, false);
+    assert.equal(data.scene_count, 111);
+    assert.equal(data.target_runtime_seconds, 600);
+    assert.equal(generationCalls, 0);
+  } finally {
+    globalThis.fetch = originalFetch;
+    restore();
+  }
+});
+
+test('confirmed production submits exactly 111 validated scenes and persists project continuity', async () => {
+  const originalFetch = globalThis.fetch;
+  const restore = configureBridgeTestEnvironment();
+  const fixture = validProductionFixture();
+  const jobId = '88888888-8888-4888-8888-888888888888';
+  const queued = [];
+  let projectUpdate = null;
+  globalThis.fetch = async (url, options = {}) => {
+    const target = String(url);
+    if (target.includes('/rest/v1/aam_ai_studio_jobs')) {
+      return new Response(JSON.stringify([{
+        id: jobId, studio_type: 'movie', status: 'completed', model: 'test-model',
+        metadata: { kind: 'screenplay', result: { screenplay: fixture.screenplay } }
+      }]), { status: 200 });
+    }
+    if (target.endsWith('/.netlify/functions/drama-episodes')) {
+      const body = JSON.parse(options.body || '{}');
+      if (body.action === 'projects_list') {
+        return new Response(JSON.stringify({ ok: true, projects: [{
+          id: fixture.projectId, title: 'Test Project',
+          project_data: { characters: { Amara: fixture.character }, story_arc_archive: [] }
+        }] }), { status: 200 });
+      }
+      if (body.action === 'list') {
+        return new Response(JSON.stringify({ ok: true, episodes: [{
+          id: fixture.episodeId, movie_project_id: fixture.projectId,
+          episode_number: 1, title: 'A New Beginning', synopsis: 'A family rebuilds.',
+          status: 'draft', production_status: 'queued'
+        }] }), { status: 200 });
+      }
+      if (body.action === 'opening_frame_list') {
+        return new Response(JSON.stringify({ ok: true, frames: [] }), { status: 200 });
+      }
+      if (body.action === 'project_update') {
+        projectUpdate = body.project_data;
+        return new Response(JSON.stringify({ ok: true, project: { id: fixture.projectId } }), { status: 200 });
+      }
+      throw new Error('Unexpected Episode Library action: ' + body.action);
+    }
+    if (target.endsWith('/wan21-t2v-1.3b-api.json')) {
+      return new Response(JSON.stringify(fixture.workflow), { status: 200 });
+    }
+    if (target.endsWith('/.netlify/functions/drama-generation-jobs')) {
+      const body = JSON.parse(options.body || '{}');
+      queued.push(body);
+      return new Response(JSON.stringify({ ok: true, already_queued: false }), { status: 200 });
+    }
+    throw new Error('Unexpected fetch: ' + target);
+  };
+  try {
+    const response = await handler(event('POST', JSON.stringify({
+      action: 'queue_production', job_id: jobId,
+      project_id: fixture.projectId, episode_id: fixture.episodeId,
+      confirm_gpu_generation: true
+    })));
+    const data = JSON.parse(response.body);
+    assert.equal(response.statusCode, 202);
+    assert.equal(data.queued_scene_count, 111);
+    assert.equal(data.total_scene_count, 111);
+    assert.equal(data.target_runtime_seconds, 600);
+    assert.equal(data.continuity_saved, true);
+    assert.equal(queued.length, 111);
+    assert.deepEqual(queued.map(item => item.scene_number), Array.from({ length: 111 }, (_, i) => i + 1));
+    assert.ok(queued.every(item => item.expected_duration_seconds === 600 / 111));
+    assert.ok(queued.every(item => item.episode_id === fixture.episodeId));
+    assert.ok(projectUpdate);
+    assert.equal(projectUpdate.story_arc_archive[0].source_status, 'screenplay_queued');
+    assert.equal(projectUpdate.characters.Amara.voice, 'af_heart');
+    assert.ok(queued.every(item => typeof item.internal_scheduler_secret === 'string'));
+  } finally {
+    globalThis.fetch = originalFetch;
+    restore();
+  }
+});
+
