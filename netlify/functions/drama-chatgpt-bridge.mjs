@@ -149,6 +149,329 @@ async function callEpisodeLibrary(action, fields = {}) {
   return data;
 }
 
+
+const VOICE_FAMILIES = {
+  english: ['a', 'b'], spanish: ['e'], french: ['f'], hindi: ['h'],
+  italian: ['i'], japanese: ['j'], mandarin: ['z'], chinese: ['z'], portuguese: ['p']
+};
+const NAIJA_VOICE_FAMILIES = {
+  hausa: 'hau', igbo: 'ig', yoruba: 'yor', 'nigerian pidgin': 'pcm', pidgin: 'pcm'
+};
+const VOICE_PATTERN = /^(?:[abefhijpz][fm]_[a-z]+|naija:(?:hau|ig|yor|pcm):[A-Za-z0-9_-]+)$/i;
+
+function voiceAllowed(voice, language) {
+  const key = String(language || '').trim().toLowerCase();
+  const kokoro = Object.entries(VOICE_FAMILIES)
+    .filter(([name]) => key.includes(name))
+    .flatMap(([, prefixes]) => prefixes);
+  const naija = Object.entries(NAIJA_VOICE_FAMILIES)
+    .filter(([name]) => key === name || key.includes(name))
+    .map(([, code]) => code);
+  const value = String(voice || '');
+  const match = value.match(/^naija:(hau|ig|yor|pcm):[A-Za-z0-9_-]+$/i);
+  return match ? naija.includes(match[1].toLowerCase())
+    : Boolean(kokoro.length && VOICE_PATTERN.test(value) && kokoro.includes(value[0].toLowerCase()));
+}
+
+function makeScenePrompt(scene, characters, productionBible, profile, continuityNotes) {
+  const locks = scene.characters.map(name => {
+    const character = characters[name];
+    const fixed = [
+      'age', 'hair_style', 'hair_length', 'hair_texture', 'hair_colour', 'skin_tone',
+      'build', 'distinctive_features', 'wardrobe_palette', 'wardrobe_items', 'footwear', 'accessories'
+    ].filter(key => String(character[key] || '').trim())
+      .map(key => key.replaceAll('_', ' ') + ': ' + String(character[key]).trim());
+    return name + ' [FIXED CHARACTER IDENTITY: ' + String(character.identity_anchor).trim() +
+      '; appearance: ' + String(character.appearance).trim() +
+      '; spoken language: ' + String(character.spoken_language || profile.language).trim() +
+      '; ' + fixed.join('; ') +
+      '; do not alter face, age, hair, proportions or wardrobe between shots]';
+  });
+  return [
+    'Photorealistic live-action cinematic footage with real human actors, natural skin texture, realistic facial proportions, physically plausible motion and authentic locations; never animation or CGI.',
+    'Production country and cultural setting: ' + productionBible.setting_country + '; region or city: ' + productionBible.setting_region_or_city + '; period: ' + productionBible.time_period + '.',
+    'Cultural grounding: ' + productionBible.cultural_grounding + '. Language and register: ' + productionBible.language_and_register + '.',
+    'Geographic and visual rules: ' + productionBible.visual_rules + '. Avoid stereotypes or unsupported cultural assumptions: ' + productionBible.avoid_stereotypes_notes + '.',
+    'Episode primary language: ' + profile.language + '. Character spoken-language and voice assignments: ' +
+      scene.characters.map(name => name + ' speaks ' + String(characters[name].spoken_language || profile.language) +
+        ' using voice ' + String(characters[name].voice)).join('; ') + '.',
+    'Accent guidance: ' + (profile.accent || 'use each character’s natural regional accent as specified in the character bible') + '.',
+    'Subtitle language: ' + (profile.subtitle_language || profile.language) + '.',
+    'Location: ' + scene.location + '.', 'Action: ' + scene.action + '.',
+    'Characters and locked appearance: ' + locks.join(' ') + '.',
+    'Continuity: ' + (scene.continuity_notes || continuityNotes || 'Keep recurring identities, ages, faces, hair, body proportions and wardrobes consistent.'),
+    scene.time_of_day ? 'Time and lighting: ' + scene.time_of_day + '.' : '',
+    profile.visual_style || ''
+  ].filter(Boolean).join(' ');
+}
+
+async function callGenerationQueue(fields) {
+  const rawBase = String(process.env.URL || '');
+  const base = rawBase.endsWith('/') ? rawBase.slice(0, -1) : rawBase;
+  const secret = getInternalSchedulerSecret();
+  if (!base.startsWith('https://') || secret.length < 32) {
+    throw new Error('The private Movie Studio scene-queue service is not configured.');
+  }
+  const response = await fetch(base + '/.netlify/functions/drama-generation-jobs', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ action: 'enqueue', ...fields, internal_scheduler_secret: secret }),
+    cache: 'no-store',
+    signal: AbortSignal.timeout(20000)
+  });
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error(data.error || 'The existing scene queue rejected a production scene.');
+  return data;
+}
+
+async function fetchWorkflow(base, path) {
+  const response = await fetch(base + '/' + path, {
+    cache: 'no-store',
+    signal: AbortSignal.timeout(15000)
+  });
+  if (!response.ok) throw new Error('The existing Studio workflow could not be loaded: ' + path);
+  const workflow = await response.json().catch(() => null);
+  if (!workflow || typeof workflow !== 'object' || Array.isArray(workflow)) {
+    throw new Error('The existing Studio workflow is invalid: ' + path);
+  }
+  return workflow;
+}
+
+async function queueProduction(body) {
+  if (body.confirm_gpu_generation !== true) {
+    return json(409, {
+      ok: false,
+      requires_confirmation: true,
+      error: 'GPU generation was not started. Confirm that you want to queue all 111 scenes for rendering.'
+    });
+  }
+  const jobId = String(body.job_id || '');
+  const projectId = String(body.project_id || '');
+  const episodeId = String(body.episode_id || '');
+  if (!UUID.test(jobId) || !UUID.test(projectId) || !UUID.test(episodeId)) {
+    return json(400, { error: 'Provide valid screenplay job, project and episode IDs.' });
+  }
+  const job = await getScreenplayJob(jobId);
+  if (!job || job.status !== 'completed') {
+    return json(409, { error: 'The selected screenplay job must be completed before production can be queued.' });
+  }
+  const screenplay = job.metadata?.result?.screenplay;
+  const scenes = screenplay?.scenes;
+  const characters = screenplay?.character_bible?.characters;
+  const bible = screenplay?.production_bible;
+  const requiredBible = [
+    'setting_country', 'setting_region_or_city', 'time_period', 'cultural_grounding',
+    'language_and_register', 'visual_rules', 'avoid_stereotypes_notes'
+  ];
+  if (!Array.isArray(scenes) || scenes.length !== 111 || !characters ||
+      typeof characters !== 'object' || Array.isArray(characters) ||
+      !bible || requiredBible.some(key => !String(bible[key] || '').trim())) {
+    return json(409, { error: 'The completed screenplay is missing its 111 scenes, character bible or complete production bible. No scene was queued.' });
+  }
+  const total = scenes.reduce((sum, scene) => sum + Number(scene?.duration_seconds || 0), 0);
+  const ordered = [...scenes].sort((a, b) => Number(a?.scene_number) - Number(b?.scene_number));
+  if (ordered.some((scene, index) => Number(scene?.scene_number) !== index + 1) ||
+      ordered.some(scene => !Number.isFinite(Number(scene.duration_seconds)) ||
+        Number(scene.duration_seconds) < 1 || Number(scene.duration_seconds) > 30) ||
+      Math.abs(total - 600) > 0.05) {
+    return json(409, { error: 'The screenplay must contain 111 consecutive scenes totalling exactly 600 seconds, with each scene between 1 and 30 seconds. No scene was queued.' });
+  }
+
+  const [projectResult, episodeResult] = await Promise.all([
+    callEpisodeLibrary('projects_list'),
+    callEpisodeLibrary('list', { movie_project_id: projectId })
+  ]);
+  const project = (projectResult.projects || []).find(item => String(item.id) === projectId);
+  const episode = (episodeResult.episodes || []).find(item => String(item.id) === episodeId);
+  if (!project || !episode || String(episode.movie_project_id || '') !== projectId) {
+    return json(404, { error: 'The selected episode does not belong to the selected Movie Studio project.' });
+  }
+  if (episode.status === 'published' || ['published', 'approved'].includes(String(episode.production_status || '').toLowerCase())) {
+    return json(409, { error: 'An approved or published episode cannot accept new scene jobs.' });
+  }
+  if (Number(screenplay.episode_number) !== Number(episode.episode_number)) {
+    return json(409, { error: 'The screenplay episode number does not match the selected episode. No scene was queued.' });
+  }
+  const projectData = project.project_data && typeof project.project_data === 'object' ? project.project_data : {};
+  const savedCharacters = projectData.characters && typeof projectData.characters === 'object' ? projectData.characters : {};
+  const savedReferences = projectData.character_references && typeof projectData.character_references === 'object'
+    ? projectData.character_references : {};
+  const mergedCharacters = { ...savedCharacters, ...characters };
+  const profile = {
+    ...(projectData.production_profile || {}),
+    ...(screenplay.production_profile || {}),
+    country: String(bible.setting_country),
+    language: String(screenplay.production_profile?.language || bible.language_and_register),
+    accent: String(screenplay.production_profile?.accent || projectData.production_profile?.accent || ''),
+    subtitle_language: String(screenplay.production_profile?.subtitle_language || bible.language_and_register)
+  };
+  const requiredCharacterFields = [
+    'age', 'hair_style', 'hair_length', 'hair_texture', 'hair_colour', 'skin_tone',
+    'build', 'wardrobe_palette', 'wardrobe_items', 'identity_anchor'
+  ];
+  const prepared = [];
+  for (const scene of ordered) {
+    const sceneNumber = Number(scene.scene_number);
+    const cast = Array.isArray(scene.characters) ? scene.characters.map(name => String(name || '').trim()) : [];
+    if (!String(scene.location || '').trim() || !String(scene.action || '').trim() ||
+        !String(scene.time_of_day || '').trim() || !String(scene.continuity_notes || '').trim() ||
+        !cast.length || cast.length > 3 || cast.some(name => !name) ||
+        new Set(cast.map(name => name.toLowerCase())).size !== cast.length ||
+        !Array.isArray(scene.dialogue) || !scene.dialogue.length || scene.dialogue.length > 80) {
+      return json(409, { error: 'Scene ' + sceneNumber + ' is incomplete or exceeds the three-character limit. Nothing was queued.' });
+    }
+    for (const name of cast) {
+      const character = mergedCharacters[name];
+      if (!character || !String(character.appearance || '').trim() ||
+          requiredCharacterFields.some(key => !String(character[key] || '').trim())) {
+        return json(409, { error: 'Character "' + name + '" in scene ' + sceneNumber + ' is missing locked identity details. Nothing was queued.' });
+      }
+    }
+    const speakerNames = new Set();
+    const dialogue = [];
+    for (const line of scene.dialogue) {
+      const speaker = String(line?.speaker || '').trim();
+      const spokenText = String(line?.text || '').trim();
+      const character = mergedCharacters[speaker];
+      const language = character?.spoken_language || profile.language;
+      const voice = String(line?.voice || character?.voice || '');
+      const speed = line?.speed == null ? 1 : Number(line.speed);
+      if (!cast.includes(speaker) || !spokenText || !character ||
+          !voiceAllowed(voice, language) || voice !== String(character.voice || '') ||
+          !Number.isFinite(speed) || speed < 0.5 || speed > 1.5) {
+        return json(409, { error: 'Scene ' + sceneNumber + ' has a dialogue speaker, voice assignment or speed that does not match the character bible. Nothing was queued.' });
+      }
+      speakerNames.add(speaker);
+      dialogue.push({
+        speaker, text: spokenText,
+        ...(String(line.subtitle_text || '').trim() ? { subtitle_text: String(line.subtitle_text).trim() } : {}),
+        voice, speed
+      });
+    }
+    if (speakerNames.size === 0) return json(409, { error: 'Scene ' + sceneNumber + ' has no valid speaking character.' });
+    const prompt = makeScenePrompt(scene, mergedCharacters, bible, profile, screenplay.continuity_notes || projectData.continuity_notes || '');
+    if (prompt.length < 10 || prompt.length > 12000) {
+      return json(409, { error: 'Scene ' + sceneNumber + ' has an invalid or oversized generation prompt. Nothing was queued.' });
+    }
+    prepared.push({
+      scene_number: sceneNumber,
+      prompt,
+      negative_prompt: String(scene.negative_prompt || 'cartoon, anime, CGI, distorted face, duplicate people, extra limbs, flicker, text, watermark'),
+      expected_duration_seconds: Number(scene.duration_seconds),
+      dialogue,
+      audio_layers: Array.isArray(scene.audio_layers) ? scene.audio_layers : [],
+      characters: cast
+    });
+  }
+
+  const rawBase = String(process.env.URL || '');
+  const base = rawBase.endsWith('/') ? rawBase.slice(0, -1) : rawBase;
+  if (!base.startsWith('https://')) throw new Error('The Movie Studio public workflow host is not configured.');
+  const framesResult = await callEpisodeLibrary('opening_frame_list', { movie_project_id: projectId, status: 'approved' });
+  const frames = Array.isArray(framesResult.frames) ? framesResult.frames : [];
+  const findFrame = scene => {
+    const names = scene.characters.map(name => String(name).trim());
+    return frames.find(frame => {
+      const manifest = Array.isArray(frame.reference_manifest) ? frame.reference_manifest : [];
+      return String(frame.episode_id || '') === episodeId &&
+        Number(frame.scene_number) === Number(scene.scene_number) &&
+        manifest.length === names.length &&
+        manifest.every((item, index) => String(item?.character_name || '').trim().toLowerCase() === names[index].toLowerCase());
+    }) || null;
+  };
+  const missingFrame = prepared.find(scene => scene.characters.length > 1 && !findFrame(scene));
+  if (missingFrame) {
+    return json(409, { error: 'Scene ' + missingFrame.scene_number + ' has multiple characters but no administrator-approved opening frame for this exact episode, scene and cast order. No scene was queued.' });
+  }
+  const hasReference = prepared.some(scene => scene.characters.length === 1 && savedReferences[scene.characters[0]]?.storage_path);
+  const hasGroupFrame = prepared.some(scene => Boolean(findFrame(scene)));
+  const standardWorkflow = await fetchWorkflow(base, 'wan21-t2v-1.3b-api.json');
+  const referenceWorkflow = hasReference || hasGroupFrame
+    ? await fetchWorkflow(base, 'wan22-ti2v-5b-i2v-api.json') : null;
+  const queuePlan = prepared.map(scene => {
+    const frame = findFrame(scene);
+    let workflow = standardWorkflow;
+    if (frame) {
+      workflow = JSON.parse(JSON.stringify(referenceWorkflow));
+      let replaced = 0;
+      for (const node of Object.values(workflow)) {
+        if (node?.class_type === 'LoadImage' && node.inputs?.image === '{{DRAMA_REFERENCE_IMAGE}}') {
+          node.inputs.image = '{{DRAMA_APPROVED_OPENING_FRAME}}';
+          replaced++;
+        }
+      }
+      if (replaced !== 1) throw new Error('The approved-frame workflow must contain exactly one image input.');
+      workflow.__drama_approved_opening_frame = {
+        frame_id: frame.id,
+        scene_characters: scene.characters
+      };
+    } else if (scene.characters.length === 1) {
+      const reference = savedReferences[scene.characters[0]];
+      if (reference?.storage_path) {
+        workflow = JSON.parse(JSON.stringify(referenceWorkflow));
+        workflow.__drama_character_references = [{
+          character_name: scene.characters[0],
+          storage_path: reference.storage_path,
+          mime_type: reference.mime_type
+        }];
+      }
+    }
+    return { ...scene, workflow };
+  });
+
+  let queued = 0;
+  let lastError = null;
+  for (const scene of queuePlan) {
+    try {
+      await callGenerationQueue({ episode_id: episodeId, ...scene });
+      queued++;
+    } catch (error) {
+      lastError = String(error?.message || 'Scene queue failed.');
+      break;
+    }
+  }
+  const archive = Array.isArray(projectData.story_arc_archive) ? [...projectData.story_arc_archive] : [];
+  const snapshot = {
+    episode_number: Number(episode.episode_number),
+    title: String(episode.title || screenplay.title || ('Episode ' + episode.episode_number)),
+    synopsis: String(episode.synopsis || screenplay.synopsis || '').slice(0, 3000),
+    ending_state: String(screenplay.ending_state || screenplay.continuity_notes || '').slice(0, 5000),
+    continuity_notes: String(screenplay.continuity_notes || '').slice(0, 5000),
+    source_status: queued === 111 ? 'screenplay_queued' : 'screenplay_partially_queued',
+    production_status: queued === 111 ? 'queued' : 'partially_queued',
+    queued_scene_count: queued
+  };
+  const previousIndex = archive.findIndex(item => Number(item.episode_number) === snapshot.episode_number);
+  if (previousIndex >= 0 && archive[previousIndex].source_status === 'canonical_import') {
+    // Approved canonical continuity is authoritative; do not overwrite it with a queued draft.
+  } else if (previousIndex >= 0) archive[previousIndex] = { ...archive[previousIndex], ...snapshot };
+  else archive.push(snapshot);
+  archive.sort((a, b) => Number(a.episode_number) - Number(b.episode_number));
+  const updatedProjectData = {
+    ...projectData,
+    characters: mergedCharacters,
+    production_profile: profile,
+    production_bible: bible,
+    continuity_notes: [projectData.continuity_notes, screenplay.continuity_notes].filter(Boolean).join('\n\n').slice(-8000),
+    story_arc_archive: archive.slice(-50)
+  };
+  await callEpisodeLibrary('project_update', { movie_project_id: projectId, project_data: updatedProjectData });
+  if (lastError) {
+    return json(502, {
+      ok: false, job_id: jobId, episode_id: episodeId,
+      queued_scene_count: queued, total_scene_count: 111,
+      partial: queued > 0, error: lastError,
+      message: 'Production stopped safely after the first rejected scene. Existing scene jobs are idempotent; inspect status before retrying.'
+    });
+  }
+  return json(202, {
+    ok: true, job_id: jobId, project_id: projectId, episode_id: episodeId,
+    status: 'queued', queued_scene_count: queued, total_scene_count: 111,
+    target_runtime_seconds: 600,
+    message: 'All 111 scenes were submitted to the existing Movie Studio queue. This does not approve or publish the episode.'
+  });
+}
+
 async function dispatch(jobId) {
   const base = String(process.env.URL || '').replace(/\/$/, '');
   const secret = getInternalSchedulerSecret();
