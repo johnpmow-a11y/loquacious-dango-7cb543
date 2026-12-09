@@ -32,7 +32,7 @@ assert "must be assembled to exactly 600 seconds" in assembler
 assert "tpad=stop_mode=clone" in assembler
 assert "apad=pad_dur=1" in assembler
 assert "duration={target_seconds:.3f}" in assembler
-assert "abs(duration - target_seconds) > 0.05" in assembler
+assert "abs(duration - target_seconds) > 0.001" in assembler
 
 print(
     "TEN_MINUTE_TIMING_OK "
