@@ -472,6 +472,28 @@ async function queueProduction(body) {
     }
     return { ...scene, workflow };
   });
+  const validateWorkflowGraph = workflow => {
+    if (!workflow || typeof workflow !== 'object' || Array.isArray(workflow) || Array.isArray(workflow.nodes)) return false;
+    const reserved = new Set(['__drama_character_references', '__drama_approved_opening_frame']);
+    const entries = Object.entries(workflow).filter(([key]) => !reserved.has(key));
+    if (!entries.length || entries.length > 2000) return false;
+    let promptFound = false;
+    for (const [, node] of entries) {
+      if (!node || typeof node !== 'object' || typeof node.class_type !== 'string' ||
+          !node.class_type || !node.inputs || typeof node.inputs !== 'object' || Array.isArray(node.inputs)) return false;
+      const scan = value => {
+        if (typeof value === 'string' && value.includes('{{DRAMA_PROMPT}}')) promptFound = true;
+        else if (Array.isArray(value)) value.forEach(scan);
+        else if (value && typeof value === 'object') Object.values(value).forEach(scan);
+      };
+      scan(node.inputs);
+    }
+    return promptFound;
+  };
+  const invalidWorkflow = queuePlan.find(scene => !validateWorkflowGraph(scene.workflow));
+  if (invalidWorkflow) {
+    return json(409, { error: 'Scene ' + invalidWorkflow.scene_number + ' has an invalid ComfyUI API workflow. No scene was queued.' });
+  }
 
   let queued = 0;
   let lastError = null;
