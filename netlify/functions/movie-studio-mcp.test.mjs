@@ -30,6 +30,8 @@ test('Movie Studio MCP initializes and advertises the embedded player resource',
     assert.equal(tools.some(x=>x.name==='create_movie_screenplay'),true);
     assert.equal(tools.some(x=>x.name==='create_movie_project'),true);
     assert.equal(tools.some(x=>x.name==='create_movie_episode'),true);
+    assert.equal(tools.some(x=>x.name==='get_movie_episode_download'),true);
+    assert.deepEqual(tools.find(x=>x.name==='get_movie_episode_download')._meta.ui.visibility,['app']);
     assert.equal(tools.some(x=>x.name==='preflight_movie_production'),true);
     assert.equal(tools.some(x=>x.name==='queue_movie_production'),true);
     const resource=await handler(event({jsonrpc:'2.0',id:3,method:'resources/read',params:{uri:'ui://movie-studio/episode-player-v1.html'}}));
@@ -91,5 +93,20 @@ test('project and episode creation route through the existing Studio bridge',asy
   assert.equal(calls[1].body.action,'create_episode');
   assert.equal(calls[1].body.movie_project_id,episodeId);
   assert.ok(calls[1].body.release_at);
+ }finally{globalThis.fetch=originalFetch;if(old.key===undefined)delete process.env.DRAMA_CHATGPT_API_KEY;else process.env.DRAMA_CHATGPT_API_KEY=old.key;if(old.url===undefined)delete process.env.URL;else process.env.URL=old.url;}
+});
+
+test('download URL is returned only as structured player data',async()=>{
+ const old={key:process.env.DRAMA_CHATGPT_API_KEY,url:process.env.URL};const originalFetch=globalThis.fetch;
+ process.env.DRAMA_CHATGPT_API_KEY=secret;process.env.URL='https://studio.example';
+ globalThis.fetch=async url=>{
+  assert.match(String(url),/episode_id=.*download=1/);
+  return new Response(JSON.stringify({ok:true,episode:{id:episodeId,download_url:'https://private.example/episode.mp4?token=secret',download_filename:'episode-1.mp4'}}),{status:200});
+ };
+ try{
+  const r=await handler(event({jsonrpc:'2.0',id:9,method:'tools/call',params:{name:'get_movie_episode_download',arguments:{episode_id:episodeId}}}));
+  const result=JSON.parse(r.body).result;
+  assert.equal(result.structuredContent.download_url,'https://private.example/episode.mp4?token=secret');
+  assert.equal(result.content[0].text.includes('https://'),false);
  }finally{globalThis.fetch=originalFetch;if(old.key===undefined)delete process.env.DRAMA_CHATGPT_API_KEY;else process.env.DRAMA_CHATGPT_API_KEY=old.key;if(old.url===undefined)delete process.env.URL;else process.env.URL=old.url;}
 });
