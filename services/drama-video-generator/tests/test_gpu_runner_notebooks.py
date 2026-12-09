@@ -80,5 +80,27 @@ class GpuRunnerNotebookTests(unittest.TestCase):
         self.assertIn("files.download(str(muxed))", source)
 
 
+    def test_kaggle_gpu_downloads_and_scene_worker_are_opt_in(self):
+        notebook = json.loads((ROOT / "kaggle-drama-gpu-runner.ipynb").read_text(encoding="utf-8"))
+        source = "\n".join("".join(cell.get("source", [])) for cell in notebook["cells"])
+        self.assertIn("ENABLE_GPU_SETUP_AND_SMOKE_TESTS = False", source)
+        self.assertIn("ENABLE_DRAMA_QUEUE_WORKER = False", source)
+        self.assertIn("if not ENABLE_GPU_SETUP_AND_SMOKE_TESTS:", source)
+        self.assertIn("if not ENABLE_DRAMA_QUEUE_WORKER:", source)
+        self.assertIn("https://github.com/johnpmow-a11y/elegant-sprite-54a7d1.git", source)
+        self.assertIn("feat/movie-studio-chatgpt-integration", source)
+        self.assertNotIn("loquacious-dango-7cb543.git", source)
+        self.assertNotIn("safety/kaggle-worker-opt-in", source)
+        self.assertNotIn("BRANCH = 'add-drama-video-converter'", source)
+
+    def test_qwen_preflight_is_non_generating_and_checks_model_files(self):
+        notebook = json.loads((ROOT / "kaggle-drama-gpu-runner.ipynb").read_text(encoding="utf-8"))
+        source = "\n".join("".join(cell.get("source", [])) for cell in notebook["cells"])
+        self.assertIn("qwen_image_edit_2509_fp8_e4m3fn.safetensors", source)
+        self.assertIn("qwen_2.5_vl_7b_fp8_scaled.safetensors", source)
+        self.assertIn("qwen_image_vae.safetensors", source)
+        self.assertIn("TextEncodeQwenImageEditPlus", source)
+        self.assertIn("no downloads, model loading, prompt submission, or generation", source)
+
 if __name__ == "__main__":
     unittest.main()

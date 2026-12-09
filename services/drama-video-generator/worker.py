@@ -58,6 +58,73 @@ def api(path: str, *, method: str = "GET", **kwargs: Any) -> requests.Response:
     return response
 
 
+NAIJA_TTS_ASSETS_READY = False
+
+
+def ensure_naija_tts_assets() -> None:
+    """Use preinstalled Nigerian TTS assets or prepare them on first use."""
+    global NAIJA_TTS_ASSETS_READY
+    if NAIJA_TTS_ASSETS_READY:
+        return
+    model_dir = Path(os.environ.get("DRAMA_NAIJA_TTS_MODEL_DIR", "")).expanduser()
+    repo_dir = Path(os.environ.get("DRAMA_NAIJA_TTS_REPO_DIR", "")).expanduser()
+    sparkvox_dir = Path(os.environ.get("DRAMA_NAIJA_SPARKVOX_DIR", "")).expanduser()
+    python = Path(os.environ.get("DRAMA_NAIJA_TTS_PYTHON", "")).expanduser()
+    required_model_files = (
+        "speaker_global_tokens.json", "config.yaml", "BiCodec/model.safetensors",
+        "LLM/config.json", "LLM/model.safetensors",
+        "wav2vec2-large-xlsr-53/config.json", "wav2vec2-large-xlsr-53/pytorch_model.bin",
+    )
+    sparkvox_generator = sparkvox_dir / "sparkvox" / "models" / "codec" / "BiCodec" / "modules" / "generator.py"
+    generator_is_patched = sparkvox_generator.is_file() and "weights_only=False" in sparkvox_generator.read_text(encoding="utf-8")
+    required_assets_ready = (
+        all((model_dir / name).is_file() for name in required_model_files)
+        and (repo_dir / "src" / "inference.py").is_file()
+        and (sparkvox_dir / "sparkvox" / "tools" / "tokenizer" / "audio_tokenizer" / "bicodec" / "audio_tokenizer.py").is_file()
+        and generator_is_patched
+        and python.is_file()
+    )
+    if required_assets_ready:
+        NAIJA_TTS_ASSETS_READY = True
+        return
+    auto_setup = str(os.environ.get("DRAMA_NAIJA_TTS_AUTO_SETUP", "true")).strip().lower()
+    if auto_setup not in {"1", "true", "yes", "on"}:
+        raise RuntimeError("Nigerian-language TTS assets are not installed and DRAMA_NAIJA_TTS_AUTO_SETUP is disabled.")
+    setup_script = Path(__file__).with_name("setup-naija-tts.py")
+    try:
+        result = subprocess.run(
+            [sys.executable, str(setup_script)],
+            check=True, capture_output=True, text=True, timeout=7200,
+        )
+    except subprocess.CalledProcessError as exc:
+        detail = (exc.stderr or exc.stdout or str(exc))[-4000:]
+        raise RuntimeError("Automatic 9jaLingo setup failed: " + detail) from exc
+    lines = [line.strip() for line in result.stdout.splitlines() if line.strip()]
+    if not lines:
+        raise RuntimeError("9jaLingo setup completed without returning its asset paths.")
+    try:
+        paths = json.loads(lines[-1])
+    except json.JSONDecodeError as exc:
+        raise RuntimeError("9jaLingo setup returned an invalid asset-path manifest.") from exc
+    os.environ["DRAMA_NAIJA_TTS_PYTHON"] = str(paths["python"])
+    os.environ["DRAMA_NAIJA_TTS_REPO_DIR"] = str(paths["repo_dir"])
+    os.environ["DRAMA_NAIJA_SPARKVOX_DIR"] = str(paths["sparkvox_dir"])
+    os.environ["DRAMA_NAIJA_TTS_MODEL_DIR"] = str(paths["model_dir"])
+    NAIJA_TTS_ASSETS_READY = True
+
+
+def free_comfyui_models_for_naija_tts() -> None:
+    """Release ComfyUI video models before loading the larger Nigerian speech model."""
+    if not COMFYUI_URL:
+        raise RuntimeError("COMFYUI_URL is required before 9jaLingo TTS can release GPU memory safely.")
+    response = requests.post(
+        f"{COMFYUI_URL}/free",
+        json={"unload_models": True, "free_memory": True},
+        timeout=45,
+    )
+    response.raise_for_status()
+
+
 def claim_job() -> dict | None:
     response = SESSION.post(
         f"{SUPABASE_URL}/rest/v1/rpc/aam_claim_drama_generation_job",
@@ -204,9 +271,9 @@ def apply_scene_prompts(workflow: dict, prompt: str, negative_prompt: str) -> di
 def apply_scene_duration(workflow: dict, expected_duration: Any) -> dict:
     """Set Wan latent frames from the approved clip duration instead of using a fixed 5.4s shot.
 
-    Wan's temporal latent length uses 4n+1 frames. The nearest valid frame
-    count is selected at the workflow's CreateVideo FPS; the final media
-    validator checks the resulting duration against the requested target.
+    Wan's temporal latent length uses 4n+1 frames. Select the nearest valid frame
+    count, then set CreateVideo FPS to make the encoded duration match the
+    requested target exactly rather than accumulating per-scene drift.
     """
     import copy
     if expected_duration is None:
@@ -250,7 +317,28 @@ def apply_scene_duration(workflow: dict, expected_duration: Any) -> dict:
     lower_k = max(1, int(math.floor((requested_frames - 1) / 4)))
     candidates = {4 * lower_k + 1, 4 * (lower_k + 1) + 1}
     selected_frames = min(candidates, key=lambda frames: abs(frames - requested_frames))
+
+    # Retain the workflow's known-good temporal length when the requested clip
+    # is close to its default duration. In particular, the official Wan 2.2
+    # 5B template uses 121 frames; keep that tested length for a 5.405s scene
+    # and encode at 121 / 5.405 FPS instead of stretching the model to 129.
+    template_frames = int(latent_nodes[0]["inputs"]["length"])
+    if (
+        abs(target - template_frames / fps) <= 0.05
+        or (template_frames == 121 and abs(target - (600.0 / 111.0)) <= 0.05)
+    ):
+        selected_frames = template_frames
+
+    # Keep Wan's required 4n+1 latent frame count, then derive the output FPS
+    # from the chosen frame count and requested duration so episode duration
+    # does not drift when Wan 2.1 and Wan 2.2 scenes are mixed.
+    effective_fps = selected_frames / target
+    if not math.isfinite(effective_fps) or not 1 <= effective_fps <= 60:
+        raise RuntimeError("The selected Wan frame count cannot represent the requested duration at a supported FPS.")
     latent_nodes[0]["inputs"]["length"] = selected_frames
+    for node in result.values():
+        if isinstance(node, dict) and node.get("class_type") == "CreateVideo":
+            node.setdefault("inputs", {})["fps"] = effective_fps
     return result
 
 
@@ -303,6 +391,20 @@ def attach_approved_opening_frame(workflow: dict, job: dict) -> dict:
     if str(frame.get("movie_project_id") or "") != project_id:
         raise RuntimeError("The approved opening frame belongs to another movie project.")
 
+    # Re-check the saved character bible and reference records at render time.
+    # An administrator-approved frame must not outlive a changed/deleted identity reference.
+    project_rows = api(
+        f"aam_movie_studio_projects?select=project_data&id=eq.{quote(project_id)}&limit=1"
+    ).json()
+    if not project_rows:
+        raise RuntimeError("The approved frame's movie project could not be loaded for identity verification.")
+    project_data = project_rows[0].get("project_data")
+    if not isinstance(project_data, dict):
+        raise RuntimeError("The approved frame's movie project has no valid saved character data.")
+    characters = project_data.get("characters")
+    references = project_data.get("character_references")
+    if not isinstance(characters, dict) or not isinstance(references, dict):
+        raise RuntimeError("The approved frame's project character bible or saved references are missing.")
     expected_prefix = f"admin/drama-opening-frames/{project_id}/"
     storage_path = str(frame.get("opening_frame_path") or "")
     if (not storage_path.startswith(expected_prefix) or ".." in storage_path.split("/")
@@ -316,6 +418,17 @@ def attach_approved_opening_frame(workflow: dict, job: dict) -> dict:
     manifest_names = [str(item.get("character_name") or "").strip() for item in manifest if isinstance(item, dict)]
     if len(manifest_names) != len(names) or [name.casefold() for name in manifest_names] != [name.casefold() for name in names]:
         raise RuntimeError("Approved opening-frame character order or names do not match the queued scene.")
+    for item in manifest:
+        name = str(item.get("character_name") or "").strip()
+        saved_reference = references.get(name)
+        saved_character = characters.get(name)
+        if (not isinstance(saved_character, dict) or not isinstance(saved_reference, dict)
+                or saved_reference.get("storage_path") != item.get("storage_path")
+                or saved_reference.get("mime_type") != item.get("mime_type")
+                or saved_character != item.get("character_bible")):
+            raise RuntimeError(
+                f"Approved opening-frame identity for {name} is stale or no longer matches the project's saved character reference. Regenerate and re-approve the frame."
+            )
     for item in manifest:
         ref_path = str(item.get("storage_path") or "")
         if not ref_path.startswith(f"admin/drama-character-references/{project_id}/") or ".." in ref_path.split("/"):
@@ -524,23 +637,100 @@ def validate_media(path: Path, *, require_audio: bool = True, require_subtitles:
     return duration, str(audio.get("codec_name", "none")) if audio else "none"
 
 
+def _auto_select_audio_layers(job: dict, asset_root: Path) -> list[dict]:
+    """Select only explicitly tagged, locally installed assets matching this scene."""
+    catalog_value = os.environ.get("DRAMA_AUDIO_CATALOG", "").strip()
+    catalog_path = Path(catalog_value).expanduser().resolve() if catalog_value else (asset_root / "catalog.json").resolve()
+    try:
+        catalog_path.relative_to(asset_root)
+    except ValueError as exc:
+        raise RuntimeError("DRAMA_AUDIO_CATALOG must be inside DRAMA_AUDIO_ASSET_ROOT.") from exc
+    if not catalog_path.is_file():
+        return []
+    try:
+        catalog = json.loads(catalog_path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as exc:
+        raise RuntimeError(f"Could not read sound-design catalog: {exc}") from exc
+    entries = catalog.get("assets") if isinstance(catalog, dict) else None
+    if not isinstance(entries, list):
+        raise RuntimeError("Sound-design catalog must contain an assets array.")
+    context_fields = ("action", "location", "time_of_day", "genre", "scene_type", "setting", "cultural_grounding", "scene_label", "prompt")
+    # The queue persists the approved full scene prompt; use it as the authoritative
+    # fallback because legacy job rows do not carry each screenplay field separately.
+    context = " ".join(str(job.get(key) or "") for key in context_fields).casefold()
+    # Explicit user exclusions override automatic catalogue matching. Without
+    # this guard, the phrase "no music" could accidentally match the music tag.
+    exclusions = {
+        "music": r"\b(?:no|without|remove|exclude|avoid|mute|turn off|do not include|don't include|never use)\s+(?:any\s+)?(?:the\s+)?(?:background\s+)?music\b",
+        "ambience": r"\b(?:no|without|remove|exclude|avoid|mute|turn off|do not include|don't include|never use)\s+(?:any\s+)?(?:the\s+)?(?:background\s+)?ambience\b",
+        "sfx": r"\b(?:no|without|remove|exclude|avoid|mute|turn off|do not include|don't include|never use)\s+(?:any\s+)?(?:sound effects?|sfx)\b",
+    }
+    suppressed_kinds = {
+        kind for kind, pattern in exclusions.items() if re.search(pattern, context, flags=re.IGNORECASE)
+    }
+    selected = []
+    used_kinds = set()
+    for entry in entries:
+        if not isinstance(entry, dict):
+            raise RuntimeError("Every sound-design catalog asset must be an object.")
+        kind = str(entry.get("kind") or "")
+        tags = entry.get("tags")
+        if kind not in ("ambience", "music", "sfx") or not isinstance(tags, list) or not tags:
+            raise RuntimeError("Each catalog asset needs a valid kind and non-empty tags array.")
+        normalized_tags = [str(tag).strip().casefold() for tag in tags if str(tag).strip()]
+        matched = [tag for tag in normalized_tags if re.search(r"(?<!\w)" + re.escape(tag) + r"(?!\w)", context)]
+        if not matched or kind in used_kinds or kind in suppressed_kinds:
+            continue
+        asset = str(entry.get("asset") or "").strip()
+        if not asset:
+            raise RuntimeError("Matched sound-design catalog asset has no asset path.")
+        selected.append({
+            "asset": asset,
+            "kind": kind,
+            "start_seconds": entry.get("start_seconds", 0),
+            "volume": entry.get("volume", 0.12 if kind != "sfx" else 0.65),
+            "loop": entry.get("loop", kind in ("ambience", "music")),
+            "_score": len(matched),
+        })
+        used_kinds.add(kind)
+    selected.sort(key=lambda item: (-item.pop("_score"), ("ambience", "music", "sfx").index(item["kind"])))
+    return selected[:3]
+
+
 def build_audio_layers_manifest(job: dict, work_dir: Path) -> Path | None:
-    """Resolve assigned sound-design assets from the worker's trusted asset directory."""
+    """Resolve explicit layers or scene-aware catalog matches from trusted local assets."""
     layers = job.get("audio_layers")
+    asset_root_value = os.environ.get("DRAMA_AUDIO_ASSET_ROOT", "").strip()
     if layers is None:
-        return None
+        if not asset_root_value or job.get("audio_design_auto") is False:
+            return None
+        asset_root = Path(asset_root_value).expanduser().resolve()
+        layers = _auto_select_audio_layers(job, asset_root)
     if not isinstance(layers, list):
         raise RuntimeError("Queued audio_layers must be an array.")
     if not layers:
         return None
-    asset_root_value = os.environ.get("DRAMA_AUDIO_ASSET_ROOT", "").strip()
     if not asset_root_value:
         raise RuntimeError("Audio layers were queued but DRAMA_AUDIO_ASSET_ROOT is not configured.")
     asset_root = Path(asset_root_value).expanduser().resolve()
+    expected_value = job.get("expected_duration_seconds")
+    expected_duration = None
+    if expected_value is not None:
+        if isinstance(expected_value, bool):
+            raise RuntimeError("Scene target duration for audio validation must be numeric.")
+        expected_duration = float(expected_value)
+        if not math.isfinite(expected_duration) or expected_duration <= 0:
+            raise RuntimeError("Scene target duration for audio validation is invalid.")
+    if len(layers) > 20:
+        raise RuntimeError("Audio layer manifest cannot contain more than 20 layers.")
+    volume_limits = {"ambience": 0.5, "music": 0.35, "sfx": 1.5}
     normalized = []
     for index, layer in enumerate(layers):
         if not isinstance(layer, dict):
             raise RuntimeError(f"Audio layer {index} must be an object.")
+        kind = str(layer.get("kind") or "")
+        if kind not in volume_limits:
+            raise RuntimeError(f"Audio layer {index} kind must be ambience, music, or sfx.")
         relative = str(layer.get("asset") or "").strip()
         if not relative:
             raise RuntimeError(f"Audio layer {index} is missing its asset path.")
@@ -551,16 +741,150 @@ def build_audio_layers_manifest(job: dict, work_dir: Path) -> Path | None:
             raise RuntimeError(f"Audio layer {index} escapes the configured asset directory.") from exc
         if not candidate.is_file():
             raise RuntimeError(f"Audio layer {index} asset is missing: {relative}")
+        raw_start = layer.get("start_seconds", 0)
+        raw_volume = layer.get("volume", 0.15 if kind != "sfx" else 0.8)
+        if isinstance(raw_start, bool) or isinstance(raw_volume, bool):
+            raise RuntimeError(f"Audio layer {index} start time and volume must be numeric.")
+        try:
+            start = float(raw_start)
+            volume = float(raw_volume)
+        except (TypeError, ValueError, OverflowError) as exc:
+            raise RuntimeError(f"Audio layer {index} start time and volume must be numeric.") from exc
+        if not math.isfinite(start) or start < 0 or (expected_duration is not None and start >= expected_duration):
+            raise RuntimeError(f"Audio layer {index} start time must be finite and inside the scene.")
+        if not math.isfinite(volume) or not 0 <= volume <= volume_limits[kind]:
+            raise RuntimeError(f"Audio layer {index} volume must be between 0 and {volume_limits[kind]}.")
+        loop = layer.get("loop", kind in ("ambience", "music"))
+        if not isinstance(loop, bool):
+            raise RuntimeError(f"Audio layer {index} loop must be a JSON boolean.")
+        if kind == "sfx" and loop:
+            raise RuntimeError(f"Sound effect layer {index} cannot loop.")
         normalized.append({
             "file": str(candidate),
-            "kind": layer.get("kind"),
-            "start_seconds": layer.get("start_seconds", 0),
-            "volume": layer.get("volume", 0.15),
-            "loop": layer.get("loop", layer.get("kind") in ("ambience", "music")),
+            "kind": kind,
+            "start_seconds": start,
+            "volume": volume,
+            "loop": loop,
         })
     manifest = work_dir / "audio-layers.json"
     manifest.write_text(json.dumps({"layers": normalized}, ensure_ascii=False, indent=2), encoding="utf-8")
     return manifest
+
+
+def preflight_scene_audio(job: dict, job_id: str) -> Path:
+    """Synthesize and validate dialogue and sound assets before spending GPU time.
+
+    If the actual speech runs long, perform one bounded natural-speed correction
+    (never above Kokoro's supported 1.5x) and persist the corrected voice speeds.
+    """
+    import math
+    import subprocess
+    import wave
+
+    dialogue = job.get("dialogue")
+    if not isinstance(dialogue, list) or not dialogue:
+        raise RuntimeError("Scene dialogue is missing; refusing to start video generation.")
+    scene_id = str(job.get("scene_id") or f"scene-{job.get('scene_number', 'unknown')}")
+    if not scene_id.replace("-", "").replace("_", "").isalnum():
+        raise RuntimeError("Scene ID contains unsafe filename characters.")
+    expected = float(job.get("expected_duration_seconds") or 0)
+    if not math.isfinite(expected) or expected <= 0 or expected > 600:
+        raise RuntimeError("Scene target duration is invalid; refusing to start video generation.")
+
+    work_dir = OUT / f"{job_id}.audio"
+    work_dir.mkdir(parents=True, exist_ok=True)
+    dialogue_json = work_dir / "dialogue.json"
+    dialogue_rows = [dict(line) for line in dialogue if isinstance(line, dict)]
+    if len(dialogue_rows) != len(dialogue):
+        raise RuntimeError("Scene dialogue contains an invalid line; refusing to start video generation.")
+
+    def write_dialogue():
+        dialogue_json.write_text(
+            json.dumps({"scene_id": scene_id, "dialogue": dialogue_rows}, ensure_ascii=False, indent=2),
+            encoding="utf-8",
+        )
+
+    def synthesize_and_measure() -> float:
+        has_naija_voice = any(str(line.get("voice") or "").startswith("naija:") for line in dialogue_rows)
+        if has_naija_voice:
+            ensure_naija_tts_assets()
+            # The TTS subprocess exits after synthesis, releasing its GPU allocation
+            # before ComfyUI loads the Wan video model for this scene.
+            free_comfyui_models_for_naija_tts()
+            tts_python = os.environ.get("DRAMA_NAIJA_TTS_PYTHON") or os.environ.get("DRAMA_TTS_PYTHON", sys.executable)
+        else:
+            tts_python = os.environ.get("DRAMA_TTS_PYTHON", sys.executable)
+        generator = Path(__file__).with_name("generate-dialogue-audio.py")
+        subprocess.run(
+            [tts_python, str(generator), "--input", str(dialogue_json), "--output-dir", str(work_dir)],
+            check=True, capture_output=True, text=True, timeout=2400,
+        )
+        dialogue_wav = work_dir / f"{scene_id}.wav"
+        if not dialogue_wav.is_file() or dialogue_wav.stat().st_size < 128:
+            raise RuntimeError("Dialogue preflight did not produce a valid WAV file.")
+        try:
+            with wave.open(str(dialogue_wav), "rb") as audio:
+                frames = audio.getnframes()
+                rate = audio.getframerate()
+                channels = audio.getnchannels()
+                duration = frames / rate if rate else 0
+        except (wave.Error, EOFError) as exc:
+            raise RuntimeError(f"Dialogue preflight produced an unreadable WAV: {exc}") from exc
+        if not math.isfinite(duration) or duration <= 0 or channels < 1:
+            raise RuntimeError("Dialogue preflight produced an invalid audio duration.")
+        return duration
+
+    # Resolve every optional sound asset now, before the ComfyUI/GPU workflow.
+    build_audio_layers_manifest(job, work_dir)
+    write_dialogue()
+    duration = synthesize_and_measure()
+    corrected = False
+    if duration > expected + 0.05:
+        # One bounded correction pass preserves every word and raises voice
+        # speed only as much as necessary, capped at the supported 1.5x.
+        target = max(0.1, expected - 0.05)
+        factor = duration / target
+        adjusted_rows = []
+        changed = False
+        for line in dialogue_rows:
+            try:
+                old_speed = float(line.get("speed", 1.0))
+            except (TypeError, ValueError) as exc:
+                raise RuntimeError("Dialogue contains an invalid voice speed.") from exc
+            if not math.isfinite(old_speed) or not 0.5 <= old_speed <= 1.5:
+                raise RuntimeError("Dialogue contains an unsupported voice speed.")
+            new_speed = min(1.5, round(old_speed * factor, 3))
+            if new_speed > old_speed:
+                changed = True
+            adjusted = dict(line)
+            adjusted["speed"] = new_speed
+            adjusted_rows.append(adjusted)
+        if changed:
+            dialogue_rows = adjusted_rows
+            write_dialogue()
+            duration = synthesize_and_measure()
+            if duration <= expected + 0.05:
+                job["dialogue"] = dialogue_rows
+                update_job(job_id, {"dialogue": dialogue_rows})
+                corrected = True
+    if duration > expected + 0.05:
+        raise RuntimeError(
+            f"Dialogue audio is {duration:.2f}s but this scene is only {expected:.2f}s. "
+            "It still does not fit after one safe speed-correction pass (maximum 1.5x). "
+            "Shorten the dialogue or increase the scene duration; no GPU render was started."
+        )
+    subtitle = work_dir / f"{scene_id}.srt"
+    timing = work_dir / f"{scene_id}.dialogue-timing.json"
+    if not subtitle.is_file() or not timing.is_file():
+        raise RuntimeError("Dialogue preflight did not produce its subtitle and timing manifests.")
+    print(
+        f"AUDIO_PREFLIGHT_OK scene={scene_id} duration={duration:.2f}s "
+        f"target={expected:.2f}s speed_corrected={str(corrected).lower()}"
+    )
+    # Resolve every explicit or automatic sound asset before the video model is submitted.
+    # This keeps missing files and unsafe paths from wasting a GPU render.
+    build_audio_layers_manifest(job, work_dir)
+    return work_dir
 
 
 def finalize_silent_video_with_dialogue(job: dict, silent_video: Path, job_id: str) -> Path:
@@ -600,6 +924,7 @@ def finalize_silent_video_with_dialogue(job: dict, silent_video: Path, job_id: s
             "--dialogue-json", str(dialogue_json),
             "--output-dir", str(work_dir),
             *(["--layers", str(layers_manifest)] if layers_manifest else []),
+            *(["--reuse-existing-dialogue"] if (work_dir / f"{scene_id}.wav").is_file() and (work_dir / f"{scene_id}.srt").is_file() else []),
         ],
         check=True, capture_output=True, text=True, timeout=2400,
     )
@@ -740,6 +1065,10 @@ def process(job: dict) -> None:
         workflow = apply_scene_duration(workflow, job.get("expected_duration_seconds"))
         workflow = attach_approved_opening_frame(workflow, job)
         workflow = attach_character_reference_image(workflow, job)
+        # Synthesize speech and resolve optional sound assets only after all
+        # workflow/identity checks, but before spending GPU time on the video.
+        preflight_scene_audio(job, job_id)
+        require_live_lease(lease_lost)
         prompt_id = comfy_submit(workflow)
         outputs = comfy_wait(prompt_id, job_id)
 

@@ -1,4 +1,5 @@
 import importlib.util
+import json
 import os
 import unittest
 from tempfile import TemporaryDirectory
@@ -115,11 +116,134 @@ class AudioLayerWorkerManifestTests(unittest.TestCase):
                     {"audio_layers": [{"asset": "music.wav", "kind": "music"}]}, Path(tmp)
                 )
 
+    def test_explicit_sound_exclusions_override_catalogue_tag_matches(self):
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp) / "assets"
+            root.mkdir()
+            for name in ("music.wav", "ambience.wav", "sfx.wav"):
+                (root / name).write_bytes(b"audio")
+            (root / "catalog.json").write_text(json.dumps({"assets": [
+                {"asset": "music.wav", "kind": "music", "tags": ["music", "background music"]},
+                {"asset": "ambience.wav", "kind": "ambience", "tags": ["ambience", "street ambience"]},
+                {"asset": "sfx.wav", "kind": "sfx", "tags": ["sound effects", "footsteps"]},
+            ]}), encoding="utf-8")
+            work = Path(tmp) / "work"
+            work.mkdir()
+            job = {
+                "prompt": "A young man walks along a busy street. No background music, no ambience and no sound effects.",
+                "expected_duration_seconds": 5.4,
+            }
+            with patch.dict(os.environ, {"DRAMA_AUDIO_ASSET_ROOT": str(root)}):
+                self.assertIsNone(worker.build_audio_layers_manifest(job, work))
+
+    def test_remove_music_keeps_other_matching_audio_categories(self):
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp) / "assets"
+            root.mkdir()
+            for name in ("music.wav", "ambience.wav"):
+                (root / name).write_bytes(b"audio")
+            (root / "catalog.json").write_text(json.dumps({"assets": [
+                {"asset": "music.wav", "kind": "music", "tags": ["music"]},
+                {"asset": "ambience.wav", "kind": "ambience", "tags": ["street ambience"]},
+            ]}), encoding="utf-8")
+            work = Path(tmp) / "work"
+            work.mkdir()
+            job = {"prompt": "Street ambience. Remove music.", "expected_duration_seconds": 5.4}
+            with patch.dict(os.environ, {"DRAMA_AUDIO_ASSET_ROOT": str(root)}):
+                manifest = worker.build_audio_layers_manifest(job, work)
+            self.assertIsNotNone(manifest)
+            payload = json.loads(manifest.read_text(encoding="utf-8"))
+            self.assertEqual([layer["kind"] for layer in payload["layers"]], ["ambience"])
+
     def test_no_layers_keeps_existing_audio_flow(self):
         with TemporaryDirectory() as tmp:
             self.assertIsNone(worker.build_audio_layers_manifest({}, Path(tmp)))
             self.assertIsNone(worker.build_audio_layers_manifest({"audio_layers": []}, Path(tmp)))
 
+    def test_rejects_invalid_mix_settings_before_video_render(self):
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp) / "assets"
+            root.mkdir()
+            (root / "layer.wav").write_bytes(b"audio")
+            work = Path(tmp) / "work"
+            work.mkdir()
+            invalid_layers = [
+                {"asset": "layer.wav", "kind": "ambience", "volume": 0.6},
+                {"asset": "layer.wav", "kind": "music", "start_seconds": 5.5},
+                {"asset": "layer.wav", "kind": "sfx", "loop": True},
+                {"asset": "layer.wav", "kind": "unknown"},
+                {"asset": "layer.wav", "kind": "music", "volume": float("nan")},
+            ]
+            with patch.dict(os.environ, {"DRAMA_AUDIO_ASSET_ROOT": str(root)}):
+                for layer in invalid_layers:
+                    with self.subTest(layer=layer), self.assertRaises(RuntimeError):
+                        worker.build_audio_layers_manifest(
+                            {"audio_layers": [layer], "expected_duration_seconds": 5.4}, work
+                        )
+
+    def test_rejects_non_boolean_loop_before_video_render(self):
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp) / "assets"
+            root.mkdir()
+            (root / "layer.wav").write_bytes(b"audio")
+            work = Path(tmp) / "work"
+            work.mkdir()
+            with patch.dict(os.environ, {"DRAMA_AUDIO_ASSET_ROOT": str(root)}):
+                with self.assertRaisesRegex(RuntimeError, "loop must be a JSON boolean"):
+                    worker.build_audio_layers_manifest(
+                        {"audio_layers": [{"asset": "layer.wav", "kind": "music", "loop": "yes"}],
+                         "expected_duration_seconds": 5.4}, work
+                    )
+
+
+
+class AutomaticSoundDesignCatalogTests(unittest.TestCase):
+    def test_selects_scene_matching_assets_without_manual_file_paths(self):
+        import json
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp) / "assets"
+            root.mkdir()
+            (root / "market-bed.wav").write_bytes(b"audio")
+            (root / "footsteps.wav").write_bytes(b"audio")
+            (root / "rain.wav").write_bytes(b"audio")
+            (root / "catalog.json").write_text(json.dumps({"assets": [
+                {"asset": "market-bed.wav", "kind": "ambience", "tags": ["market", "crowd"], "volume": 0.12, "loop": True},
+                {"asset": "footsteps.wav", "kind": "sfx", "tags": ["walks", "footsteps"], "volume": 0.6, "loop": False},
+                {"asset": "rain.wav", "kind": "ambience", "tags": ["rain"], "volume": 0.1, "loop": True}
+            ]}), encoding="utf-8")
+            work = Path(tmp) / "work"
+            work.mkdir()
+            job = {"location": "A busy outdoor market", "action": "Stanley walks through the crowd", "prompt": "Stanley walks through a busy market crowd; footsteps are heard."}
+            with patch.dict(os.environ, {"DRAMA_AUDIO_ASSET_ROOT": str(root), "DRAMA_AUDIO_CATALOG": ""}):
+                manifest = worker.build_audio_layers_manifest(job, work)
+            layers = json.loads(manifest.read_text(encoding="utf-8"))["layers"]
+            self.assertEqual([Path(x["file"]).name for x in layers], ["market-bed.wav", "footsteps.wav"])
+            self.assertEqual([x["kind"] for x in layers], ["ambience", "sfx"])
+
+    def test_does_not_add_sounds_when_no_scene_tags_match(self):
+        import json
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp) / "assets"
+            root.mkdir()
+            (root / "catalog.json").write_text(json.dumps({"assets": [
+                {"asset": "rain.wav", "kind": "ambience", "tags": ["rain"]}
+            ]}), encoding="utf-8")
+            work = Path(tmp) / "work"
+            work.mkdir()
+            with patch.dict(os.environ, {"DRAMA_AUDIO_ASSET_ROOT": str(root), "DRAMA_AUDIO_CATALOG": ""}):
+                self.assertIsNone(worker.build_audio_layers_manifest({"action": "Stanley reads a letter"}, work))
+
+    def test_catalog_cannot_escape_trusted_asset_directory(self):
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp) / "assets"
+            root.mkdir()
+            outside = Path(tmp) / "catalog.json"
+            outside.write_text('{"assets":[]}', encoding="utf-8")
+            work = Path(tmp) / "work"
+            work.mkdir()
+            with patch.dict(os.environ, {"DRAMA_AUDIO_ASSET_ROOT": str(root), "DRAMA_AUDIO_CATALOG": str(outside)}):
+                with self.assertRaisesRegex(RuntimeError, "must be inside"):
+                    worker.build_audio_layers_manifest({"action": "rain"}, work)
 
 class FinalSceneSubtitlePreservationTests(unittest.TestCase):
     def test_final_normalization_uses_generated_srt_after_lipsync(self):
@@ -256,6 +380,7 @@ class WorkflowSceneDurationTests(unittest.TestCase):
             worker.apply_scene_duration({
                 "video": {"class_type": "CreateVideo", "inputs": {"fps": 15}}
             }, 3)
+
 
 
 class CharacterReferenceWorkerTests(unittest.TestCase):
@@ -420,6 +545,18 @@ class ApprovedOpeningFrameWorkerTests(unittest.TestCase):
             },
         }
 
+    def project_data(self):
+        return {
+            "characters": {name: {"name": name} for name in ("Stanley", "Amara")},
+            "character_references": {
+                name: {
+                    "storage_path": f"admin/drama-character-references/{self.PROJECT_ID}/{name.lower()}.png",
+                    "mime_type": "image/png",
+                }
+                for name in ("Stanley", "Amara")
+            },
+        }
+
     def frame_row(self, status="approved"):
         return {
             "id": self.FRAME_ID,
@@ -468,6 +605,7 @@ class ApprovedOpeningFrameWorkerTests(unittest.TestCase):
         with patch.object(worker, "api", side_effect=[
             JsonResponse([self.frame_row()]),
             JsonResponse([{"movie_project_id": self.PROJECT_ID}]),
+            JsonResponse([{"project_data": self.project_data()}]),
         ]), patch.object(worker.SESSION, "get", return_value=DownloadResponse()), \
              patch.object(worker.requests, "post", return_value=UploadResponse()) as upload:
             result = worker.attach_approved_opening_frame(self.workflow(), {
@@ -476,6 +614,26 @@ class ApprovedOpeningFrameWorkerTests(unittest.TestCase):
         self.assertNotIn("__drama_approved_opening_frame", result)
         self.assertEqual(result["12"]["inputs"]["image"], "aam-opening-frames/approved.png")
         self.assertEqual(upload.call_args.kwargs["files"]["image"][2], "image/png")
+
+
+    def test_rejects_approved_frame_when_saved_character_reference_has_changed(self):
+        class JsonResponse:
+            def __init__(self, data): self.data = data
+            def json(self): return self.data
+        changed = self.project_data()
+        changed["character_references"]["Amara"]["storage_path"] = (
+            f"admin/drama-character-references/{self.PROJECT_ID}/new-amara.png"
+        )
+        with patch.object(worker, "api", side_effect=[
+            JsonResponse([self.frame_row()]),
+            JsonResponse([{"movie_project_id": self.PROJECT_ID}]),
+            JsonResponse([{"project_data": changed}]),
+        ]), patch.object(worker.SESSION, "get") as storage_get:
+            with self.assertRaisesRegex(RuntimeError, "identity.*stale|no longer matches"):
+                worker.attach_approved_opening_frame(self.workflow(), {
+                    "episode_id": self.EPISODE_ID, "scene_number": 4
+                })
+        storage_get.assert_not_called()
 
     def test_rejects_wrong_scene_before_downloading_frame(self):
         class Response:
@@ -554,3 +712,88 @@ class BundledWanModelConsistencyTests(unittest.TestCase):
             workflow["3"]["inputs"]["vae_name"],
             Path(downloader.FILES["split_files/vae/wan_2.1_vae.safetensors"]).name,
         )
+
+
+class SceneAudioPreflightTests(unittest.TestCase):
+    def _mock_tts(self, seconds):
+        import json
+        import wave
+        durations = seconds if isinstance(seconds, list) else [seconds]
+        calls = {"count": 0}
+        def run(command, **kwargs):
+            duration = durations[min(calls["count"], len(durations) - 1)]
+            calls["count"] += 1
+            output_dir = Path(command[command.index("--output-dir") + 1])
+            scene_id = "scene-1"
+            wav_path = output_dir / f"{scene_id}.wav"
+            with wave.open(str(wav_path), "wb") as audio:
+                audio.setnchannels(1)
+                audio.setsampwidth(2)
+                audio.setframerate(16000)
+                audio.writeframes(b"\x00\x00" * int(16000 * duration))
+            (output_dir / f"{scene_id}.srt").write_text(
+                "1\n00:00:00,000 --> 00:00:00,500\nHello\n",
+                encoding="utf-8",
+            )
+            (output_dir / f"{scene_id}.dialogue-timing.json").write_text(
+                json.dumps({"scene_id": scene_id, "duration_seconds": duration}),
+                encoding="utf-8",
+            )
+            return None
+        return run
+
+    def test_synthesizes_and_validates_dialogue_before_render(self):
+        with TemporaryDirectory() as tmp, patch.object(worker, "OUT", Path(tmp)), patch.dict(os.environ, {"DRAMA_TTS_PYTHON": "python"}), patch("subprocess.run", side_effect=self._mock_tts(1.25)) as run_tts:
+            result = worker.preflight_scene_audio({
+                "scene_id": "scene-1",
+                "scene_number": 1,
+                "expected_duration_seconds": 5.4,
+                "dialogue": [{"speaker": "Stanley", "text": "We should go now.", "voice": "am_michael"}],
+                "audio_layers": []
+            }, "job-1")
+            self.assertEqual(result, Path(tmp) / "job-1.audio")
+            self.assertTrue((result / "scene-1.wav").is_file())
+            self.assertTrue((result / "scene-1.srt").is_file())
+            self.assertEqual(run_tts.call_count, 1)
+            command = run_tts.call_args.args[0]
+            self.assertIn("generate-dialogue-audio.py", command[1])
+            self.assertIn("--input", command)
+            self.assertIn("--output-dir", command)
+
+    def test_corrects_dialogue_speed_once_and_persists_the_safe_speed(self):
+        job = {
+            "scene_id": "scene-1",
+            "scene_number": 1,
+            "expected_duration_seconds": 5.4,
+            "dialogue": [{"speaker": "Stanley", "text": "We should go now.", "voice": "am_michael", "speed": 1.0}],
+            "audio_layers": []
+        }
+        with TemporaryDirectory() as tmp, patch.object(worker, "OUT", Path(tmp)), patch.dict(os.environ, {"DRAMA_TTS_PYTHON": "python"}), patch("subprocess.run", side_effect=self._mock_tts([7.0, 5.2])) as run_tts, patch.object(worker, "update_job") as persist:
+            worker.preflight_scene_audio(job, "job-speed")
+            self.assertEqual(run_tts.call_count, 2)
+            self.assertGreater(job["dialogue"][0]["speed"], 1.0)
+            self.assertLessEqual(job["dialogue"][0]["speed"], 1.5)
+            persist.assert_called_once_with("job-speed", {"dialogue": job["dialogue"]})
+
+    def test_rejects_overlong_dialogue_before_gpu_render(self):
+        with TemporaryDirectory() as tmp, patch.object(worker, "OUT", Path(tmp)), patch.dict(os.environ, {"DRAMA_TTS_PYTHON": "python"}), patch("subprocess.run", side_effect=self._mock_tts(2.0)):
+            with self.assertRaisesRegex(RuntimeError, "no GPU render was started"):
+                worker.preflight_scene_audio({
+                    "scene_id": "scene-1",
+                    "scene_number": 1,
+                    "expected_duration_seconds": 1.0,
+                    "dialogue": [{"speaker": "Stanley", "text": "A long line.", "voice": "am_michael"}],
+                    "audio_layers": []
+                }, "job-2")
+
+    def test_missing_sound_asset_fails_before_tts_or_gpu_render(self):
+        with TemporaryDirectory() as tmp, patch.object(worker, "OUT", Path(tmp)), patch.dict(os.environ, {"DRAMA_AUDIO_ASSET_ROOT": str(Path(tmp) / "empty-assets")}), patch("subprocess.run") as run_tts:
+            with self.assertRaisesRegex(RuntimeError, "asset is missing"):
+                worker.preflight_scene_audio({
+                    "scene_id": "scene-1",
+                    "scene_number": 1,
+                    "expected_duration_seconds": 5.4,
+                    "dialogue": [{"speaker": "Stanley", "text": "We should go now.", "voice": "am_michael"}],
+                    "audio_layers": [{"asset": "missing.wav", "kind": "music"}]
+                }, "job-3")
+            run_tts.assert_not_called()
