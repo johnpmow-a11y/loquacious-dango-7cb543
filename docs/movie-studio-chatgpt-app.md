@@ -18,21 +18,33 @@ This integration is a separate ChatGPT MCP App, not a Custom GPT OpenAPI Action.
 
 ## Server endpoint and authentication
 
-After deploying this branch to the existing Netlify site, configure the existing server-side environment variables used by the Movie Studio bridge:
+After deploying this branch to the existing Netlify site, keep the existing server-side environment variables:
 
-- `DRAMA_CHATGPT_API_KEY`: random secret of at least 32 characters. The MCP endpoint and the existing screenplay bridge use this same server-side secret.
+- `DRAMA_CHATGPT_API_KEY`: random secret of at least 32 characters. This remains a server-to-server credential for the existing screenplay bridge and Episode Library; it is never the ChatGPT connection credential.
 - `SUPABASE_URL`
 - `SUPABASE_SERVICE_ROLE_KEY`
+- `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` (or `SUPABASE_PUBLISHABLE_KEY` / `SUPABASE_ANON_KEY`) for verifying OAuth access tokens.
 - `URL`: the deployed Netlify site URL.
 - Existing private worker / scheduler configuration remains unchanged.
 
-Do not put the API key in the repository, browser widget, prompts, or public frontend.
+The stable MCP endpoint is:
 
-Configure a custom MCP app in ChatGPT using this endpoint:
+`https://<your-deployed-netlify-host>/mcp`
 
-`https://<your-deployed-netlify-host>/.netlify/functions/movie-studio-mcp`
+The OAuth protected-resource metadata is exposed at:
 
-Use the same `DRAMA_CHATGPT_API_KEY` as the Bearer credential in the ChatGPT app connection. The exact MCP URL (including path) must be used consistently when registering the app.
+`https://<your-deployed-netlify-host>/.well-known/oauth-protected-resource`
+
+### Supabase OAuth setup
+
+1. Apply `supabase/migrations/20261209080000_movie_studio_mcp_oauth_admin_binding.sql` to the existing Supabase project. It adds a user binding to the existing `admin_sessions` table and a narrowly scoped RPC; it does not change the normal admin login.
+2. In Supabase Dashboard → Authentication → OAuth Server, enable OAuth 2.1 and dynamic client registration.
+3. Set the authorization path to `/oauth/consent.html`. Set the Auth Site URL to the deployed Netlify origin that serves this page.
+4. Ensure the Supabase project signs JWTs with an asymmetric ES256 or RS256 signing key, as required by Supabase's authenticated MCP guidance.
+5. Verify the Supabase discovery URL returns valid OAuth metadata: `https://<project-ref>.supabase.co/.well-known/oauth-authorization-server/auth/v1`.
+6. Connect the MCP endpoint in an eligible ChatGPT web workspace. ChatGPT discovers the OAuth provider from the protected-resource metadata; do not enter `DRAMA_CHATGPT_API_KEY` into ChatGPT.
+
+The consent page requires both an existing Supabase Auth sign-in and the existing All Ads Manager administrator password. It binds the resulting admin session to that Supabase user. Every MCP request then validates the Supabase access token and checks for an active bound administrator session.
 
 ## Intended conversation flow
 
@@ -45,17 +57,17 @@ Use the same `DRAMA_CHATGPT_API_KEY` as the Bearer credential in the ChatGPT app
 ## Security boundaries
 
 - The browser component receives only the short-lived signed media URL needed for playback through widget-only `_meta.privateContent`; model-visible content and `structuredContent` never contain signed playback or download URLs. Storage object paths and service-role credentials remain server-side.
-- The app credential sent to the Episode Library is separately scoped to the `approve` and `publish` actions. The scheduler's internal credential remains unable to approve or publish.
+- The OAuth user must have a valid Supabase Auth access token and an unexpired `admin_sessions` row bound to that Auth user. The server-only app credential sent to the Episode Library is separately scoped to the `approve` and `publish` actions. The scheduler's internal credential remains unable to approve or publish.
 - The Episode Library still enforces ready status, media existence, quality review, visual review, prior approval, and publication-state checks.
 - No automatic GPU render, approval, or publication is triggered by connecting the app.
 - This integration does not deploy itself or change live Netlify environment variables.
 
 ## Verification status and limitations
 
-CI tests cover MCP initialization, tool discovery, player resource delivery, ready-episode rendering, no-URL text output, and explicit publication confirmation. A deployed ChatGPT app connection, iOS rendering, live GPU render, MP4 playback, and actual feed publication must still be verified against the deployed site. A widget player is an embedded app surface inside the conversation; it is not a native MP4 attachment in the chat transcript.
+CI tests cover MCP initialization, OAuth security-scheme discovery, protected-resource challenge, player resource delivery, ready-episode rendering, no-URL text output, and explicit publication confirmation. A deployed ChatGPT app connection, OAuth consent round-trip, iOS rendering, live GPU render, MP4 playback, and actual feed publication must still be verified against the deployed site. A widget player is an embedded app surface inside the conversation; it is not a native MP4 attachment in the chat transcript.
 
 ## ChatGPT account compatibility
 
 The custom MCP App is the intended in-conversation integration. OpenAI currently documents custom MCP server connections and full write-capable MCP support for ChatGPT Business and Enterprise/Edu on the web. Pro can connect custom MCP servers for read/fetch only; the Movie Studio needs write actions to create screenplays, queue GPU scenes, approve, and publish. Free is not listed as eligible for custom MCP connections. OpenAI also documents that custom MCP connections are not created from the ChatGPT mobile app.
 
-Therefore this app's backend and player can be prepared in this repository, but it cannot be attached to the user's current Free ChatGPT account from the iPhone app. The eligible connection path is ChatGPT Business or Enterprise/Edu on the web, then add the public HTTPS endpoint above with Bearer authentication. A Pro connection would not be sufficient for the Studio's write actions. This is an OpenAI account-access rule, not a limitation of the user's GPU, storage, or Studio.
+Therefore this app's backend and player can be prepared in this repository, but it cannot be attached to the user's current Free ChatGPT account from the iPhone app. The eligible connection path is ChatGPT Business or Enterprise/Edu on the web, then add the public HTTPS endpoint above and complete the Supabase OAuth sign-in/consent flow. A Pro connection would not be sufficient for the Studio's write actions. This is an OpenAI account-access rule, not a limitation of the user's GPU, storage, or Studio.
