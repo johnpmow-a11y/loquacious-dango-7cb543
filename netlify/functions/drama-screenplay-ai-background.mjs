@@ -1,14 +1,8 @@
-import {timingSafeEqual} from 'node:crypto';
+import {isInternalSchedulerSecret} from './_lib/drama-scheduler-auth.mjs';
 import {handler as processScreenplay} from './drama-screenplay-ai.mjs';
 import {requireScreenplayAdmin,getScreenplayJob,claimScreenplayJob,updateScreenplayJob} from './_lib/drama-screenplay-jobs.mjs';
 
 export const config={background:true};
-function validInternalSecret(candidate){
- const expected=String(process.env.DRAMA_SCHEDULER_SECRET||'');
- const supplied=String(candidate||'');
- if(expected.length<32||supplied.length!==expected.length)return false;
- return timingSafeEqual(Buffer.from(supplied),Buffer.from(expected));
-}
 const json=(statusCode,body)=>({statusCode,headers:{'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store'},body:JSON.stringify(body)});
 
 export async function handler(event){
@@ -16,7 +10,7 @@ export async function handler(event){
  try{
   const body=JSON.parse(event.body||'{}');
   const token=String(body.token||'');
-  const internal=validInternalSecret(body.internal_scheduler_secret);
+  const internal=isInternalSchedulerSecret(body.internal_scheduler_secret);
   jobId=String(body.job_id||'');
   if(!internal&&!await requireScreenplayAdmin(token))return json(401,{error:'Administrator login required.'});
   const job=await getScreenplayJob(jobId);
@@ -27,7 +21,7 @@ export async function handler(event){
   if(!claimed)return json(200,{ok:true,already_claimed:true});
   const requestBody=job.metadata?.request_body;
   if(!requestBody||typeof requestBody!=='object'||Array.isArray(requestBody))throw new Error('The queued screenplay request is missing or invalid.');
-  const result=await processScreenplay({httpMethod:'POST',body:JSON.stringify({...requestBody,token:internal?'':token,internal_scheduler_secret:internal?String(process.env.DRAMA_SCHEDULER_SECRET):''})});
+  const result=await processScreenplay({httpMethod:'POST',body:JSON.stringify({...requestBody,token:internal?'':token,internal_scheduler_secret:internal?String(process.env.DRAMA_SCHEDULER_SECRET || (await import('./_lib/drama-scheduler-auth.mjs')).getInternalSchedulerSecret()):''})});
   const data=JSON.parse(result.body||'{}');
   if(result.statusCode===200&&data.ok&&data.screenplay){
    await updateScreenplayJob(jobId,{
