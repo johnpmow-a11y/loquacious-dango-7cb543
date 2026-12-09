@@ -237,8 +237,8 @@ async function fetchWorkflow(base, path) {
   return workflow;
 }
 
-async function queueProduction(body) {
-  if (body.confirm_gpu_generation !== true) {
+async function queueProduction(body, { dryRun = false } = {}) {
+  if (!dryRun && body.confirm_gpu_generation !== true) {
     return json(409, {
       ok: false,
       requires_confirmation: true,
@@ -494,6 +494,17 @@ async function queueProduction(body) {
   if (invalidWorkflow) {
     return json(409, { error: 'Scene ' + invalidWorkflow.scene_number + ' has an invalid ComfyUI API workflow. No scene was queued.' });
   }
+  if (dryRun) {
+    return json(200, {
+      ok: true, ready_to_queue: true, gpu_started: false,
+      job_id: jobId, project_id: projectId, episode_id: episodeId,
+      scene_count: queuePlan.length, target_runtime_seconds: 600,
+      multi_character_scene_count: queuePlan.filter(scene => scene.characters.length > 1).length,
+      character_reference_scene_count: queuePlan.filter(scene => Boolean(scene.workflow.__drama_character_references)).length,
+      approved_opening_frame_scene_count: queuePlan.filter(scene => Boolean(scene.workflow.__drama_approved_opening_frame)).length,
+      message: 'Preflight passed. No scene was queued and no GPU rendering was started. Obtain explicit user approval before calling queue_production.'
+    });
+  }
 
   let queued = 0;
   let lastError = null;
@@ -586,6 +597,7 @@ export async function handler(event) {
       let body;
       try { body = JSON.parse(raw || '{}'); }
       catch { return json(400, { error: 'The request body must be valid JSON.' }); }
+      if (body.action === 'preflight_production') return await queueProduction(body, { dryRun: true });
       if (body.action === 'queue_production') return await queueProduction(body);
       const storyIdea = String(body.story_idea || '').trim();
       if (storyIdea.length < 5 || storyIdea.length > 12000) {
