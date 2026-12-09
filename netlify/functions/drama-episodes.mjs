@@ -192,7 +192,7 @@ export async function handler(event) {
     if (!internal && !await requireAdmin(token)) return json(401, { error: 'Administrator login required.' });
 
     const action = String(body.action || '');
-    if (internal && !['projects_list', 'project_create', 'project_update', 'list', 'create', 'opening_frame_list'].includes(action)) {
+    if (internal && !['projects_list', 'project_create', 'project_update', 'list', 'create', 'opening_frame_list', 'approve', 'publish'].includes(action)) {
       return json(403, { error: 'This private service credential cannot perform that Episode Library action.' });
     }
 
