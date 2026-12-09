@@ -227,3 +227,88 @@ test('daily scheduler recovers from an episode inserted concurrently by the admi
     else process.env.SUPABASE_SERVICE_ROLE_KEY = originalKey;
   }
 });
+
+
+
+test('daily scheduler queues one idempotent screenplay job per due draft only when explicitly enabled', async () => {
+  const originalFetch = globalThis.fetch;
+  const env = {
+    url: process.env.SUPABASE_URL,
+    key: process.env.SUPABASE_SERVICE_ROLE_KEY,
+    enabled: process.env.DRAMA_AUTO_SCREENPLAY_ENABLED,
+    secret: process.env.DRAMA_SCHEDULER_SECRET,
+    site: process.env.URL
+  };
+  process.env.SUPABASE_URL = 'https://example.supabase.co';
+  process.env.SUPABASE_SERVICE_ROLE_KEY = 'test-service-role-key';
+  process.env.DRAMA_AUTO_SCREENPLAY_ENABLED = 'true';
+  delete process.env.DRAMA_SCHEDULER_SECRET;
+  delete process.env.URL;
+  const today = new Date().toISOString().slice(0, 10);
+  const queuedJobs = [];
+  const episodes = [];
+  globalThis.fetch = async (url, options = {}) => {
+    const target = String(url);
+    if (target.includes('/rest/v1/aam_movie_studio_projects?')) {
+      return new Response(JSON.stringify([{
+        id: '44444444-4444-4444-8444-444444444444',
+        title: 'Scheduled Story',
+        logline: 'A family follows a mysterious letter.',
+        project_data: {
+          release_plan: { first_release_day: today, initial_batch_size: 1, daily_batch_size: 1, final_episode: 2 },
+          production_profile: { country: 'Nigeria', language: 'English' },
+          characters: { Amara: { spoken_language: 'Igbo', voice: 'naija:ig:amara' } },
+          continuity_notes: 'Amara found a sealed letter.'
+        }
+      }]), { status: 200 });
+    }
+    if (target.includes('/rest/v1/aam_drama_episodes?select=episode_number')) {
+      return new Response(JSON.stringify([]), { status: 200 });
+    }
+    if (target.endsWith('/rest/v1/aam_drama_episodes') && options.method === 'POST') {
+      const row = JSON.parse(options.body)[0];
+      const episode = { id: '55555555-5555-4555-8555-555555555555', ...row };
+      episodes.push(episode);
+      return new Response(JSON.stringify([episode]), { status: 201 });
+    }
+    if (target.includes('/rest/v1/aam_drama_episodes?select=id,episode_number')) {
+      return new Response(JSON.stringify(episodes), { status: 200 });
+    }
+    if (target.includes('/rest/v1/aam_ai_studio_jobs?select=id,status')) {
+      return new Response(JSON.stringify([]), { status: 200 });
+    }
+    if (target.includes('/rest/v1/aam_ai_studio_jobs?on_conflict=idempotency_key') && options.method === 'POST') {
+      const row = JSON.parse(options.body)[0];
+      queuedJobs.push(row);
+      return new Response(JSON.stringify([{ id: '66666666-6666-4666-8666-666666666666', status: 'queued', ...row }]), { status: 201 });
+    }
+    throw new Error('Unexpected fetch: ' + target);
+  };
+  try {
+    const response = await handler({});
+    const result = JSON.parse(response.body);
+    assert.equal(response.statusCode, 200);
+    assert.equal(result.drafts_created, 1);
+    assert.equal(result.screenplay_jobs_queued, 1);
+    assert.equal(result.screenplay_jobs_dispatched, 0);
+    assert.equal(queuedJobs.length, 1);
+    assert.equal(queuedJobs[0].idempotency_key, 'movie-screenplay:55555555-5555-4555-8555-555555555555');
+    assert.equal(queuedJobs[0].metadata.source, 'daily_release_scheduler');
+    assert.equal(queuedJobs[0].metadata.request_body.episode_number, 1);
+    assert.match(queuedJobs[0].metadata.request_body.story_idea, /Episode number: 1/);
+    assert.equal(queuedJobs[0].metadata.request_body.production_profile.country, 'Nigeria');
+    assert.equal(queuedJobs[0].metadata.request_body.continuity_context.characters.Amara.spoken_language, 'Igbo');
+  } finally {
+    globalThis.fetch = originalFetch;
+    for (const [key, value] of Object.entries({
+      SUPABASE_URL: env.url,
+      SUPABASE_SERVICE_ROLE_KEY: env.key,
+      DRAMA_AUTO_SCREENPLAY_ENABLED: env.enabled,
+      DRAMA_SCHEDULER_SECRET: env.secret,
+      URL: env.site
+    })) {
+      if (value === undefined) delete process.env[key];
+      else process.env[key] = value;
+    }
+  }
+});
