@@ -1393,7 +1393,7 @@ async function adminDramaImportScreenplay(mode='queue'){
    'Production country and cultural setting: '+productionBible.setting_country+'; region or city: '+productionBible.setting_region_or_city+'; period: '+productionBible.time_period+'.',
    'Cultural grounding: '+productionBible.cultural_grounding+'. Language and register: '+productionBible.language_and_register+'.',
    'Geographic and visual rules: '+productionBible.visual_rules+'. Avoid stereotypes or unsupported cultural assumptions: '+productionBible.avoid_stereotypes_notes+'.',
-   'Spoken dialogue language: '+profile.language+'. Accent: '+(profile.accent||'natural local accent')+'. Subtitle language: '+(profile.subtitle_language||profile.language)+'.',
+   'Episode primary language: '+profile.language+'. Character spoken-language and voice assignments: '+scene.characters.map(name=>name+' speaks '+String(characters[name].spoken_language||profile.language)+' using voice '+String(characters[name].voice)).join('; ')+'. Accent guidance: '+(profile.accent||'use each character’s natural regional accent as specified in the character bible')+'. Subtitle language: '+(profile.subtitle_language||profile.language)+'.',
    'Location: '+scene.location+'.','Action: '+scene.action+'.',
    'Characters and locked appearance: '+locks.join(' ')+'.',
    'Continuity: '+(scene.continuity_notes||script.continuity_notes||savedProjectData.continuity_notes||'Keep recurring identities, ages, faces, hair, body proportions and wardrobes consistent.'),
