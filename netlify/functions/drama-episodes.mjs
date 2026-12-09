@@ -1,4 +1,4 @@
-import { createHmac, randomUUID } from 'node:crypto';
+import { createHmac, randomUUID, timingSafeEqual } from 'node:crypto';
 import { isInternalSchedulerSecret } from './_lib/drama-scheduler-auth.mjs';
 import { sendPush } from './_push.mjs';
 import { buildOpeningFrameReviewPatch, validateOpeningFrameManifest, validateOpeningFramePath } from './drama-opening-frame-approval.mjs';
@@ -189,10 +189,14 @@ export async function handler(event) {
     const body = JSON.parse(event.body || '{}');
     const token = String(body.token || '');
     const internal = isInternalSchedulerSecret(body.internal_scheduler_secret);
-    if (!internal && !await requireAdmin(token)) return json(401, { error: 'Administrator login required.' });
+    const expectedAppSecret = Buffer.from(String(process.env.DRAMA_CHATGPT_API_KEY || ''));
+    const suppliedAppSecret = Buffer.from(String(body.chatgpt_app_secret || ''));
+    const chatgptApp = expectedAppSecret.length >= 32 && expectedAppSecret.length === suppliedAppSecret.length && timingSafeEqual(expectedAppSecret, suppliedAppSecret);
+    if (!internal && !chatgptApp && !await requireAdmin(token)) return json(401, { error: 'Administrator login required.' });
 
     const action = String(body.action || '');
-    if (internal && !['projects_list', 'project_create', 'project_update', 'list', 'create', 'opening_frame_list', 'approve', 'publish'].includes(action)) {
+    if (chatgptApp && !['approve', 'publish'].includes(action)) return json(403, { error: 'The ChatGPT Movie Studio app credential can only review and publish episodes.' });
+    if (internal && !['projects_list', 'project_create', 'project_update', 'list', 'create', 'opening_frame_list'].includes(action)) {
       return json(403, { error: 'This private service credential cannot perform that Episode Library action.' });
     }
 
