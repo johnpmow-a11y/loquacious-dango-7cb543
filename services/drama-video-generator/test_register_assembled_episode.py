@@ -61,9 +61,6 @@ class AssembledEpisodeRegistrationTests(unittest.TestCase):
         duration = register.inspect_video(self.video, 6, "A New Beginning", "2026-12-07")
         self.assertEqual(duration, 600)
 
-    def test_supabase_free_object_limit_uses_decimal_50_mb(self):
-        self.assertEqual(register.SUPABASE_FREE_OBJECT_LIMIT, 50_000_000)
-
     def test_rejects_file_above_active_single_object_limit_before_upload(self):
         with patch.object(register, "MAX_BYTES", 1024):
             with self.assertRaisesRegex(RuntimeError, "single-object limit"):

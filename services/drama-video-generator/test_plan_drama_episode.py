@@ -205,13 +205,45 @@ class EpisodePlannerTests(unittest.TestCase):
     def test_rejects_voice_family_that_does_not_match_dialogue_language(self):
         script = valid_script()
         script["production_profile"] = {"country": "Japan", "language": "Japanese"}
-        with self.assertRaisesRegex(ValueError, "does not match the selected Japanese dialogue language"):
+        with self.assertRaisesRegex(ValueError, "does not match their Japanese spoken language"):
             planner.build_plan(script, EPISODE_ID, WORKFLOW, BIBLE)
+
+    def test_supports_regional_labels_for_nigerian_character_languages(self):
+        script = valid_script()
+        script["production_profile"] = {"country": "Nigeria", "language": "English"}
+        bible = {"characters": {
+            "Stanley": dict(BIBLE["characters"]["Stanley"]),
+            "Amara": {**BIBLE["characters"]["Amara"], "spoken_language": "Yoruba (Lagos)", "voice": "naija:yor:YBUT2M21"},
+        }}
+        script["scenes"][0]["dialogue"] = [
+            {"speaker": "Stanley", "text": "Good morning."},
+            {"speaker": "Amara", "text": "E kaaro."},
+        ]
+        jobs = planner.build_plan(script, EPISODE_ID, WORKFLOW, bible)
+        self.assertEqual(jobs[0]["dialogue"][1]["voice"], "naija:yor:YBUT2M21")
+
+    def test_supports_multilingual_cast_with_per_character_voice_languages(self):
+        script = valid_script()
+        script["production_profile"] = {"country": "Nigeria", "language": "English"}
+        bible = {"characters": {
+            "Stanley": dict(BIBLE["characters"]["Stanley"]),
+            "Amara": {**BIBLE["characters"]["Amara"], "spoken_language": "Igbo", "voice": "naija:ig:IECT1F11"},
+        }}
+        script["scenes"][0]["dialogue"] = [
+            {"speaker": "Stanley", "text": "Good morning."},
+            {"speaker": "Amara", "text": "Ụtụtụ ọma."},
+        ]
+        jobs = planner.build_plan(script, EPISODE_ID, WORKFLOW, bible)
+        self.assertEqual(
+            [line["voice"] for line in jobs[0]["dialogue"]],
+            ["am_michael", "naija:ig:IECT1F11"],
+        )
+        self.assertIn("spoken language: Igbo", jobs[0]["prompt"])
 
     def test_rejects_language_without_an_installed_local_voice_family(self):
         script = valid_script()
         script["production_profile"] = {"country": "South Korea", "language": "Korean"}
-        with self.assertRaisesRegex(ValueError, "No installed Kokoro voice family"):
+        with self.assertRaisesRegex(ValueError, "No installed local voice family"):
             planner.build_plan(script, EPISODE_ID, WORKFLOW, BIBLE)
 
     def test_rejects_scene_number_gaps(self):
@@ -266,6 +298,39 @@ class EpisodePlannerTests(unittest.TestCase):
         script["scenes"][1]["scene_number"] = 1
         with self.assertRaisesRegex(ValueError, "Duplicate"):
             planner.build_plan(script, EPISODE_ID, WORKFLOW, BIBLE)
+
+    def test_supports_igbo_9jalingo_voice_and_translated_subtitles(self):
+        script = valid_script()
+        script["production_profile"] = {
+            "country": "Nigeria", "language": "Igbo", "subtitle_language": "English"
+        }
+        bible = {"characters": {name: dict(value) for name, value in BIBLE["characters"].items()}}
+        bible["characters"]["Stanley"]["voice"] = "naija:ig:IECT1F11"
+        for scene in script["scenes"]:
+            scene["dialogue"] = [{
+                "speaker": "Stanley", "text": "Ndewo.", "subtitle_text": "Hello."
+            }]
+        jobs = planner.build_plan(script, EPISODE_ID, WORKFLOW, bible)
+        self.assertEqual(jobs[0]["dialogue"][0]["voice"], "naija:ig:IECT1F11")
+        self.assertEqual(jobs[0]["dialogue"][0]["subtitle_text"], "Hello.")
+        self.assertEqual(jobs[0]["production_profile"]["language"], "Igbo")
+
+    def test_supports_hausa_yoruba_and_nigerian_pidgin_voice_families(self):
+        cases = [
+            ("Hausa", "naija:hau:hau_m_954"),
+            ("Yoruba", "naija:yor:YBUT2M21"),
+            ("Nigerian Pidgin", "naija:pcm:PP1F3"),
+        ]
+        for language, voice in cases:
+            with self.subTest(language=language):
+                script = valid_script()
+                script["production_profile"] = {"country": "Nigeria", "language": language}
+                bible = {"characters": {name: dict(value) for name, value in BIBLE["characters"].items()}}
+                bible["characters"]["Stanley"]["voice"] = voice
+                for scene in script["scenes"]:
+                    scene["dialogue"] = [{"speaker": "Stanley", "text": "Hello."}]
+                jobs = planner.build_plan(script, EPISODE_ID, WORKFLOW, bible)
+                self.assertEqual(jobs[0]["dialogue"][0]["voice"], voice)
 
 
 if __name__ == "__main__":
