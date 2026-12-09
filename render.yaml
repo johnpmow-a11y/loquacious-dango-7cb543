@@ -4,16 +4,16 @@ services:
     runtime: docker
     plan: free
     region: singapore
-    rootDir: .
-    dockerfilePath: services/drama-video-converter/Dockerfile
-    dockerContext: .
     branch: add-drama-video-converter
+    dockerfilePath: ./services/drama-video-converter/Dockerfile
+    dockerContext: .
     healthCheckPath: /_healthz
+    autoDeploy: true
     envVars:
       - key: NODE_ENV
         value: production
       - key: PORT
-        value: "10000"
+        value: "8080"
       - key: SUPABASE_URL
         value: https://ftwhcqrtmfxdzokmudvu.supabase.co
       - key: SUPABASE_SERVICE_ROLE_KEY
