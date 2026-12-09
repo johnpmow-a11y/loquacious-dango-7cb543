@@ -347,24 +347,45 @@ export async function handler(event) {
         }
       }
 
-      const rows = await db('aam_drama_generation_jobs', {
-        method: 'POST',
-        headers: { Prefer: 'return=representation' },
-        body: JSON.stringify([{
-          id: randomUUID(),
-          episode_id: episodeId,
-          scene_number: sceneNumber,
-          prompt,
-          negative_prompt: negativePrompt,
-          workflow,
-          dialogue: normalizedDialogue,
-          audio_layers: normalizedAudioLayers,
-          expected_duration_seconds: expectedDuration,
-          status: 'queued'
-        }])
-      });
-      const wake = await wakeConverterService();
-      return json(200, { ok: true, job: rows[0], converter_wake_requested: wake.requested, converter_wake_confirmed: wake.confirmed });
+      // A scene is a durable logical unit: retries of a screenplay import must
+      // return the existing scene job instead of creating duplicate GPU work.
+      const idempotencyKey = `movie-scene:${episodeId}:${sceneNumber}`;
+      const existingJobs = await db(
+        `aam_drama_generation_jobs?select=id,episode_id,scene_number,status,attempt_count,last_error&idempotency_key=eq.${encodeURIComponent(idempotencyKey)}&limit=1`
+      );
+      let sceneJob = existingJobs?.[0] || null;
+      if (!sceneJob) {
+        // Adopt a job created before idempotency keys were introduced.
+        const priorJobs = await db(
+          `aam_drama_generation_jobs?select=id,episode_id,scene_number,status,attempt_count,last_error&episode_id=eq.${encodeURIComponent(episodeId)}&scene_number=eq.${sceneNumber}&order=created_at.asc&limit=1`
+        );
+        sceneJob = priorJobs?.[0] || null;
+      }
+      if (!sceneJob) {
+        const rows = await db('aam_drama_generation_jobs?on_conflict=idempotency_key', {
+          method: 'POST',
+          headers: { Prefer: 'resolution=ignore-duplicates,return=representation' },
+          body: JSON.stringify([{
+            id: randomUUID(),
+            idempotency_key: idempotencyKey,
+            episode_id: episodeId,
+            scene_number: sceneNumber,
+            prompt,
+            negative_prompt: negativePrompt,
+            workflow,
+            dialogue: normalizedDialogue,
+            audio_layers: normalizedAudioLayers,
+            expected_duration_seconds: expectedDuration,
+            status: 'queued'
+          }])
+        });
+        sceneJob = rows?.[0] || (await db(
+          `aam_drama_generation_jobs?select=id,episode_id,scene_number,status,attempt_count,last_error&idempotency_key=eq.${encodeURIComponent(idempotencyKey)}&limit=1`
+        ))[0] || null;
+      }
+      if (!sceneJob?.id) throw new Error('The scene job could not be registered or recovered after an idempotent queue request.');
+      const wake = sceneJob.status === 'queued' ? await wakeConverterService() : { requested: false, confirmed: false };
+      return json(200, { ok: true, job: sceneJob, already_queued: sceneJob.status !== 'queued', converter_wake_requested: wake.requested, converter_wake_confirmed: wake.confirmed });
     }
 
     if (action === 'list') {
