@@ -218,7 +218,8 @@ const tools = [
 ];
 for (const tool of tools) {
   if (!tool.outputSchema) tool.outputSchema = { type:'object', additionalProperties:true };
-  tool.securitySchemes = [{ type:'oauth2', scopes:['openid','email','profile'] }];
+  // ChatGPT reads OAuth policy from the MCP tool metadata envelope.
+  tool._meta = { ...(tool._meta || {}), securitySchemes:[{ type:'oauth2', scopes:['openid','email','profile'] }] };
 }
 
 async function invokeTool(name, args) {
@@ -273,8 +274,17 @@ export async function handler(event) {
   if (!await authorized(event)) {
     const origin = String(process.env.URL || process.env.DEPLOY_PRIME_URL || '').replace(/\/$/, '');
     const metadata = origin + '/.well-known/oauth-protected-resource';
+    const challenge = 'Bearer resource_metadata="' + metadata + '", scope="openid email profile"';
+    // ChatGPT uses this tool-result metadata to open the OAuth linking flow.
+    if (request.method === 'tools/call' && id !== null) {
+      return send(200, rpcResult(id, {
+        isError:true,
+        content:[{type:'text',text:'Connect your Supabase account and confirm your existing administrator login to use Movie Studio.'}],
+        _meta:{'mcp/www_authenticate':[challenge]}
+      }));
+    }
     return send(401, { error:'Supabase OAuth sign-in and an active administrator session are required.' }, {
-      'WWW-Authenticate': 'Bearer resource_metadata="' + metadata + '", scope="openid email profile"'
+      'WWW-Authenticate': challenge
     });
   }
   try {
