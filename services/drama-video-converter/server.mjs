@@ -9,7 +9,7 @@ import path from 'node:path';
 import { S3Client, PutObjectCommand, GetObjectCommand } from '@aws-sdk/client-s3';
 
 const PORT = Number(process.env.PORT || 8080);
-const MAX_BYTES = 100 * 1024 * 1024;
+const MAX_BYTES = 50 * 1024 * 1024;
 let busy = false;
 const r2Account = process.env.R2_ACCOUNT_ID || process.env.CLOUDFLARE_ACCOUNT_ID || '';
 const r2Bucket = process.env.R2_BUCKET_NAME || '';
@@ -130,7 +130,7 @@ async function convert(req, res) {
       sourceStream,
       new Transform({ transform(chunk, enc, cb) {
         received += chunk.length;
-        cb(received > MAX_BYTES ? new Error('Source video exceeds the 100 MB limit.') : null, chunk);
+        cb(received > MAX_BYTES ? new Error('Source video exceeds the 50 MB Supabase Free upload limit.') : null, chunk);
       }}),
       createWriteStream(input, { flags: 'wx' })
     );
@@ -141,8 +141,8 @@ async function convert(req, res) {
     const sourceVideo = sourceStreams.find(s => s.codec_type === 'video');
     const sourceAudio = sourceStreams.find(s => s.codec_type === 'audio');
     const duration = Number(sourceInfo.format?.duration);
-    if (!sourceVideo || !Number.isFinite(duration) || duration <= 0 || duration > 600)
-      throw new Error('Source video must contain a video track and be no longer than 10 minutes.');
+    if (!sourceVideo || !Number.isFinite(duration) || Math.abs(duration - 600) > 0.05)
+      throw new Error('Every Movie Studio episode must be exactly 10 minutes (600 seconds). Shorter and longer videos cannot be registered as episodes.');
     if (!sourceAudio)
       throw new Error('This video has no audio track. Add the episode dialogue and soundtrack, then upload it again. Silent episodes cannot be marked ready.');
     if (!sourceVideo.width || !sourceVideo.height || sourceVideo.width > 1920 || sourceVideo.height > 1920)
@@ -152,46 +152,102 @@ async function convert(req, res) {
       ['-nostdin','-y','-i',input,'-map','0:v:0','-map','0:a:0?','-c:v','libx264','-profile:v','baseline','-level','3.1','-pix_fmt','yuv420p','-preset','veryfast','-crf','23','-c:a','aac','-b:a','128k','-movflags','+faststart','-max_muxing_queue_size','1024',output], 600000);
 
     const stat = await fs.stat(output);
-    if (!stat.size || stat.size > MAX_BYTES) throw new Error('Converted MP4 is empty or exceeds the 100 MB episode limit.');
+    if (!stat.size) throw new Error('Converted MP4 is empty.');
+
     const result = await run(process.env.FFPROBE_PATH || 'ffprobe',
-      ['-v','error','-show_entries','stream=codec_type,codec_name,width,height,pix_fmt','-of','json',output], 20000, true);
+      ['-v','error','-show_entries','format=duration:stream=codec_type,codec_name,width,height,pix_fmt','-of','json',output], 20000, true);
     const streams = result.streams || [];
     const video = streams.find(s => s.codec_type === 'video');
     const audio = streams.find(s => s.codec_type === 'audio');
+    const finalDuration = Number(result.format?.duration);
     if (!video || video.codec_name !== 'h264' || video.pix_fmt !== 'yuv420p' || !audio || audio.codec_name !== 'aac')
       throw new Error('Converted file must contain H.264 video and an AAC audio track.');
+    if (!Number.isFinite(finalDuration) || Math.abs(finalDuration - 600) > 0.05)
+      throw new Error('Converted episode did not preserve the exact 600-second runtime.');
 
-    // Decode the complete converted file, not just its metadata, before storing it.
-    // This catches truncated or damaged frames/audio packets that can otherwise
-    // pass ffprobe and later fail during episode playback.
+    // Store the converted episode as short HLS objects. This avoids the
+    // Supabase Free 50 MiB per-object limit without changing the encoded quality.
+    const hlsDir = path.join(work, 'hls');
+    await fs.mkdir(hlsDir, { recursive: true });
+    const playlistPath = path.join(hlsDir, 'index.m3u8');
     await run(process.env.FFMPEG_PATH || 'ffmpeg',
-      ['-nostdin', '-v', 'error', '-i', output, '-map', '0:v:0', '-map', '0:a:0', '-f', 'null', '-'], 600000);
+      ['-nostdin','-y','-i',output,'-map','0:v:0','-map','0:a:0','-c','copy',
+       '-f','hls','-hls_time','6','-hls_list_size','0','-hls_playlist_type','vod',
+       '-hls_flags','independent_segments','-hls_segment_filename',path.join(hlsDir,'segment_%05d.ts'),
+       playlistPath], 180000);
 
-    const objectKey = `admin/episodes/${randomUUID()}.mp4`;
-    let outputPath;
+    const playlist = await fs.readFile(playlistPath, 'utf8');
+    if (!playlist.startsWith('#EXTM3U') || !playlist.includes('#EXT-X-ENDLIST'))
+      throw new Error('HLS conversion did not produce a complete VOD playlist.');
+    const segments = [];
+    const segmentDurations = [];
+    for (const line of playlist.split(/\r?\n/)) {
+      const value = line.trim();
+      if (value.startsWith('#EXTINF:')) {
+        const seconds = Number(value.slice(8).split(',')[0]);
+        if (!Number.isFinite(seconds) || seconds <= 0) throw new Error('HLS playlist contains an invalid segment duration.');
+        segmentDurations.push(seconds);
+      } else if (value && !value.startsWith('#')) {
+        if (!/^[A-Za-z0-9][A-Za-z0-9._-]{0,180}\.ts$/.test(value))
+          throw new Error('HLS playlist contains an unsafe segment path.');
+        const file = path.join(hlsDir, value);
+        const segmentStat = await fs.stat(file);
+        if (!segmentStat.isFile() || segmentStat.size < 188 || segmentStat.size > MAX_BYTES)
+          throw new Error('An HLS segment is missing or exceeds the 50 MiB object limit.');
+        segments.push({ name: value, file, size: segmentStat.size });
+      }
+    }
+    if (!segments.length || segments.length !== segmentDurations.length ||
+        Math.abs(segmentDurations.reduce((sum, value) => sum + value, 0) - 600) > 0.1)
+      throw new Error('HLS segments do not represent the complete 600-second episode.');
+    const totalBytes = segments.reduce((sum, item) => sum + item.size, 0) + Buffer.byteLength(playlist);
+    const mediaFolder = randomUUID();
+    const objectPrefix = 'admin/episodes/' + mediaFolder;
+    const fsApi = await import('node:fs');
+
+    for (const segment of segments) {
+      const objectKey = objectPrefix + '/' + segment.name;
+      if (String(process.env.DRAMA_STORAGE_PROVIDER || 'supabase').toLowerCase() === 'r2') {
+        if (!r2Ready) throw new Error('R2 storage is selected but its server-side credentials are incomplete.');
+        await r2Client.send(new PutObjectCommand({
+          Bucket: r2Bucket, Key: objectKey, Body: fsApi.createReadStream(segment.file),
+          ContentType: 'video/mp2t', ContentLength: segment.size
+        }));
+      } else {
+        const uploadUrl = `${base}/storage/v1/object/aam-social-media/${objectKey.split('/').map(encodeURIComponent).join('/')}`;
+        const upload = await fetch(uploadUrl, {
+          method: 'POST',
+          headers: { ...headers, 'Content-Type': 'video/mp2t', 'Content-Length': String(segment.size), 'x-upsert': 'false' },
+          body: fsApi.createReadStream(segment.file), duplex: 'half',
+          signal: AbortSignal.timeout(60000)
+        });
+        if (!upload.ok) throw new Error('Could not store an HLS video segment in private Supabase Storage.');
+      }
+    }
+
+    const playlistKey = objectPrefix + '/index.m3u8';
     if (String(process.env.DRAMA_STORAGE_PROVIDER || 'supabase').toLowerCase() === 'r2') {
       if (!r2Ready) throw new Error('R2 storage is selected but its server-side credentials are incomplete.');
       await r2Client.send(new PutObjectCommand({
-        Bucket: r2Bucket, Key: objectKey, Body: (await import('node:fs')).createReadStream(output),
-        ContentType: 'video/mp4', ContentLength: stat.size
+        Bucket: r2Bucket, Key: playlistKey, Body: playlist,
+        ContentType: 'application/vnd.apple.mpegurl', ContentLength: Buffer.byteLength(playlist)
       }));
-      outputPath = `r2://${r2Bucket}/${objectKey}`;
     } else {
-      const uploadUrl = `${base}/storage/v1/object/aam-social-media/${objectKey.split('/').map(encodeURIComponent).join('/')}`;
+      const uploadUrl = `${base}/storage/v1/object/aam-social-media/${playlistKey.split('/').map(encodeURIComponent).join('/')}`;
       const upload = await fetch(uploadUrl, {
         method: 'POST',
-        headers: { ...headers, 'Content-Type': 'video/mp4', 'Content-Length': String(stat.size), 'x-upsert': 'false' },
-        body: (await import('node:fs')).createReadStream(output),
-        duplex: 'half',
-        signal: AbortSignal.timeout(60000)
+        headers: { ...headers, 'Content-Type': 'application/vnd.apple.mpegurl', 'Content-Length': String(Buffer.byteLength(playlist)), 'x-upsert': 'false' },
+        body: playlist, signal: AbortSignal.timeout(60000)
       });
-      if (!upload.ok) throw new Error('Could not store the converted MP4 in the private Episode Library.');
-      outputPath = objectKey;
+      if (!upload.ok) throw new Error('Could not store the HLS playback playlist in private Supabase Storage.');
     }
+
+    const mediaPath = String(process.env.DRAMA_STORAGE_PROVIDER || 'supabase').toLowerCase() === 'r2'
+      ? `r2://${r2Bucket}/${playlistKey}` : playlistKey;
     // Keep the original staged upload as a recoverable source copy. Never delete user media here.
     return json(res, 200, {
-      ok: true, media_path: outputPath, size_bytes: stat.size,
-      video_codec: video.codec_name, audio_codec: audio?.codec_name || null,
+      ok: true, media_path: mediaPath, size_bytes: totalBytes, segment_count: segments.length,
+      video_codec: video.codec_name, audio_codec: audio.codec_name,
       width: video.width, height: video.height
     });
   } catch (error) {
