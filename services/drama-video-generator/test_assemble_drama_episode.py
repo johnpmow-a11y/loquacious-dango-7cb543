@@ -13,6 +13,19 @@ SPEC.loader.exec_module(MODULE)
 
 
 class SubtitlePreservationTests(unittest.TestCase):
+    def test_rejects_mixed_subtitle_stream_counts_before_concat(self):
+        with patch.object(MODULE, "subtitle_stream_count", side_effect=[0, 1, 0]):
+            with self.assertRaisesRegex(RuntimeError, "subtitle stream counts do not match"):
+                MODULE.validate_subtitle_topology([Path("one.mp4"), Path("two.mp4"), Path("three.mp4")])
+
+    def test_accepts_consistent_subtitle_stream_counts(self):
+        with patch.object(MODULE, "subtitle_stream_count", side_effect=[1, 1, 1]):
+            self.assertEqual(MODULE.validate_subtitle_topology([Path("one.mp4"), Path("two.mp4"), Path("three.mp4")]), 1)
+
+    def test_accepts_all_scenes_without_subtitles(self):
+        with patch.object(MODULE, "subtitle_stream_count", side_effect=[0, 0]):
+            self.assertEqual(MODULE.validate_subtitle_topology([Path("one.mp4"), Path("two.mp4")]), 0)
+
     def test_detects_subtitle_streams(self):
         completed = type("Completed", (), {"returncode": 0, "stdout": '{"streams":[{"index":2},{"index":3}]}', "stderr": ""})()
         with patch.object(MODULE.subprocess, "run", return_value=completed):
@@ -29,6 +42,11 @@ class SubtitlePreservationTests(unittest.TestCase):
 
 
 class EpisodeManifestTests(unittest.TestCase):
+    def test_final_runtime_requires_millisecond_precision(self):
+        source = MODULE_PATH.read_text(encoding="utf-8")
+        self.assertIn("if abs(duration - target_seconds) > 0.001:", source)
+        self.assertNotIn("(±0.05s encoding tolerance)", source)
+
     def test_final_runtime_encode_respects_100_mib_storage_budget(self):
         source = MODULE_PATH.read_text(encoding="utf-8")
         self.assertIn('video_bitrate = os.environ.get("DRAMA_FINAL_VIDEO_BITRATE", "2500k" if use_r2 else "1050k")', source)
