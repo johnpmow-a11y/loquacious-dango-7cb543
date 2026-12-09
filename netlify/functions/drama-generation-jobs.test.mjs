@@ -935,3 +935,24 @@ test('re-importing a scene returns its existing idempotent job without creating 
     globalThis.fetch = originalFetch;
   }
 });
+
+
+test('private Movie Studio bridge credentials cannot pause or resume the generation engine', async () => {
+  const { getInternalSchedulerSecret } = await import('./_lib/drama-scheduler-auth.mjs');
+  const oldKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
+  process.env.SUPABASE_SERVICE_ROLE_KEY = 'private-service-role-key-for-scoped-internal-auth-test';
+  const secret = getInternalSchedulerSecret();
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async () => { throw new Error('Scoped internal requests must be rejected before database access.'); };
+  try {
+    const response = await handler({
+      httpMethod: 'POST',
+      body: JSON.stringify({ action: 'pause', internal_scheduler_secret: secret })
+    });
+    assert.equal(response.statusCode, 403);
+  } finally {
+    globalThis.fetch = originalFetch;
+    if (oldKey === undefined) delete process.env.SUPABASE_SERVICE_ROLE_KEY;
+    else process.env.SUPABASE_SERVICE_ROLE_KEY = oldKey;
+  }
+});
