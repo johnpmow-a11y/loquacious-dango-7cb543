@@ -286,8 +286,8 @@ async function queueProduction(body) {
   if (!project || !episode || String(episode.movie_project_id || '') !== projectId) {
     return json(404, { error: 'The selected episode does not belong to the selected Movie Studio project.' });
   }
-  if (episode.status === 'published' || ['published', 'approved'].includes(String(episode.production_status || '').toLowerCase())) {
-    return json(409, { error: 'An approved or published episode cannot accept new scene jobs.' });
+  if (episode.status !== 'draft' || ['quality_check', 'approved', 'published'].includes(String(episode.production_status || '').toLowerCase())) {
+    return json(409, { error: 'Only an unapproved draft episode can accept new scene jobs. Ready, quality-check, approved and published episodes are protected.' });
   }
   if (Number(screenplay.episode_number) !== Number(episode.episode_number)) {
     return json(409, { error: 'The screenplay episode number does not match the selected episode. No scene was queued.' });
