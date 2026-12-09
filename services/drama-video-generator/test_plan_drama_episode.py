@@ -205,7 +205,7 @@ class EpisodePlannerTests(unittest.TestCase):
     def test_rejects_voice_family_that_does_not_match_dialogue_language(self):
         script = valid_script()
         script["production_profile"] = {"country": "Japan", "language": "Japanese"}
-        with self.assertRaisesRegex(ValueError, "does not match the selected Japanese dialogue language"):
+        with self.assertRaisesRegex(ValueError, "does not match their Japanese spoken language"):
             planner.build_plan(script, EPISODE_ID, WORKFLOW, BIBLE)
 
     def test_supports_multilingual_cast_with_per_character_voice_languages(self):
