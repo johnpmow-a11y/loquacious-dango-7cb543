@@ -89,13 +89,17 @@ export async function handler(event = {}) {
       }
 
       try {
-        const existing = await db(`aam_drama_episodes?select=episode_number&movie_project_id=eq.${encodeURIComponent(project.id)}&order=episode_number.desc&limit=1`);
-        let nextNumber = existing.length ? Number(existing[0].episode_number) + 1 : 1;
+        const existing = await db(`aam_drama_episodes?select=episode_number&movie_project_id=eq.${encodeURIComponent(project.id)}&order=episode_number.asc`);
+        const existingNumbers = new Set(existing.map(row => Number(row.episode_number)).filter(number => Number.isInteger(number) && number > 0));
         let createdForProject = 0;
-        // Bounded catch-up: create at most the initial batch size in one run.
-        // This prevents a stale/old release date from flooding the queue.
+        // Fill the earliest missing due episode, rather than relying on MAX().
+        // This repairs gaps left by interrupted or manually removed drafts.
+        // Bounded catch-up prevents an old plan from flooding the episode table.
         const runLimit = Math.min(plan.initial_batch_size, 3);
-        while (nextNumber <= dueCount && createdForProject < runLimit) {
+        while (createdForProject < runLimit) {
+          let nextNumber = 1;
+          while (nextNumber <= dueCount && existingNumbers.has(nextNumber)) nextNumber++;
+          if (nextNumber > dueCount) break;
           const padded = String(nextNumber).padStart(3, '0');
           const title = nextNumber === 1
             ? String(project.title || 'Untitled Movie').slice(0, 160)
@@ -114,11 +118,13 @@ export async function handler(event = {}) {
               production_status: 'queued'
             }])
           });
+          existingNumbers.add(nextNumber);
           report.drafts_created++;
           createdForProject++;
-          nextNumber++;
         }
-        if (nextNumber <= dueCount) {
+        let firstMissing = 1;
+        while (firstMissing <= dueCount && existingNumbers.has(firstMissing)) firstMissing++;
+        if (firstMissing <= dueCount) {
           report.skipped.push({ project_id: project.id, reason: `Catch-up is bounded; episodes through ${dueCount} remain due for a later run.` });
         }
       } catch (error) {
