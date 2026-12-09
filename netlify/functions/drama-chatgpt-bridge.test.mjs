@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { handler } from './drama-chatgpt-bridge.mjs';
 
 const apiKey = 'chatgpt-bridge-test-secret-that-is-at-least-32-characters';
@@ -595,3 +596,20 @@ test('confirmed production submits exactly 111 validated scenes and persists pro
   }
 });
 
+
+
+test('OpenAPI GET contract documents each read-only Movie Studio response shape', () => {
+  const spec = JSON.parse(readFileSync(new URL('../../docs/movie-studio-chatgpt-openapi.json', import.meta.url), 'utf8'));
+  const operation = spec.paths['/drama-chatgpt-bridge'].get;
+  assert.equal(operation.operationId, 'getMovieStudioResources');
+  const responseSchema = operation.responses['200'].content['application/json'].schema;
+  assert.equal(responseSchema.oneOf.length, 4);
+  const requiredSets = responseSchema.oneOf.map(schema => schema.required.join(','));
+  assert.deepEqual(requiredSets, [
+    'ok,projects',
+    'ok,project,episodes',
+    'ok,episode',
+    'ok,job_id,status'
+  ]);
+  assert.equal(responseSchema.oneOf[2].properties.episode.properties.video_url.type.includes('null'), true);
+});
