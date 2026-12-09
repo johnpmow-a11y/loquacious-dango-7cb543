@@ -143,6 +143,8 @@ test('Movie Studio OAuth resource metadata points ChatGPT to the existing Supaba
     assert.equal(data.resource,'https://studio.example/mcp');
     assert.deepEqual(data.authorization_servers,['https://project.supabase.co/auth/v1']);
     assert.deepEqual(data.bearer_methods_supported,['header']);
+    assert.deepEqual(data.scopes_supported,['openid','email','profile']);
+    assert.equal(data.resource_documentation,'https://studio.example/docs/movie-studio-chatgpt-app.md');
   }finally{
     if(old.url===undefined)delete process.env.URL;else process.env.URL=old.url;
     if(old.supabase===undefined)delete process.env.SUPABASE_URL;else process.env.SUPABASE_URL=old.supabase;
