@@ -597,6 +597,30 @@ export async function handler(event) {
       let body;
       try { body = JSON.parse(raw || '{}'); }
       catch { return json(400, { error: 'The request body must be valid JSON.' }); }
+      if (body.action === 'create_project') {
+        const title = String(body.title || '').trim();
+        const genre = String(body.genre || '').trim();
+        const logline = String(body.logline || '').trim();
+        const projectData = body.project_data && typeof body.project_data === 'object' && !Array.isArray(body.project_data) ? body.project_data : {};
+        if (!title || title.length > 160 || genre.length > 80 || logline.length > 2000) {
+          return json(400, { error: 'Provide a project title, optional genre and a logline within the allowed lengths.' });
+        }
+        return json(200, await callEpisodeLibrary('project_create', { title, genre, logline, project_data: projectData }));
+      }
+      if (body.action === 'create_episode') {
+        const projectId = String(body.movie_project_id || '');
+        const episodeNumber = Number(body.episode_number);
+        const title = String(body.title || '').trim();
+        const synopsis = String(body.synopsis || '').trim();
+        const releaseAt = String(body.release_at || new Date().toISOString());
+        if (!UUID.test(projectId) || !Number.isInteger(episodeNumber) || episodeNumber < 1 ||
+            !title || title.length > 160 || synopsis.length > 3000 || !Number.isFinite(Date.parse(releaseAt))) {
+          return json(400, { error: 'Provide a valid project, episode number, title, synopsis and release date.' });
+        }
+        return json(200, await callEpisodeLibrary('create', {
+          movie_project_id: projectId, episode_number: episodeNumber, title, synopsis, release_at: releaseAt
+        }));
+      }
       if (body.action === 'preflight_production') return await queueProduction(body, { dryRun: true });
       if (body.action === 'queue_production') return await queueProduction(body);
       const storyIdea = String(body.story_idea || '').trim();
