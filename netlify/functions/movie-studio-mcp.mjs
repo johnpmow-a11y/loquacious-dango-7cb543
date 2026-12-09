@@ -204,6 +204,10 @@ async function invokeTool(name, args) {
   if (name === 'get_movie_episode_status' || name === 'show_movie_episode_player') {
     const data = await callBridge('?episode_id=' + encodeURIComponent(String(args.episode_id || '')));
     if (name === 'show_movie_episode_player' && !data.episode?.video_url) throw new Error('This episode is not ready for playback. The finished MP4 has not been registered yet.');
+    if (name === 'get_movie_episode_status' && data.episode) {
+      const { video_url: privateVideoUrl, ...episode } = data.episode;
+      return { ...data, episode: { ...episode, video_available: Boolean(privateVideoUrl) } };
+    }
     return data;
   }
   if (name === 'approve_movie_episode') {
@@ -228,18 +232,18 @@ export async function handler(event) {
   let request;
   try { request = JSON.parse(event.body || '{}'); } catch { return reply(400, { error:'Invalid JSON-RPC body.' }); }
   const id = request.id ?? null;
+  const params = request.params || {};
+  const protocolVersionHeader = event.headers?.['mcp-protocol-version'] || event.headers?.['MCP-Protocol-Version'] || '';
+  const send = (status, body, extra = {}) => reply(status, body, { ...(protocolVersionHeader ? { 'MCP-Protocol-Version': protocolVersionHeader } : {}), ...extra });
   try {
-    if (request.jsonrpc !== '2.0' || typeof request.method !== 'string') return reply(400, rpcError(id,-32600,'Invalid JSON-RPC request.'));
-    const params = request.params || {};
-    if (request.method === 'notifications/initialized' || request.method === 'notifications/cancelled') return reply(202, '');
-    if (request.method === 'initialize') return reply(200, rpcResult(id,{
+    if (request.jsonrpc !== '2.0' || typeof request.method !== 'string') return send(400, rpcError(id,-32600,'Invalid JSON-RPC request.'));
+    if (request.method === 'notifications/initialized' || request.method === 'notifications/cancelled') return send(202, '');
+    if (request.method === 'initialize') return send(200, rpcResult(id,{
       protocolVersion: params.protocolVersion || '2025-11-25',
       capabilities:{ tools:{listChanged:false}, resources:{subscribe:false,listChanged:false} },
       serverInfo:{name:'movie-studio-chatgpt',version:'1.0.0'},
       instructions:'Use this app to create and manage videos in the user’s existing Movie Studio. For a new movie, create a project, create its next episode, create the screenplay, preflight it, and only queue GPU rendering after explicit user confirmation. Render ready episodes using show_movie_episode_player so the video appears in the conversation widget, not as a text URL.'
     }), {'MCP-Protocol-Version':params.protocolVersion || '2025-11-25'});
-    const protocolVersionHeader = event.headers?.['mcp-protocol-version'] || event.headers?.['MCP-Protocol-Version'] || '';
-    const send = (status, body, extra = {}) => reply(status, body, { ...(protocolVersionHeader ? { 'MCP-Protocol-Version': protocolVersionHeader } : {}), ...extra });
     if (request.method === 'ping') return send(200,rpcResult(id,{}));
     if (request.method === 'tools/list') return send(200,rpcResult(id,{tools}));
     if (request.method === 'resources/list') return send(200,rpcResult(id,{resources:[{uri:RESOURCE_URI,name:'Movie Studio episode player',mimeType:'text/html;profile=mcp-app'}]}));
@@ -251,7 +255,7 @@ export async function handler(event) {
       const name=String(params.name||''); const args=params.arguments||{};
       const result=await invokeTool(name,args);
       if(name==='show_movie_episode_player') return send(200,rpcResult(id,textResult('The completed episode is ready in the embedded Movie Studio player.',{episode:result.episode},{'openai/outputTemplate':RESOURCE_URI,'ui/resourceUri':RESOURCE_URI})));
-      return send(200,rpcResult(id,textResult(JSON.stringify(result).replace(/https?:\\/\\/[^\\s\"\\\\]+/g,'[private media URL]'),result)));
+      return send(200,rpcResult(id,textResult(JSON.stringify(result, (key, value) => typeof value === 'string' ? value.replace(/https?:\/\/[^\s"\\]+/g, '[private media URL]') : value),result)));
     }
     return send(200,rpcError(id,-32601,'Method not found.'));
   } catch(error) {
