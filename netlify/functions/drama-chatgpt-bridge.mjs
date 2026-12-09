@@ -15,7 +15,7 @@ const json = (statusCode, body) => ({
 
 function authorized(event) {
   const expected = String(process.env.DRAMA_CHATGPT_API_KEY || '');
-  const header = String(event.headers?.authorization || event.headers?..Authorization || '');
+  const header = String(event.headers?.authorization || event.headers?.Authorization || '');
   const supplied = header.match(/^Bearer\s+(.+)$/i)?.[1] || '';
   const a = Buffer.from(expected);
   const b = Buffer.from(supplied);
