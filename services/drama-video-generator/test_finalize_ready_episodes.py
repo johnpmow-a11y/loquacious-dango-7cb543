@@ -43,6 +43,16 @@ class ReadySceneBatchTests(unittest.TestCase):
         jobs[70]["status"] = "running"
         self.assertFalse(finalizer.ready_scene_batch(jobs))
 
+    def test_rejects_boolean_scene_duration(self):
+        jobs = ready_jobs()
+        jobs[0]["output_duration_seconds"] = True
+        self.assertFalse(finalizer.ready_scene_batch(jobs))
+
+    def test_rejects_non_finite_scene_duration(self):
+        jobs = ready_jobs()
+        jobs[0]["output_duration_seconds"] = float("nan")
+        self.assertFalse(finalizer.ready_scene_batch(jobs))
+
     def test_rejects_runtime_outside_ten_minute_tolerance(self):
         jobs = ready_jobs()
         jobs[0]["output_duration_seconds"] = 8.0
@@ -68,6 +78,9 @@ class AutomaticFinalizationTests(unittest.TestCase):
              patch.object(finalizer, "finalize_one", return_value=True) as finalize:
             self.assertEqual(finalizer.run(1, EPISODE_ID), 1)
         self.assertIn(f"id=eq.{EPISODE_ID}", fetch_db.call_args_list[0].args[2])
+        recovery_filter = patch_db.call_args_list[0].args[2]
+        self.assertIn("production_status=eq.assembling", recovery_filter)
+        self.assertIn("updated_at=lt.", recovery_filter)
         finalize.assert_called_once()
 
     def test_failed_episode_does_not_trigger_many_assemblies_in_one_pass(self):
