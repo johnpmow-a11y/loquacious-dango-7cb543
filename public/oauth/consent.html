@@ -47,7 +47,7 @@ async function load(){
  if(result.error)throw result.error;
  authorization=result.data;
  details.innerHTML='';
- const title=document.createElement('strong');title.textContent=authorization.client?.name||'ChatGPT';details.append(title);
+ const title=document.createElement('strong');title.textContent=authorization.client?.name||'Connected AI assistant';details.append(title);
  const desc=document.createElement('p');desc.textContent='Requests permission to use your Movie Studio tools.';details.append(desc);
  const scope=document.createElement('p');scope.textContent='Requested permissions: '+(authorization.scope||'openid email profile');details.append(scope);
  const redirect=document.createElement('p');redirect.textContent='Approved connection will return to the AI assistant.';details.append(redirect);
@@ -77,7 +77,7 @@ admin.addEventListener('submit',async event=>{
   if(bound!==true)throw new Error('The administrator session could not be linked to this signed-in account. Sign in again and retry.');
   const {data,error:approveError}=await supabase.auth.oauth.approveAuthorization(authorizationId);
   if(approveError)throw approveError;
-  if(!data?.redirect_url)throw new Error('Supabase did not return the ChatGPT authorization redirect.');
+  if(!data?.redirect_url)throw new Error('Supabase did not return the connected AI assistant authorization redirect.');
   location.assign(data.redirect_url);
  }catch(e){fail(e.message);}finally{button.disabled=false;}
 });
