@@ -171,6 +171,8 @@ async function callEpisodeAction(action, args) {
 }
 
 const tools = [
+  { name:'create_movie_project', description:'Create a project in the existing Movie Studio Episode Library. Use this before creating the first episode of a new movie.', inputSchema:{type:'object',properties:{title:{type:'string',minLength:1,maxLength:160},genre:{type:'string',maxLength:80},logline:{type:'string',maxLength:2000},project_data:{type:'object'}},required:['title'],additionalProperties:false}, annotations:{readOnlyHint:false,destructiveHint:false} },
+  { name:'create_movie_episode', description:'Create the next sequential draft episode in an existing Movie Studio project. If release_at is omitted, the Studio uses the current time.', inputSchema:{type:'object',properties:{project_id:{type:'string',format:'uuid'},episode_number:{type:'integer',minimum:1,maximum:10000},title:{type:'string',minLength:1,maxLength:160},synopsis:{type:'string',maxLength:3000},release_at:{type:'string',format:'date-time'}},required:['project_id','episode_number','title'],additionalProperties:false}, annotations:{readOnlyHint:false,destructiveHint:false} },
   { name:'create_movie_screenplay', description:'Create a screenplay job through the existing Movie Studio GPT screenplay pipeline for a 10-minute episode. This does not start GPU rendering.', inputSchema:{type:'object',properties:{story_idea:{type:'string',minLength:5,maxLength:12000},production_profile:{type:'object'},continuity_context:{type:'object'}},required:['story_idea'],additionalProperties:false}, annotations:{readOnlyHint:false,destructiveHint:false} },
   { name:'get_movie_screenplay_job', description:'Read screenplay generation status and retrieve the screenplay when complete.', inputSchema:{type:'object',properties:{job_id:{type:'string',format:'uuid'}},required:['job_id'],additionalProperties:false}, annotations:{readOnlyHint:true} },
   { name:'preflight_movie_production', description:'Validate a complete 111-scene, exactly 600-second screenplay against the selected project and episode without starting GPU jobs.', inputSchema:{type:'object',properties:{job_id:{type:'string',format:'uuid'},project_id:{type:'string',format:'uuid'},episode_id:{type:'string',format:'uuid'}},required:['job_id','project_id','episode_id'],additionalProperties:false}, annotations:{readOnlyHint:true} },
@@ -185,6 +187,11 @@ const tools = [
 for (const tool of tools) if (!tool.outputSchema) tool.outputSchema = { type:'object', additionalProperties:true };
 
 async function invokeTool(name, args) {
+  if (name === 'create_movie_project') return await callBridge('', 'POST', { action:'create_project', ...args });
+  if (name === 'create_movie_episode') return await callBridge('', 'POST', {
+    action:'create_episode', movie_project_id:args.project_id, episode_number:args.episode_number,
+    title:args.title, synopsis:args.synopsis || '', release_at:args.release_at || new Date().toISOString()
+  });
   if (name === 'create_movie_screenplay') return await callBridge('', 'POST', args);
   if (name === 'get_movie_screenplay_job') return await callBridge('?job_id=' + encodeURIComponent(String(args.job_id || '')));
   if (name === 'preflight_movie_production') return await callBridge('', 'POST', { action:'preflight_production', ...args });
@@ -229,7 +236,7 @@ export async function handler(event) {
       protocolVersion: params.protocolVersion || '2025-11-25',
       capabilities:{ tools:{listChanged:false}, resources:{subscribe:false,listChanged:false} },
       serverInfo:{name:'movie-studio-chatgpt',version:'1.0.0'},
-      instructions:'Use this app to create and manage videos in the user’s existing Movie Studio. Render ready episodes using show_movie_episode_player so the video appears in the conversation widget, not as a text URL.'
+      instructions:'Use this app to create and manage videos in the user’s existing Movie Studio. For a new movie, create a project, create its next episode, create the screenplay, preflight it, and only queue GPU rendering after explicit user confirmation. Render ready episodes using show_movie_episode_player so the video appears in the conversation widget, not as a text URL.'
     }), {'MCP-Protocol-Version':params.protocolVersion || '2025-11-25'});
     if (request.method === 'ping') return reply(200,rpcResult(id,{}));
     if (request.method === 'tools/list') return reply(200,rpcResult(id,{tools}));
