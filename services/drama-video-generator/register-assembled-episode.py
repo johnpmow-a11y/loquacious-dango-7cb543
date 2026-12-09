@@ -220,6 +220,18 @@ def register(episode_id: str, video: Path, manifest_path: Path, hls_dir: Path | 
                     headers={**api_headers(key), "Content-Type": "application/vnd.apple.mpegurl", "x-upsert": "true"}, data=source, timeout=(30, 60))
             response.raise_for_status()
             stored_media_path = playlist_path
+        subtitles = hls_dir / "subtitles.vtt"
+        if subtitles.is_file():
+            if subtitles.stat().st_size <= 0 or subtitles.stat().st_size > MAX_BYTES:
+                raise RuntimeError("The extracted WebVTT subtitle file is empty or exceeds the active per-object limit.")
+            subtitle_path = f"{object_prefix}/subtitles.vtt"
+            if r2_enabled():
+                upload_r2_file(subtitles, subtitle_path, "text/vtt")
+            else:
+                with subtitles.open("rb") as source:
+                    response = requests.post(f"{url}/storage/v1/object/{BUCKET}/{quote(subtitle_path, safe='/')}",
+                        headers={**api_headers(key), "Content-Type": "text/vtt", "x-upsert": "true"}, data=source, timeout=(30, 60))
+                response.raise_for_status()
     else:
         object_path = f"admin/episodes/{episode_id}.mp4"
         if r2_enabled():
