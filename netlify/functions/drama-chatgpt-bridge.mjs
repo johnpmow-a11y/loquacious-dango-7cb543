@@ -70,7 +70,7 @@ function supabaseHeaders(key, extra = {}) {
   };
 }
 
-async function episodeStatus(episodeId) {
+async function episodeStatus(episodeId, { download = false } = {}) {
   if (!UUID.test(episodeId)) return json(400, { error: 'Provide a valid episode_id.' });
   const { url, key } = supabaseConfig();
   const [episodeResponse, jobsResponse] = await Promise.all([
@@ -93,9 +93,12 @@ async function episodeStatus(episodeId) {
     if (Object.hasOwn(sceneCounts, row.status)) sceneCounts[row.status]++;
   }
   let videoUrl = null;
+  let downloadUrl = null;
+  const downloadFilename = 'episode-' + String(episode.episode_number || 'video') + '-' + String(episode.title || 'movie').replace(/[^A-Za-z0-9._-]+/g, '-').slice(0, 70) + '.mp4';
   if (episode.status === 'ready' && episode.media_path) {
     if (isR2Path(episode.media_path)) {
       videoUrl = await signR2Get(episode.media_path, 3600);
+      if (download) downloadUrl = await signR2Get(episode.media_path, 3600, downloadFilename);
     } else {
       const safePath = String(episode.media_path).split('/').map(encodeURIComponent).join('/');
       const signedResponse = await fetch(url + '/storage/v1/object/sign/' + SUPABASE_BUCKET + '/' + safePath, {
@@ -109,6 +112,7 @@ async function episodeStatus(episodeId) {
       if (!signedResponse.ok) throw new Error('The private episode video could not be signed for playback.');
       const signed = signedData.signedURL || signedData.signedUrl;
       videoUrl = signed?.startsWith('http') ? signed : signed ? url + '/storage/v1' + signed : null;
+      if (download && videoUrl) { const downloadTarget = new URL(videoUrl); downloadTarget.searchParams.set('download', downloadFilename); downloadUrl = downloadTarget.toString(); }
     }
   }
   return json(200, {
@@ -125,6 +129,8 @@ async function episodeStatus(episodeId) {
       scene_counts: sceneCounts,
       scene_job_count: Object.values(sceneCounts).reduce((sum, count) => sum + count, 0),
       video_url: videoUrl,
+      download_url: downloadUrl,
+      download_filename: download ? downloadFilename : null,
       video_url_expires_in_seconds: videoUrl ? 3600 : null
     }
   });
@@ -701,7 +707,7 @@ export async function handler(event) {
           }))
         });
       }
-      if (query.episode_id) return await episodeStatus(String(query.episode_id));
+      if (query.episode_id) return await episodeStatus(String(query.episode_id), { download: query.download === '1' });
       const jobId = String(query.job_id || '');
       if (!jobId) return json(400, { error: 'Provide the screenplay job_id.' });
       const job = await getScreenplayJob(jobId);
