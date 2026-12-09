@@ -1,6 +1,7 @@
 import { timingSafeEqual } from 'node:crypto';
 import { getInternalSchedulerSecret } from './_lib/drama-scheduler-auth.mjs';
 import { createScreenplayJob, getScreenplayJob } from './_lib/drama-screenplay-jobs.mjs';
+import { isR2Path, signR2Get } from './_lib/r2-storage.mjs';
 
 const json = (statusCode, body) => ({
   statusCode,
@@ -49,6 +50,84 @@ function publicJob(job) {
     status: job.status,
     updated_at: job.updated_at || null
   };
+}
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+const SUPABASE_BUCKET = 'aam-social-media';
+
+function supabaseConfig() {
+  const url = String(process.env.SUPABASE_URL || '').replace(/\\/$/, '');
+  const key = String(process.env.SUPABASE_SERVICE_ROLE_KEY || '');
+  if (!url || !key) throw new Error('Movie Studio storage is not configured.');
+  return { url, key };
+}
+
+function supabaseHeaders(key, extra = {}) {
+  return {
+    apikey: key,
+    ...(key.startsWith('sb_secret_') ? {} : { Authorization: 'Bearer ' + key }),
+    ...extra
+  };
+}
+
+async function episodeStatus(episodeId) {
+  if (!UUID.test(episodeId)) return json(400, { error: 'Provide a valid episode_id.' });
+  const { url, key } = supabaseConfig();
+  const [episodeResponse, jobsResponse] = await Promise.all([
+    fetch(url + '/rest/v1/aam_drama_episodes?select=id,episode_number,title,status,production_status,media_path,approved_at,quality_check_passed_at,visual_reviewed_at&id=eq.' + encodeURIComponent(episodeId) + '&limit=1', {
+      headers: supabaseHeaders(key), cache: 'no-store', signal: AbortSignal.timeout(12000)
+    }),
+    fetch(url + '/rest/v1/aam_drama_generation_jobs?select=status&episode_id=eq.' + encodeURIComponent(episodeId), {
+      headers: supabaseHeaders(key), cache: 'no-store', signal: AbortSignal.timeout(12000)
+    })
+  ]);
+  const [episodes, jobs] = await Promise.all([
+    episodeResponse.json().catch(() => []),
+    jobsResponse.json().catch(() => [])
+  ]);
+  if (!episodeResponse.ok || !jobsResponse.ok) throw new Error('Could not read the Movie Studio episode status.');
+  const episode = Array.isArray(episodes) ? episodes[0] : null;
+  if (!episode) return json(404, { error: 'Movie Studio episode not found.' });
+  const sceneCounts = { queued: 0, running: 0, ready: 0, failed: 0, cancelled: 0 };
+  for (const row of Array.isArray(jobs) ? jobs : []) {
+    if (Object.hasOwn(sceneCounts, row.status)) sceneCounts[row.status]++;
+  }
+  let videoUrl = null;
+  if (episode.status === 'ready' && episode.media_path) {
+    if (isR2Path(episode.media_path)) {
+      videoUrl = await signR2Get(episode.media_path, 3600);
+    } else {
+      const safePath = String(episode.media_path).split('/').map(encodeURIComponent).join('/');
+      const signedResponse = await fetch(url + '/storage/v1/object/sign/' + SUPABASE_BUCKET + '/' + safePath, {
+        method: 'POST',
+        headers: supabaseHeaders(key, { 'Content-Type': 'application/json' }),
+        body: JSON.stringify({ expiresIn: 3600 }),
+        cache: 'no-store',
+        signal: AbortSignal.timeout(15000)
+      });
+      const signedData = await signedResponse.json().catch(() => ({}));
+      if (!signedResponse.ok) throw new Error('The private episode video could not be signed for playback.');
+      const signed = signedData.signedURL || signedData.signedUrl;
+      videoUrl = signed?.startsWith('http') ? signed : signed ? url + '/storage/v1' + signed : null;
+    }
+  }
+  return json(200, {
+    ok: true,
+    episode: {
+      id: episode.id,
+      episode_number: episode.episode_number,
+      title: episode.title,
+      status: episode.status,
+      production_status: episode.production_status || null,
+      approved: Boolean(episode.approved_at),
+      quality_check_passed: Boolean(episode.quality_check_passed_at),
+      visual_reviewed: Boolean(episode.visual_reviewed_at),
+      scene_counts: sceneCounts,
+      scene_job_count: Object.values(sceneCounts).reduce((sum, count) => sum + count, 0),
+      video_url: videoUrl,
+      video_url_expires_in_seconds: videoUrl ? 3600 : null
+    }
+  });
 }
 
 async function dispatch(jobId) {
