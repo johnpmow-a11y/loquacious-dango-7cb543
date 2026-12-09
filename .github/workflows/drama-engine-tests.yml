@@ -36,7 +36,8 @@ jobs:
         run: |
           node --check public/social.js
           node --check netlify/functions/social-chat.mjs
-          node --check netlify/functions/drama-chatgpt-bridge.mjs\n  node --check netlify/functions/movie-studio-mcp.mjs
+          node --check netlify/functions/drama-chatgpt-bridge.mjs
+          node --check netlify/functions/movie-studio-mcp.mjs
       - name: Install lightweight worker test dependency
         run: python -m pip install requests
       - name: Validate self-hosted GPU installer shell syntax
