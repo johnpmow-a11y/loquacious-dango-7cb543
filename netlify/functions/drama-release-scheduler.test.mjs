@@ -85,3 +85,10 @@ test('daily scheduler ignores projects without a valid saved release plan', asyn
     else process.env.SUPABASE_SERVICE_ROLE_KEY = originalKey;
   }
 });
+
+
+test('daily release scheduler rejects public HTTP invocation', async () => {
+  const response = await handler({ httpMethod: 'POST', body: '{}' });
+  assert.equal(response.statusCode, 405);
+  assert.match(JSON.parse(response.body).error, /Method not allowed/);
+});
