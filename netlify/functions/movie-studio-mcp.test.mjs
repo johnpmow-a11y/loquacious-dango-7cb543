@@ -26,9 +26,10 @@ test('Movie Studio MCP initializes and advertises the embedded player resource',
     const tools=JSON.parse(listed.body).result.tools;
     const player=tools.find(x=>x.name==='show_movie_episode_player');
     assert.equal(player._meta.ui.resourceUri,'ui://movie-studio/episode-player-v1.html');
-    assert.deepEqual(player.securitySchemes,[{type:'oauth2',scopes:['openid','email','profile']}]);
+    assert.deepEqual(player._meta.securitySchemes,[{type:'oauth2',scopes:['openid','email','profile']}]);
+    assert.equal(player.securitySchemes,undefined);
     assert.equal(tools.some(x=>x.name==='publish_movie_episode'),true);
-    assert.deepEqual(tools.find(x=>x.name==='publish_movie_episode').securitySchemes,[{type:'oauth2',scopes:['openid','email','profile']}]);
+    assert.deepEqual(tools.find(x=>x.name==='publish_movie_episode')._meta.securitySchemes,[{type:'oauth2',scopes:['openid','email','profile']}]);
     assert.deepEqual(tools.find(x=>x.name==='approve_movie_episode')._meta.ui.visibility,['app']);
     assert.deepEqual(tools.find(x=>x.name==='publish_movie_episode')._meta.ui.visibility,['app']);
     assert.equal(tools.some(x=>x.name==='create_movie_screenplay'),true);
@@ -117,12 +118,17 @@ test('download URL is returned only as structured player data',async()=>{
  }finally{globalThis.fetch=originalFetch;if(old.key===undefined)delete process.env.DRAMA_CHATGPT_API_KEY;else process.env.DRAMA_CHATGPT_API_KEY=old.key;if(old.url===undefined)delete process.env.URL;else process.env.URL=old.url;}
 });
 
-test('Movie Studio MCP rejects missing credentials with the OAuth discovery challenge',async()=>{
+test('Movie Studio MCP returns the OAuth discovery challenge and a tool-level linking response',async()=>{
   const old=process.env.URL;process.env.URL='https://studio.example';
   try{
     const r=await handler({httpMethod:'POST',headers:{},body:JSON.stringify({jsonrpc:'2.0',id:10,method:'tools/list'})});
     assert.equal(r.statusCode,401);
     assert.match(r.headers['WWW-Authenticate'],/resource_metadata="https:\/\/studio\.example\/\.well-known\/oauth-protected-resource"/);
+    const call=await handler({httpMethod:'POST',headers:{},body:JSON.stringify({jsonrpc:'2.0',id:11,method:'tools/call',params:{name:'list_movie_projects',arguments:{}}})});
+    assert.equal(call.statusCode,200);
+    const result=JSON.parse(call.body).result;
+    assert.equal(result.isError,true);
+    assert.deepEqual(result._meta['mcp/www_authenticate'],[r.headers['WWW-Authenticate']]);
   }finally{if(old===undefined)delete process.env.URL;else process.env.URL=old;}
 });
 
