@@ -4,7 +4,7 @@ const json = (statusCode, body) => ({
   body: JSON.stringify(body)
 });
 
-function config() {
+function supabaseConfig() {
   const url = String(process.env.SUPABASE_URL || '').replace(/\/$/, '');
   const key = String(process.env.SUPABASE_SERVICE_ROLE_KEY || '');
   if (!url || !key) throw new Error('Movie Studio scheduler database configuration is missing.');
@@ -12,7 +12,7 @@ function config() {
 }
 
 async function db(path, options = {}) {
-  const { url, key } = config();
+  const { url, key } = supabaseConfig();
   const response = await fetch(`${url}/rest/v1/${path}`, {
     ...options,
     headers: {
