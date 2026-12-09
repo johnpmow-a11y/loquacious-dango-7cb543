@@ -79,7 +79,9 @@ export async function handler(event) {
       if (Buffer.byteLength(raw, 'utf8') > 220000) {
         return json(413, { error: 'The movie brief is too large to queue safely.' });
       }
-      const body = JSON.parse(raw || '{}');
+      let body;
+      try { body = JSON.parse(raw || '{}'); }
+      catch { return json(400, { error: 'The request body must be valid JSON.' }); }
       const storyIdea = String(body.story_idea || '').trim();
       if (storyIdea.length < 5 || storyIdea.length > 12000) {
         return json(400, { error: 'Provide a movie brief between 5 and 12,000 characters.' });
