@@ -4,7 +4,7 @@ This integration is a separate ChatGPT MCP App, not a Custom GPT OpenAPI Action.
 
 ## What the app provides
 
-- `list_movie_projects`: discover existing Movie Studio projects.
+- `list_movie_projects`: discover existing Movie Studio projects.\n- `create_movie_screenplay` and `get_movie_screenplay_job`: create and track a 10-minute screenplay through the existing GPT screenplay pipeline.\n- `preflight_movie_production`: validate the complete 111-scene / 600-second plan without GPU work.\n- `queue_movie_production`: submit scenes to the existing GPU queue only after explicit user confirmation.
 - `get_movie_episode_status`: read rendering progress.
 - `show_movie_episode_player`: render a completed MP4 in an inline ChatGPT UI component. The video address is supplied to the component as structured tool data and is not printed in the assistant's text response.
 - The player has native video controls and a Save control.
