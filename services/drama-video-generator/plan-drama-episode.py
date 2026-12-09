@@ -88,6 +88,9 @@ def scene_prompt(
                     f"Character {name!r} has an incomplete identity lock; missing: {', '.join(missing)}"
                 )
         traits = [f"appearance: {str(character['appearance']).strip()}"]
+        spoken_language = str(character.get("spoken_language") or "").strip()
+        if spoken_language:
+            traits.append(f"spoken language: {spoken_language}")
         trait_fields = (
             ("age", "hair_style", "hair_length", "hair_texture", "hair_colour", "skin_tone", "build")
             if bible else ("age", "hair", "skin_tone", "build", "distinctive_features")
@@ -211,13 +214,6 @@ def build_plan(script: dict, episode_id: str, workflow: dict, character_bible: d
         "yoruba": "yor", "yor": "yor",
         "nigerian pidgin": "pcm", "pidgin": "pcm", "pcm": "pcm",
     }
-    language_family = next((prefixes for name, prefixes in voice_families.items() if name in language_key), None)
-    naija_language_prefix = naija_language_prefixes.get(language_key)
-    if language_family is None and naija_language_prefix is None:
-        raise ValueError(
-            f"No installed local voice family for {profile['language']!r}. "
-            "Available offline languages: English, Spanish, French, Hindi, Italian, Japanese, Mandarin Chinese, Brazilian Portuguese, Hausa, Igbo, Yoruba and Nigerian Pidgin."
-        )
     seen = set()
     jobs = []
     total_duration = 0.0
@@ -268,17 +264,32 @@ def build_plan(script: dict, episode_id: str, workflow: dict, character_bible: d
             is_naija_voice = bool(QUEUE.NAIJA_VOICE_RE.fullmatch(stable_voice))
             if not (is_kokoro_voice or is_naija_voice):
                 raise ValueError(f"Character {speaker!r} needs a stable supported Kokoro or 9jaLingo voice ID in the character bible.")
-            if is_kokoro_voice and (language_family is None or stable_voice[0] not in language_family):
+            # Multilingual casts use a per-character spoken_language. Older
+            # screenplays safely fall back to the episode's primary language.
+            speaker_language = str(speaker_profile.get("spoken_language") or profile["language"]).strip()
+            speaker_language_key = speaker_language.lower()
+            speaker_language_family = next(
+                (prefixes for name, prefixes in voice_families.items() if name in speaker_language_key),
+                None,
+            )
+            speaker_naija_prefix = naija_language_prefixes.get(speaker_language_key)
+            if speaker_language_family is None and speaker_naija_prefix is None:
                 raise ValueError(
-                    f"Character {speaker!r} voice {stable_voice!r} does not match the selected "
-                    f"{profile['language']} dialogue language."
+                    f"No installed local voice family for character {speaker!r}'s spoken language "
+                    f"{speaker_language!r}. Available offline languages: English, Spanish, French, Hindi, "
+                    "Italian, Japanese, Mandarin Chinese, Brazilian Portuguese, Hausa, Igbo, Yoruba and Nigerian Pidgin."
+                )
+            if is_kokoro_voice and (speaker_language_family is None or stable_voice[0] not in speaker_language_family):
+                raise ValueError(
+                    f"Character {speaker!r} voice {stable_voice!r} does not match their "
+                    f"{speaker_language} spoken language."
                 )
             if is_naija_voice:
                 voice_prefix = stable_voice.split(":", 2)[1].lower()
-                if naija_language_prefix is None or voice_prefix != naija_language_prefix:
+                if speaker_naija_prefix is None or voice_prefix != speaker_naija_prefix:
                     raise ValueError(
-                        f"Character {speaker!r} voice {stable_voice!r} does not match the selected "
-                        f"{profile['language']} dialogue language."
+                        f"Character {speaker!r} voice {stable_voice!r} does not match their "
+                        f"{speaker_language} spoken language."
                     )
             supplied_voice = str(item.get("voice") or "").strip()
             if supplied_voice and supplied_voice != stable_voice:
