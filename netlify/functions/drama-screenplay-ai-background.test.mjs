@@ -33,3 +33,23 @@ test('screenplay worker is a Netlify background function and does not double-run
   if(oldKey===undefined)delete process.env.SUPABASE_SERVICE_ROLE_KEY;else process.env.SUPABASE_SERVICE_ROLE_KEY=oldKey;
  }
 });
+
+
+test('background screenplay worker rejects public requests without admin or private scheduler authentication', async () => {
+ const originalFetch=globalThis.fetch;
+ const originalSecret=process.env.DRAMA_SCHEDULER_SECRET;
+ process.env.DRAMA_SCHEDULER_SECRET='a-private-test-secret-that-is-long-enough';
+ globalThis.fetch=async()=>{throw new Error('Unauthenticated request must not reach the database.');};
+ try{
+  const missing=await handler({httpMethod:'POST',body:JSON.stringify({job_id:jobId})});
+  assert.equal(missing.statusCode,401);
+  const incorrect=await handler({httpMethod:'POST',body:JSON.stringify({
+   job_id:jobId,internal_scheduler_secret:'incorrect-private-secret'
+  })});
+  assert.equal(incorrect.statusCode,401);
+ }finally{
+  globalThis.fetch=originalFetch;
+  if(originalSecret===undefined)delete process.env.DRAMA_SCHEDULER_SECRET;
+  else process.env.DRAMA_SCHEDULER_SECRET=originalSecret;
+ }
+});
