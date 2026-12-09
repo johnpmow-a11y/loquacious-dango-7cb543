@@ -213,7 +213,7 @@ const tools = [
   { name:'get_movie_episode_download', description:'Create a short-lived private attachment URL for the in-chat player Save button. This tool is only callable by the embedded player; never display the URL in chat text.', inputSchema:{type:'object',properties:{episode_id:{type:'string',format:'uuid'}},required:['episode_id'],additionalProperties:false}, annotations:{readOnlyHint:true}, _meta:{ui:{visibility:['app']}} },
   { name:'show_movie_episode_player', description:'Render a ready Movie Studio MP4 directly inside this ChatGPT conversation with playback, Save, and review/publish controls. Call this after the episode is ready.', inputSchema:{type:'object',properties:{episode_id:{type:'string',format:'uuid'}},required:['episode_id'],additionalProperties:false}, annotations:{readOnlyHint:true}, outputSchema:{type:'object',additionalProperties:true}, _meta:{ui:{resourceUri:RESOURCE_URI,visibility:['model','app']},'openai/outputTemplate':RESOURCE_URI} },
   { name:'promote_movie_continuity', description:'Promote a fully rendered, quality-checked, visually reviewed and administrator-approved episode’s saved screenplay snapshot to canonical series continuity. This does not start GPU work or publish anything.', inputSchema:{type:'object',properties:{episode_id:{type:'string',format:'uuid'}},required:['episode_id'],additionalProperties:false}, annotations:{readOnlyHint:false,destructiveHint:false} },
-  { name:'approve_movie_episode', description:'Approve an episode only after the embedded player reached the end and the user confirmed quality and visual review.', inputSchema:{type:'object',properties:{episode_id:{type:'string',format:'uuid'},playback_verified:{type:'boolean'},quality_check_passed:{type:'boolean'},visual_reviewed:{type:'boolean'}},required:['episode_id','playback_verified','quality_check_passed','visual_reviewed'],additionalProperties:false}, annotations:{destructiveHint:false}, _meta:{ui:{visibility:['app']}} },
+  { name:'approve_movie_episode', description:'Approve an episode only after the embedded player reached the end and the user confirmed quality and visual review. The tool also promotes its saved screenplay snapshot to canonical continuity for the next episode.', inputSchema:{type:'object',properties:{episode_id:{type:'string',format:'uuid'},playback_verified:{type:'boolean'},quality_check_passed:{type:'boolean'},visual_reviewed:{type:'boolean'}},required:['episode_id','playback_verified','quality_check_passed','visual_reviewed'],additionalProperties:false}, annotations:{destructiveHint:false}, _meta:{ui:{visibility:['app']}} },
   { name:'publish_movie_episode', description:'Publish an already approved and fully reviewed episode to the Movie Studio Home feed after explicit user confirmation.', inputSchema:{type:'object',properties:{episode_id:{type:'string',format:'uuid'},playback_verified:{type:'boolean'},quality_check_passed:{type:'boolean'},visual_reviewed:{type:'boolean'},confirm_publish:{type:'boolean'}},required:['episode_id','playback_verified','quality_check_passed','visual_reviewed','confirm_publish'],additionalProperties:false}, annotations:{destructiveHint:false}, _meta:{ui:{visibility:['app']}} }
 ];
 for (const tool of tools) {
@@ -249,7 +249,13 @@ async function invokeTool(name, args) {
   if (name === 'promote_movie_continuity') return await callBridge('', 'POST', { action:'promote_canonical_continuity', episode_id:args.episode_id });
   if (name === 'approve_movie_episode') {
     if (args.playback_verified !== true || args.quality_check_passed !== true || args.visual_reviewed !== true) throw new Error('Approval requires completed playback and explicit quality and visual review.');
-    return await callEpisodeAction('approve', args);
+    const approved = await callEpisodeAction('approve', args);
+    try {
+      const continuity = await callBridge('', 'POST', { action:'promote_canonical_continuity', episode_id:args.episode_id });
+      return { ...approved, continuity };
+    } catch (error) {
+      return { ...approved, continuity:{ ok:false, error:error.message || 'Canonical continuity promotion is pending.' } };
+    }
   }
   if (name === 'publish_movie_episode') {
     if (args.confirm_publish !== true || args.playback_verified !== true || args.quality_check_passed !== true || args.visual_reviewed !== true) throw new Error('Publishing requires explicit confirmation, completed playback, and both review confirmations.');

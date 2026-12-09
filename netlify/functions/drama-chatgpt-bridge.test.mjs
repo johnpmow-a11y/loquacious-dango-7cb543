@@ -648,6 +648,9 @@ test('approved complete episodes can promote their queued screenplay snapshot to
         visual_reviewed_at: new Date().toISOString()
       }]), { status: 200 });
     }
+    if (target.includes('/storage/v1/object/sign/')) {
+      return new Response(JSON.stringify({ signedURL: '/object/sign/aam-social-media/admin/episodes/one.mp4?token=test' }), { status: 200 });
+    }
     if (target.includes('/rest/v1/aam_drama_generation_jobs?select=status&episode_id=')) {
       return new Response(JSON.stringify(Array.from({length:111},()=>({status:'ready'}))), { status: 200 });
     }
