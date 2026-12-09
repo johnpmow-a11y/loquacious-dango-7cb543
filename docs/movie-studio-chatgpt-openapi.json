@@ -18,44 +18,80 @@
   "paths": {
     "/drama-chatgpt-bridge": {
       "post": {
-        "operationId": "startMovieStudioScreenplay",
-        "summary": "Start a screenplay job in the existing Movie Studio",
-        "description": "Submit a natural-language film brief. The existing Movie Studio creates a screenplay job for an exactly 600-second, 111-scene episode and dispatches it to the existing private screenplay background worker. This does not start GPU rendering. Because screenplay generation may consume the configured API provider's usage or credits, the ChatGPT Action should request user confirmation before submitting this operation.",
+        "operationId": "movieStudioRequest",
+        "summary": "Create a screenplay or queue an approved 10-minute episode for production",
+        "description": "Send a natural-language movie brief to create a screenplay, or submit a completed screenplay to the existing GPU scene queue. Production queueing requires an explicit confirm_gpu_generation=true and ChatGPT must request user confirmation first. Queueing does not approve or publish the episode. Queueing is consequential and can start GPU work, so ChatGPT must ask the user for confirmation before calling this action.",
         "requestBody": {
           "required": true,
           "content": {
             "application/json": {
               "schema": {
-                "type": "object",
-                "required": [
-                  "story_idea"
-                ],
-                "properties": {
-                  "story_idea": {
-                    "type": "string",
-                    "minLength": 5,
-                    "maxLength": 12000,
-                    "description": "Natural-language movie or episode brief. Include country, genre, language, characters and creative direction as needed."
-                  },
-                  "production_profile": {
+                "oneOf": [
+                  {
                     "type": "object",
-                    "additionalProperties": true,
-                    "description": "Optional country, region, language, accent, subtitle language and visual preferences."
+                    "required": [
+                      "story_idea"
+                    ],
+                    "properties": {
+                      "story_idea": {
+                        "type": "string",
+                        "minLength": 5,
+                        "maxLength": 12000,
+                        "description": "Natural-language movie or episode brief."
+                      },
+                      "production_profile": {
+                        "type": "object",
+                        "additionalProperties": true
+                      },
+                      "continuity_context": {
+                        "type": "object",
+                        "additionalProperties": true
+                      }
+                    },
+                    "additionalProperties": false
                   },
-                  "continuity_context": {
+                  {
                     "type": "object",
-                    "additionalProperties": true,
-                    "description": "Optional existing project bible, character continuity and previous-episode context."
+                    "required": [
+                      "action",
+                      "job_id",
+                      "project_id",
+                      "episode_id",
+                      "confirm_gpu_generation"
+                    ],
+                    "properties": {
+                      "action": {
+                        "type": "string",
+                        "const": "queue_production"
+                      },
+                      "job_id": {
+                        "type": "string",
+                        "format": "uuid"
+                      },
+                      "project_id": {
+                        "type": "string",
+                        "format": "uuid"
+                      },
+                      "episode_id": {
+                        "type": "string",
+                        "format": "uuid"
+                      },
+                      "confirm_gpu_generation": {
+                        "type": "boolean",
+                        "const": true,
+                        "description": "Must be true only after the user explicitly confirms starting GPU rendering for this episode."
+                      }
+                    },
+                    "additionalProperties": false
                   }
-                },
-                "additionalProperties": false
+                ]
               }
             }
           }
         },
         "responses": {
           "202": {
-            "description": "Screenplay job accepted by the background worker.",
+            "description": "Screenplay job accepted, or all 111 validated scenes submitted to the existing GPU scene queue after explicit confirmation.",
             "content": {
               "application/json": {
                 "schema": {
@@ -103,6 +139,12 @@
           "401": {
             "description": "Missing or invalid bridge API key."
           },
+          "409": {
+            "description": "Screenplay not ready, preflight failed, or explicit GPU confirmation is missing."
+          },
+          "502": {
+            "description": "Production queue stopped after a scene rejection; response reports how many scenes were already accepted."
+          },
           "503": {
             "description": "Job saved but private background dispatch was not confirmed; inspect the returned job_id before retrying."
           }
@@ -138,7 +180,7 @@
           {
             "name": "job_id",
             "in": "query",
-            "required": true,
+            "required": false,
             "schema": {
               "type": "string",
               "format": "uuid"
@@ -215,7 +257,7 @@
             "description": "Screenplay job not found."
           }
         },
-        "description": "undefined Use projects=1 to list existing projects, or project_id to list episodes in a selected project. These lookups are read-only."
+        "description": "Read-only discovery and status. Use projects=1 to list existing projects; project_id to retrieve one project's continuity and episode list; episode_id to retrieve episode progress and a signed video URL only after the episode is ready; or job_id to retrieve screenplay job status and the completed screenplay."
       }
     }
   },
