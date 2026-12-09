@@ -37,7 +37,7 @@ The OAuth protected-resource metadata is exposed at:
 
 ### Supabase OAuth setup
 
-1. Apply `supabase/migrations/20261209080000_movie_studio_mcp_oauth_admin_binding.sql` to the existing Supabase project. It adds a user binding to the existing `admin_sessions` table and a narrowly scoped RPC; it does not change the normal admin login.
+1. The migration `20261209080000_movie_studio_mcp_oauth_admin_binding.sql` has already been applied to the connected Supabase project `ftwhcqrtmfxdzokmudvu` and verified: `admin_sessions.auth_user_id` exists. It adds a user binding and a narrowly scoped RPC; it does not change the normal admin login.
 2. In Supabase Dashboard → Authentication → OAuth Server, enable OAuth 2.1 and dynamic client registration.
 3. Set the authorization path to `/oauth/consent.html`. Set the Auth Site URL to the deployed Netlify origin that serves this page.
 4. Ensure the Supabase project signs JWTs with an asymmetric ES256 or RS256 signing key, as required by Supabase's authenticated MCP guidance.
