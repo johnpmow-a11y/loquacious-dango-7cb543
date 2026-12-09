@@ -228,7 +228,7 @@ test('character reference upload rejects image content that does not match its M
   }
 });
 
-test('administrator can inspect total private Supabase media bucket usage', async () => {
+test('administrator can inspect complete usage across every private Supabase Storage bucket', async () => {
   const originalFetch = globalThis.fetch;
   const originalUrl = process.env.SUPABASE_URL;
   const originalKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
@@ -240,14 +240,23 @@ test('administrator can inspect total private Supabase media bucket usage', asyn
     if (target.includes('/rest/v1/admin_sessions')) {
       return new Response(JSON.stringify([{ token: TOKEN }]), { status: 200 });
     }
-    if (target.includes('/storage/v1/object/list/aam-social-media')) {
+    if (target.endsWith('/storage/v1/bucket')) {
+      return new Response(JSON.stringify([
+        { id: 'aam-social-media', name: 'Media', public: false, file_size_limit: 52428800 },
+        { id: 'aam-social-voice', name: 'Voice', public: false, file_size_limit: 52428800 }
+      ]), { status: 200 });
+    }
+    if (target.includes('/storage/v1/object/list/')) {
+      const bucket = target.split('/storage/v1/object/list/')[1];
       const body = JSON.parse(options.body);
-      prefixes.push(body.prefix);
-      const rows = body.prefix === ''
-        ? [{ name: 'admin', id: null, metadata: null }, { name: 'root.png', id: 'obj-root', metadata: { size: 100 } }]
-        : body.prefix === 'admin'
-          ? [{ name: 'drama', id: null, metadata: null }]
-          : [{ name: 'scene.mp4', id: 'obj-video', metadata: { size: 2048 } }, { name: 'ref.png', id: 'obj-ref', metadata: { size: 512 } }];
+      prefixes.push(bucket + ':' + body.prefix);
+      const rows = bucket === 'aam-social-media'
+        ? body.prefix === ''
+          ? [{ name: 'admin', id: null, metadata: null }, { name: 'root.png', id: 'obj-root', metadata: { size: 100 } }]
+          : body.prefix === 'admin'
+            ? [{ name: 'drama', id: null, metadata: null }]
+            : [{ name: 'scene.mp4', id: 'obj-video', metadata: { size: 2048 } }]
+        : [{ name: 'voice.wav', id: 'obj-voice', metadata: { size: 512 } }];
       return new Response(JSON.stringify(rows), { status: 200 });
     }
     throw new Error('Unexpected fetch: ' + target);
@@ -259,11 +268,15 @@ test('administrator can inspect total private Supabase media bucket usage', asyn
     });
     const result = JSON.parse(response.body);
     assert.equal(response.statusCode, 200);
-    assert.equal(result.usage.bucket, 'aam-social-media');
+    assert.equal(result.usage.provider, 'supabase');
+    assert.equal(result.usage.complete, true);
+    assert.equal(result.usage.bucket_count, 2);
     assert.equal(result.usage.object_count, 3);
     assert.equal(result.usage.total_bytes, 2660);
     assert.equal(result.usage.largest_object_bytes, 2048);
-    assert.deepEqual(prefixes, ['', 'admin', 'admin/drama']);
+    assert.deepEqual(result.usage.buckets.map(bucket => bucket.bucket), ['aam-social-media', 'aam-social-voice']);
+    assert.equal(result.usage.buckets[0].per_object_limit_bytes, 52428800);
+    assert.deepEqual(prefixes, ['aam-social-media:', 'aam-social-media:admin', 'aam-social-media:admin/drama', 'aam-social-voice:']);
   } finally {
     globalThis.fetch = originalFetch;
     if (originalUrl === undefined) delete process.env.SUPABASE_URL;
