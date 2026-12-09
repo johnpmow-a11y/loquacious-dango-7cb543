@@ -47,7 +47,7 @@ button:disabled{opacity:.45;cursor:not-allowed}#status{margin-top:10px;font-size
 </section><div id="status" role="status" aria-live="polite"></div></main></div>
 <script>
 (() => {
- const state={episode:null,ended:false,approved:false};
+ const state={episode:null,ended:false,approved:false,published:false};
  const el=id=>document.getElementById(id);
  let nextId=1;
  const pending=new Map();
@@ -83,13 +83,14 @@ button:disabled{opacity:.45;cursor:not-allowed}#status{margin-top:10px;font-size
   else{el('meta').textContent='The finished video is not ready yet. Refresh episode status after rendering completes.';el('save').hidden=true;}
   el('publishPanel').hidden=!e.video_url;
   state.approved=Boolean(e.approved);
+  state.published=e.status==='published'||e.production_status==='published';
   el('approve').textContent=state.approved?'Approved':'Approve episode';
   updateButtons();
  }
  function updateButtons(){
   const checks=el('quality').checked&&el('visual').checked&&state.ended&&!state.approved;
   el('approve').disabled=!checks;
-  el('publish').disabled=!state.approved||!el('quality').checked||!el('visual').checked;
+  el('publish').disabled=!state.approved||state.published||!el('quality').checked||!el('visual').checked;
  }
  el('save').addEventListener('click',async event=>{
   event.preventDefault();
@@ -132,7 +133,7 @@ button:disabled{opacity:.45;cursor:not-allowed}#status{margin-top:10px;font-size
   try{
    el('status').textContent='Publishing…';
    await call('publish_movie_episode',{episode_id:state.episode.id,playback_verified:state.ended,quality_check_passed:el('quality').checked,visual_reviewed:el('visual').checked,confirm_publish:true});
-   el('status').textContent='Published to the Home feed.';el('publish').disabled=true;
+   state.published=true;updateButtons();el('status').textContent='Published to the Home feed.';
   }catch(error){el('status').textContent=error.message||'Publication failed.';}
  });
  request('ui/initialize',{appInfo:{name:'Movie Studio Player',version:'1.0.0'},appCapabilities:{},protocolVersion:'2026-01-26'})
